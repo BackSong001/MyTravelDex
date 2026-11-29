@@ -1,7 +1,7 @@
 import {t} from './translate';
 import {useThemeColors} from './ThemeContext';
-import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Animated,Image,Platform,StyleSheet,View} from 'react-native';
+import React,{createContext,useContext,useCallback,useEffect,useRef,useState} from 'react';
+import {Animated,Easing,Image,Platform,StyleSheet,View} from 'react-native';
 import Text from './FontText';
 import {useReducedMotion} from './Feedback';
 
@@ -25,6 +25,33 @@ export function TravelSplash({label}:{label:string}){
    <Image accessible={false} source={Platform.OS==='web'?{uri:'/travel-splash.png'}:require('../public/travel-splash.png')} resizeMode="contain" style={styles.logo}/>
   </Animated.View>
   <Text style={[styles.brand,{color:colors.ink}]}>{t("여행가봥")}</Text>
+ </View>;
+}
+
+export const AppReady=createContext(false);
+
+export function AlbumOpening({seen,leftInset}:{seen:React.MutableRefObject<boolean>;leftInset:number}){
+ const ready=useContext(AppReady),reduced=useReducedMotion(),c=useThemeColors();
+ const progress=useRef(new Animated.Value(0)).current;
+ const [finished,finish]=useState(()=>seen.current);
+ useEffect(()=>{
+  if(!ready||finished)return;
+  seen.current=true;
+  if(reduced){finish(true);return;}
+  const motion=Animated.timing(progress,{toValue:1,duration:280,easing:Easing.linear,useNativeDriver:true,isInteraction:false});
+  motion.start(({finished:done})=>{if(done)finish(true);});
+  return ()=>motion.stop();
+ },[seen,ready,finished,reduced,progress]);
+ if(!ready||finished||reduced)return null;
+ return <View testID="album-opening" pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+  style={[StyleSheet.absoluteFill,{left:leftInset,zIndex:3,flexDirection:'row',overflow:'hidden'}]}>
+  {[true,false].map(left=><Animated.View key={String(left)} style={{
+   width:left?'48%':'52%',backgroundColor:c.paper,
+   borderRightWidth:left?StyleSheet.hairlineWidth:0,borderColor:c.line,
+   transformOrigin:left?'right center':'left center',
+   transform:[{scaleX:progress.interpolate({inputRange:[0,180/280,1],outputRange:[1,left ? 0.23 : 0.33,0]})}],
+   opacity:progress.interpolate({inputRange:[0,180/280,1],outputRange:[1,1,0]})
+  }}/>)}
  </View>;
 }
 

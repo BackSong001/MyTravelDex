@@ -19,6 +19,9 @@ export function PaperSkeleton({label,photo=false}:{label:string;photo?:boolean})
 }
 
 type PrintedPlace={place_name?:string;address?:string;city_name?:string;region_name?:string;country_name?:string};
+export function printPlace(place?:PrintedPlace){
+ return place?.place_name||place?.address||place?.city_name||place?.region_name;
+}
 export function LocationImprint({place,recordId,api,onUnavailable,postcard=false}:{postcard?:boolean;place?:PrintedPlace;recordId:string;api?:TravelApi;onUnavailable?:()=>void}){
  const c=useThemeColors(),[attempt,retry]=useState(0);
  const unavailable=useRef(onUnavailable);unavailable.current=onUnavailable;

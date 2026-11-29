@@ -28,7 +28,7 @@ import * as Crypto from 'expo-crypto';
 import {api} from '../src/runtime';
 import {ApiError} from '../src/api';
 import {suggestRecord,validateRecord,validCoordinates,RecordValidationError} from '../src/domain';
-import {ScreenEntrance} from '../src/TravelSplash';
+import {AlbumOpening,ScreenEntrance} from '../src/TravelSplash';
 import TravelMap,{preloadMap} from '../src/TravelMap';
 import PhotoTray,{SlidePage} from '../src/PhotoTray';
 import {spansCalendarMonth} from '../src/studioDates';
@@ -78,12 +78,11 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const [screen,setScreen]=useState('login'),[session,setSession]=useState<any>(null),[rows,setRows]=useState<any[]>([]),[selected,setSelected]=useState<any>(null);
  const [composer,setComposer]=useState(false),[discard,setDiscard]=useState(false),[saved,setSaved]=useState(''),[loading,setLoading]=useState(false),[listError,setListError]=useState('');
  const [completedId,setCompletedId]=useState<string|null>(null);
- const archiveOffset=useRef(0);
+ const albumOpened=useRef(false);
  const [book,setBook]=useState<ArchivePosition|null>(null);
  const [journalOrder,setJournalOrder]=useState<JournalOrder>('region_asc'),[journalQuery,setJournalQuery]=useState('');
  const [authors,setAuthors]=useState<Record<string,any>>({}),[ownRows,setOwnRows]=useState<any[]>([]),[placeInfo,setPlaceInfo]=useState<any>(null);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[scope,setScope]=useState('mine'),[start,setStart]=useState(''),[end,setEnd]=useState(''),[friendOwner,setFriendOwner]=useState(''),[friendName,setFriendName]=useState(''),[provinceFilter,setProvinceFilter]=useState(''),[districtFilter,setDistrictFilter]=useState('');
- const archiveBookmarks=useMemo(()=>new Map<string,string>(),[session?.user.id,scope,friendOwner]);
  const mapNavigation=useRef<MapNavigation|null>(null);
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[title,setTitle]=useState(''),[content,setContent]=useState(''),[latitude,setLatitude]=useState(''),[longitude,setLongitude]=useState(''),[photos,setPhotos]=useState<Selected[]>([]),[visibility,setVisibility]=useState('private');
  const [editingProfile,setEditingProfile]=useState(false);
@@ -205,15 +204,8 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
    setExtraErrors(errors=>({...errors,[part]:true}));
   }
  }
- async function retryArchiveCover(record:any){
-  const request=listRequest.current,token=api.token;
-  const current=()=>listRequest.current===request&&api.token===token;
-  const result=await recordCovers(api,[record],session?.user.id,current);
-  if(!current())return;
-  if(!result?.[record.id])throw new Error('Cover unavailable');
-  setCovers(previous=>({...previous,...result}));
- }
- const needsCovers=tab==='album'||tab==='map'||screen==='account';
+ const needsCovers=tab==='map'||screen==='account';
+ const needsAuthors=needsCovers||tab==='album';
  async function load(current=session){
   let ownReceived=false;
   const request=++listRequest.current;setLoading(true);setListError('');setExtraErrors({covers:false,authors:false});
@@ -238,8 +230,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   if(provinceFilter&&!drafts)result=groupProvinceRecords(result)[provinceFilter]??[];
   if(districtFilter&&!drafts)result=result.filter(record=>{const region=recordRegion(record.locations);return districtFilter==='other'?!region:region?.properties.code===districtFilter;});
   setRows(result);
-  if(!needsCovers)return;
-  await Promise.all([loadExtras('covers',result,current?.user.id,request),loadExtras('authors',result,current?.user.id,request)]);
+  if(needsAuthors)await Promise.all([needsCovers&&loadExtras('covers',result,current?.user.id,request),loadExtras('authors',result,current?.user.id,request)]);
   }catch(error){const message=error instanceof Error?t(error.message):t('목록을 불러오지 못했습니다.');if(request===listRequest.current){if(!ownReceived)setOwnLoaded(false);setRows([]);setCovers({});setListError(message);}throw new ListLoadError(message,{cause:error});}
   finally{if(request===listRequest.current)setLoading(false);}
  }
@@ -265,7 +256,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   void auth.auth.getSession().then(({data})=>{if(active&&!changed)receiveSession(data.session);}).catch(error=>{if(active&&!changed)setError(error.message);});
   return()=>{active=false;data.subscription.unsubscribe();};
  },[]);
- useEffect(()=>{void load().catch(()=>{});},[session,scope,drafts,friendOwner,provinceFilter,districtFilter,needsCovers]);
+ useEffect(()=>{void load().catch(()=>{});},[session,scope,drafts,friendOwner,provinceFilter,districtFilter,needsAuthors,needsCovers]);
  useEffect(()=>{const refresh=()=>{setSocialRevision(x=>x+1);const epoch=sessionEpoch.current,version=navigationVersion.current,record=selectedRef.current;void latestLoad.current().catch(()=>{});void refreshDetailUrls().catch(e=>{if(epoch===sessionEpoch.current&&version===navigationVersion.current&&record===selectedRef.current&&screenRef.current==='detail')setError(e.message);});};const timer=setInterval(refresh,240000);const subscription=AppState.addEventListener('change',state=>{if(state==='active')refresh();});return()=>{clearInterval(timer);subscription.remove();};},[session,scope,drafts,friendOwner,provinceFilter,districtFilter]);
  async function changeJournalVisibility(record:any,target:'private'|'public'){
   const owner=session?.user?.id,epoch=sessionEpoch.current,id=record.id;
@@ -505,20 +496,15 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  {screen==='list'&&tab==='album'&&!myStamps&&<>
   {!!listError&&<View accessibilityRole="alert"><Text>{t('목록을 불러오지 못했어요.')}</Text>{button(t('목록 다시 불러오기'),()=>perform(()=>load()),true)}</View>}
   {!listError&&extraErrors.authors&&button(t('작성자 정보 다시 불러오기'),()=>void perform(()=>loadExtras('authors',rows,session?.user.id,listRequest.current)),true)}
-  {!listError&&extraErrors.covers&&!book&&button(t('대표사진 다시 불러오기'),()=>void perform(()=>loadExtras('covers',rows,session?.user.id,listRequest.current)),true)}
   <RegionalArchive key={(session?.user.id??'guest')+scope+friendOwner} api={socialApi}
-   records={albumRecords} covers={covers} owner={session?.user.id} loading={loading} failed={!!listError} onRetryCover={retryArchiveCover}
+   records={albumRecords} owner={session?.user.id} loading={loading} failed={!!listError}
    query={journalQuery} onQuery={setJournalQuery} order={journalOrder} onOrder={setJournalOrder}
    filtered={districts.find(d=>d.properties.code===districtFilter)?.properties.name??provinceLabels[provinceFilter]?.name??(districtFilter?t('기타'):'')}
    onClearFilter={()=>{setProvinceFilter('');setDistrictFilter('');}} onMine={friendOwner?ownJournal:undefined}
    drafts={drafts} onDrafts={()=>{setBook(null);++listRequest.current;setRows([]);setCovers({});setDrafts(!drafts);}}
    onStamps={openStamps} onCreate={startCreate} onSettings={()=>setDrawerRoute('menu')}
-   position={book} bookmarks={archiveBookmarks} onPosition={next=>{
-    if(next?.region!==book?.region){
-     if(next)archiveOffset.current=albumScroll.current;
-     const y=next?0:archiveOffset.current;
-     requestAnimationFrame(()=>scroll.current?.scrollTo({y,animated:false}));
-    }
+   position={book} onPosition={next=>{
+    if((next?.region??'')!==(book?.region??''))scroll.current?.scrollTo({y:0,animated:false});
     setBook(next);
    }}
    onOpen={(r,intent)=>{if(!visibilityBusyRef.current.has(r.id))readDetail(r,'album',intent);}}
@@ -647,7 +633,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   onAccount={()=>navigate('account')}
   onLogout={()=>perform(async()=>{const result=await auth.auth.signOut();if(result.error)throw result.error;})} visited={ownLoaded&&!loading&&!listError?Object.keys(ownGroups):null} onRegion={district=>{navigate('map');setDestination({latitude:district.point[1],longitude:district.point[0],label:district.label,bounds:district.bounds});}} onAlbum={id=>{setDistrictFilter('');setProvinceFilter(id);navigate('album');}}/>;
  const tools=<View style={{flexDirection:'row',alignItems:'center'}}>{(screen==='list'||screen==='account')&&<Pressable accessibilityRole="button" accessibilityLabel={t("새 여행 기록")} onPress={startCreate} style={{alignItems:'center',justifyContent:'center'}}><AddPhotoIcon size={30}/></Pressable>}{settings}</View>;
- const renderScroll=(onReady?:()=>void)=><ScrollView onLayout={onReady} testID="content-scroll" ref={scroll} scrollEventThrottle={16} onTouchStart={cancelAccountRestore} onScrollBeginDrag={cancelAccountRestore} {...(Platform.OS==='web'?{onWheel:cancelAccountRestore,onKeyDown:cancelAccountRestore}:{})} onScroll={event=>{if(screen==='list')tabScroll.current[tab]=event.nativeEvent.contentOffset.y;if(screen==='list'&&tab==='album')albumScroll.current=event.nativeEvent.contentOffset.y;if(screen==='account'&&pendingAccountScroll.current===null)accountScroll.current=event.nativeEvent.contentOffset.y;}} contentContainerStyle={[s.page,screen==='list'&&tab==='home'&&{paddingTop:6,paddingHorizontal:14},compact&&{padding:12,paddingBottom:24},narrowPage&&{maxWidth:640,padding:16,paddingTop:12,paddingBottom:32},screen==='list'&&tab==='album'&&!myStamps&&{maxWidth:1176,width:'100%',paddingHorizontal:width<=340?16:24}]} keyboardShouldPersistTaps="handled">
+ const renderScroll=(onReady?:()=>void)=><ScrollView onLayout={onReady} testID="content-scroll" ref={scroll} scrollEventThrottle={16} onTouchStart={cancelAccountRestore} onScrollBeginDrag={cancelAccountRestore} {...(Platform.OS==='web'?{onWheel:cancelAccountRestore,onKeyDown:cancelAccountRestore}:{})} onScroll={event=>{if(screen==='list')tabScroll.current[tab]=event.nativeEvent.contentOffset.y;if(screen==='list'&&tab==='album')albumScroll.current=event.nativeEvent.contentOffset.y;if(screen==='account'&&pendingAccountScroll.current===null)accountScroll.current=event.nativeEvent.contentOffset.y;}} contentContainerStyle={[s.page,screen==='list'&&tab==='home'&&{paddingTop:6,paddingHorizontal:14},compact&&{padding:12,paddingBottom:24},narrowPage&&{maxWidth:640,padding:16,paddingTop:12,paddingBottom:32},screen==='list'&&tab==='album'&&!myStamps&&{maxWidth:1014,width:'100%',paddingTop:6,paddingHorizontal:width<=340?16:18}]} keyboardShouldPersistTaps="handled">
 {renderContent()}
  </ScrollView>;
  const nav=showNav&&<JournalNav anchors={guideAnchors.current} rail={rail} onMapFocus={preloadMap} tab={screen==='account'?'account':tab} onTab={next=>next==='album'?ownJournal():navigate(next)} onCreate={startCreate}/>;
@@ -665,6 +651,6 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  </>}</View>}</ScreenEntrance>:screen==='list'&&tab==='home'?<ScreenEntrance onShown={()=>setHomeShown(true)} key="home" label={t("홈 준비 중")}>{renderScroll}</ScreenEntrance>:renderScroll()}{mapHome&&(busy||loading)&&<ActivityIndicator accessibilityLabel={t("처리 중")} style={{position:'absolute',top:90,alignSelf:'center'}}/>}{mapHome&&!!saved&&<View pointerEvents="none" style={[s.error,{position:'absolute',bottom:120,left:16,right:16}]}><Text accessibilityRole="alert" style={{color:c.ink}}>{saved}</Text></View>}{mapHome&&!!(error||listError)&&<View accessibilityRole="alert" style={[s.error,{position:'absolute',bottom:92,left:16,right:16}]}>
  {!!error&&<><Text style={{color:c.error}}>{error}</Text><Pressable accessibilityRole="button" onPress={()=>setError('')} style={{padding:12}}><Text style={{color:c.ink}}>{t("안내 닫기")}</Text></Pressable></>}
  {!!listError&&<><Text style={{color:c.error}}>{listError}</Text>{button(t('목록 다시 불러오기'),()=>perform(()=>load()),true)}</>}
- </View>}{nav}{locationOpen&&<LocationPicker initialPlace={latitude&&longitude?{...placeInfo,latitude:Number(latitude),longitude:Number(longitude)}:null} onClose={()=>setLocationOpen(false)} onConfirm={applyPlace} footer={<JournalNav tab={tab} onTab={next=>next==='album'?ownJournal():navigate(next)} onCreate={startCreate}/>}/>}{session&&<ProfileSetupGate onRegistered={id=>{if(authOwner.current===id)setPendingGuideOwner(id);}} key={session.user.id} session={session} onLogout={async()=>{const result=await auth.auth.signOut();if(result.error)throw result.error;}}/>}{guide!==null&&guideOwner&&<TravelGuide step={guide} anchors={guideAnchors.current} companion={companion} next={()=>visitGuide(guide+1)} back={()=>visitGuide(guide-1)} close={finishGuide}/>}</SafeAreaView>;
+ </View>}{nav}{archivePage&&!myStamps&&!drafts&&<AlbumOpening seen={albumOpened} leftInset={rail?184:0}/>}{locationOpen&&<LocationPicker initialPlace={latitude&&longitude?{...placeInfo,latitude:Number(latitude),longitude:Number(longitude)}:null} onClose={()=>setLocationOpen(false)} onConfirm={applyPlace} footer={<JournalNav tab={tab} onTab={next=>next==='album'?ownJournal():navigate(next)} onCreate={startCreate}/>}/>}{session&&<ProfileSetupGate onRegistered={id=>{if(authOwner.current===id)setPendingGuideOwner(id);}} key={session.user.id} session={session} onLogout={async()=>{const result=await auth.auth.signOut();if(result.error)throw result.error;}}/>}{guide!==null&&guideOwner&&<TravelGuide step={guide} anchors={guideAnchors.current} companion={companion} next={()=>visitGuide(guide+1)} back={()=>visitGuide(guide-1)} close={finishGuide}/>}</SafeAreaView>;
 }
 const makeStyles=(c: ThemeColors)=>StyleSheet.create({filterBar:{flexDirection:'row',alignItems:'center',gap:12},filterToggle:{paddingHorizontal:16,justifyContent:'center',borderRadius:16,backgroundColor:c.sheet,borderWidth:1,borderColor:c.line},filterPanel:{padding:16,marginTop:12,borderRadius:20,backgroundColor:c.sheet,borderWidth:1,borderColor:c.line,maxWidth:640},motto:{fontSize:12,color:c.muted},invalidInput:{borderColor:c.error,borderWidth:2},fieldError:{color:c.error,fontSize:14,lineHeight:22,marginTop:6},stamp:{padding:14,minHeight:48,borderRadius:20,borderWidth:1,borderColor:c.line},mapBadge:{alignSelf:'flex-end',padding:12,backgroundColor:c.sheet,color:c.ink,borderRadius:16,fontWeight:'700'},mapPreview:{position:'absolute',bottom:16,left:16,right:16,maxWidth:440,backgroundColor:c.sheet,padding:20,borderRadius:20,borderWidth:1,borderColor:c.line},loginNote:{textAlign:'center',color:c.muted,fontSize:13,marginTop:12,marginBottom:6},safe:{flex:1,backgroundColor:c.paper},top:{minHeight:64,width:'100%',maxWidth:1120,alignSelf:'center',flexWrap:'wrap',gap:8,paddingHorizontal:20,paddingVertical:10,flexDirection:'row',justifyContent:'space-between',alignItems:'center',backgroundColor:c.paper},brand:{fontSize:21,fontWeight:'800',letterSpacing:-.8,color:c.ink},account:{color:c.ink,fontSize:15},page:{padding:20,maxWidth:720,width:'100%',alignSelf:'center',paddingBottom:48},kicker:{fontSize:14,color:c.sea,marginTop:14,marginBottom:12,fontWeight:'600'},heading:{fontSize:24,lineHeight:34,letterSpacing:-1.2,fontWeight:'800',color:c.ink,marginBottom:14},description:{fontSize:14,lineHeight:23,color:c.muted,marginBottom:14},section:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:24,marginBottom:12},sectionTitle:{fontSize:21,fontWeight:'700',color:c.ink},count:{color:c.sea},button:{minHeight:48,minWidth:48,backgroundColor:'#255B55',borderWidth:1,borderColor:'#255B55',borderRadius:9,paddingHorizontal:16,paddingVertical:10,marginVertical:3,justifyContent:'center',alignItems:'center'},secondary:{backgroundColor:c.sheet,borderColor:c.line},buttonText:{color:'#FFFFFF',fontSize:15,fontWeight:'600'},tabs:{flexDirection:'row',gap:8,marginBottom:12},tab:{padding:12,paddingHorizontal:22,borderRadius:22,backgroundColor:c.warm},activeTab:{backgroundColor:c.coral},field:{marginVertical:7},label:{fontSize:13,fontWeight:'600',color:c.ink,marginBottom:6},input:{backgroundColor:c.sheet,borderWidth:1,borderColor:c.line,borderRadius:9,paddingHorizontal:14,paddingVertical:12,fontSize:16,color:c.ink,minHeight:48},empty:{paddingVertical:30},emptyTitle:{color:c.ink,fontWeight:'600',fontSize:18,marginBottom:8},record:{backgroundColor:c.sheet,padding:20,borderRadius:14,marginTop:12,borderLeftWidth:4,borderColor:c.rose},recordTitle:{fontSize:20,fontWeight:'700',color:c.ink,marginBottom:8},place:{fontSize:13,color:c.sea,marginVertical:6},preview:{width:84,height:84,borderRadius:10,marginRight:10},detailPhoto:{width:'100%',height:240,borderRadius:14,marginTop:16},actions:{flexDirection:'row',flexWrap:'wrap',gap:8},error:{backgroundColor:c.errorSurface,padding:16,borderRadius:10,marginTop:12},footer:{padding:12,backgroundColor:c.warm},footerText:{fontSize:11,textAlign:'center',color:c.muted}});

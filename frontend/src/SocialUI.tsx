@@ -85,10 +85,15 @@ export function SocialPhoto({id,api,style,label,frame,fit='cover',onReady,initia
   if(id)void api.photoUrl(id).then(value=>{if(live)setUrl(value);}).catch(()=>{if(live)setError(true);});
   return ()=>{live=false;};
  },[id,api,attempt,initialUri]);
- const image=url&&!error?<Image source={{uri:url}} blurRadius={blurRadius} accessibilityLabel={label} resizeMode={fit} onLoad={e=>{
-  setLoaded(true);const source=e.nativeEvent.source;
-  if(source?.width&&source.height)onReady?.(url,source.width,source.height);
- }} onError={()=>setError(true)} style={{width:'100%',height:'100%'}}/>:null;
+ function ready(width?:number,height?:number){
+  setLoaded(true);
+  if(width&&height)onReady?.(url,width,height);
+ }
+ const image=!url||error?null:Platform.OS==='web'?
+  <img src={url} alt={label} draggable={false} onLoad={e=>ready(e.currentTarget.naturalWidth,e.currentTarget.naturalHeight)}
+   onError={()=>setError(true)} style={{display:'block',width:'100%',height:'100%',objectFit:fit}}/>:
+  <Image source={{uri:url}} blurRadius={blurRadius} accessibilityLabel={label} resizeMode={fit}
+   onLoad={e=>ready(e.nativeEvent.source?.width,e.nativeEvent.source?.height)} onError={()=>setError(true)} style={{width:'100%',height:'100%'}}/>;
  return <View pointerEvents="box-none" style={[{backgroundColor:fit==='contain'?c.paper:c.warm,justifyContent:'center',alignItems:'center'},style]}>
   {image&&<View pointerEvents={frame?'auto':'none'} style={StyleSheet.absoluteFill}>{frame?frame(image):image}</View>}
   {error?<><View pointerEvents="none"><Text style={socialStyles.muted}>{onReady?t('사진 정보 보기'):t('사진을 불러오지 못했어요.')}</Text></View>

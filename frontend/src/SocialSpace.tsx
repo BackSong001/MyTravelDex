@@ -1,4 +1,4 @@
-import {PrintReader,PrintRow,nativeBackdrop,usePrints,usePrintLayout,type PrintSource,type PrintPosition} from './PhotoWall';
+import {PrintReader,PrintTile,nativeBackdrop,usePrints,usePrintLayout,type PrintSource,type PrintPosition} from './PhotoWall';
 import {bookType,PaperSkeleton} from './AlbumPage';
 import {preferences} from './preferences';
 import {useThemeColors} from './ThemeContext';
@@ -52,7 +52,7 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  }:{};
  const [now,setNow]=useState(()=>new Date());
  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),60000);return()=>clearInterval(timer);},[]);
- const list=useRef<FlatList>(null);
+ const list=useRef<FlatList<(typeof rows)[number]>>(null);
  function restoreAfterLayout(){
   if(restoreOffset.current>0&&!page.refreshing&&page.items.length)list.current?.scrollToOffset({offset:restoreOffset.current,animated:false});
  }
@@ -60,12 +60,13 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  const [position,setPosition]=useState<PrintPosition|null>(()=>props.snapshot.current?.print??null);
  const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,page.items);
  const covers=useMemo(()=>prints.filter(photo=>photo.index===0),[prints]);
- const {rows,cols}=usePrintLayout(covers);
+ const {rows,gap,padding,noteRatio,measure}=usePrintLayout(covers);
+ const {width:screenWidth}=useWindowDimensions(),margin=screenWidth<=340?16:18;
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
- return <View style={{flex:1,width:'100%',maxWidth:1152,alignSelf:'center',backgroundColor:colors.paper,filter:nativeBackdrop&&position&&!overlay?'blur(5px)':undefined}}>
+ return <View style={{flex:1,width:'100%',maxWidth:978+2*margin,alignSelf:'center',backgroundColor:colors.paper,filter:nativeBackdrop&&position&&!overlay?'blur(5px)':undefined}}>
   <View style={{paddingHorizontal:16,paddingTop:8}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
-    <Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontSize:26,color:colors.ink}}>{t('피드')}</Text>
+    <Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontFamily:bookType,fontSize:30,color:colors.ink}}>{t('피드')}</Text>
     <IconAction icon="search" label={t('여행자 찾기')} onPress={()=>props.owner?setOverlay({kind:'search'}):props.onLogin()}/><IconAction icon="bell" label={t('알림')} onPress={()=>props.owner?setOverlay({kind:'notifications'}):props.onLogin()}/>
    </View>
    <View style={{flexDirection:'row',flexWrap:'wrap',columnGap:12,marginBottom:10}}>
@@ -80,7 +81,7 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
    <Text style={{flexShrink:1,color:colors.ink,fontSize:16,fontWeight:'600'}}>{t("공개 여행 사진")}</Text>
    <Action label={t("지역 스탬프 보기")} onPress={props.onStamps}/>
   </View>}
-  <FlatList {...webPull} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" contentContainerStyle={{paddingHorizontal:22,paddingTop:16}} data={rows} keyExtractor={r=>r[0].id} initialNumToRender={3} onContentSizeChange={restoreAfterLayout} onScrollBeginDrag={cancelRestore} onScroll={e=>{
+  <FlatList<(typeof rows)[number]> {...webPull} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" onLayout={e=>measure(e.nativeEvent.layout.width-2*margin)} contentContainerStyle={{paddingHorizontal:margin,paddingTop:16}} data={rows} keyExtractor={r=>r[0].photo.id} initialNumToRender={3} onContentSizeChange={restoreAfterLayout} onScrollBeginDrag={cancelRestore} onScroll={e=>{
    if(!list.current)return;
    const {contentOffset,contentSize,layoutMeasurement}=e.nativeEvent;
    scrollY.current=contentOffset.y;
@@ -88,7 +89,10 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
    if(!restoreOffset.current&&!page.refreshing&&props.snapshot.current)props.snapshot.current.offset=contentOffset.y;
    const remaining=contentSize.height-contentOffset.y-layoutMeasurement.height;
    if(remaining<=1&&page.cursor&&!page.loading&&!page.error)void page.load(true);
-  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=><PrintRow items={item} api={props.api} cols={cols} blurred={Platform.OS!=='web'&&!!position} onOpen={showPrint}/>} ListFooterComponent={<>{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic/></>}/>
+  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=><View style={{flexDirection:'row',alignItems:'flex-start',gap,marginBottom:gap+5}}>
+   {item.map(cell=><View key={cell.photo.id} style={{width:cell.width}}><PrintTile photo={cell.photo} api={props.api} feed
+    ratio={cell.ratio} padding={padding} noteRatio={noteRatio} blurred={Platform.OS!=='web'&&!!position} onOpen={showPrint}/></View>)}
+  </View>} ListFooterComponent={<>{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic/></>}/>
   {position&&!overlay&&<PrintReader source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
    actions={record=><FeedActions key={record.id} {...props} now={now} record={record} onOverlay={next=>{source.current=undefined;setOverlay(next);}}/>}/>}
   {overlay&&<SocialOverlay {...props} overlay={overlay} onClose={()=>setOverlay(null)} onOverlay={setOverlay}/>}
