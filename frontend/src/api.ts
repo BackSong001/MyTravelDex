@@ -4,9 +4,12 @@ export class ApiError extends Error {
   requestId?: string;
   constructor(public code: string, public status: number, message: string) { super(message); }
 }
+export function temporaryReadFailure(error:unknown) {
+  return error instanceof ApiError && (error.status===0 || error.status===408 || error.status===429 || error.status>=500);
+}
 export class TravelApi {
   token: string | null = null;
-  constructor(public url: string, private key: string) {}
+  constructor(public url: string, private key: string, readonly viewerId?:string) {}
   async request(path: string, method = 'GET', body?: unknown, mime = 'application/json') {
     return (await this.send(path,method,body,mime)).data;
   }

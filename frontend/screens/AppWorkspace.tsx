@@ -26,7 +26,7 @@ import type {ImagePickerAsset} from 'expo-image-picker';
 import {photoPermission,photoMetadata,pickPhotos,cleanupPickedPhotos} from '../src/photos';
 import * as Crypto from 'expo-crypto';
 import {api} from '../src/runtime';
-import {ApiError} from '../src/api';
+import {ApiError,temporaryReadFailure} from '../src/api';
 import {suggestRecord,validateRecord,validCoordinates,RecordValidationError} from '../src/domain';
 import {AlbumOpening,ScreenEntrance} from '../src/TravelSplash';
 import TravelMap,{preloadMap} from '../src/TravelMap';
@@ -101,7 +101,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const [socialRevision,setSocialRevision]=useState(0),[socialSupported,setSocialSupported]=useState<boolean|null>(null),[capabilityError,setCapabilityError]=useState(''),[capabilityAttempt,setCapabilityAttempt]=useState(0);
  const feedSeed=useRef('');
  const feedSnapshot=useRef<PageSnapshot|null>(null),accountSnapshot=useRef<PageSnapshot|null>(null),tabScroll=useRef<Record<string,number>>({});
- const socialApi=useMemo(()=>{const client=new TravelApi(process.env.EXPO_PUBLIC_SUPABASE_URL??'http://127.0.0.1:54321',process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY??'');client.token=session?.access_token??null;return client;},[session?.access_token]);
+ const socialApi=useMemo(()=>{const client=new TravelApi(process.env.EXPO_PUBLIC_SUPABASE_URL??'http://127.0.0.1:54321',process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY??'',session?.user.id);client.token=session?.access_token??null;return client;},[session?.access_token,session?.user.id]);
  useEffect(()=>{if(!authReady)return;let current=true;setCapabilityError('');void socialApi.rpc('social_capabilities',{}).then(()=>{if(current)setSocialSupported(true);}).catch(e=>{if(!current)return;if(e.status===404||e.serverCode==='PGRST202')setSocialSupported(false);else setCapabilityError(t('소셜 서버 상태를 확인하지 못했어요. 입력을 유지한 채 다시 확인할 수 있어요.'));});return()=>{current=false;};},[authReady,socialApi,capabilityAttempt]);
  const socialEpoch=sessionEpoch.current;
  function socialChanged(discardFeed=false){if(socialEpoch!==sessionEpoch.current)return;if(discardFeed)feedSnapshot.current=null;setSocialRevision(x=>x+1);void latestLoad.current().catch(()=>{});}
@@ -183,12 +183,13 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   void perform(()=>open(record,version,origin,intent),true);
  }
 
+ const lastCoverUrls=useRef(new Map<string,string>());
  const [extraErrors,setExtraErrors]=useState({covers:false,authors:false});
  async function loadExtras(part:'covers'|'authors',records:any[],owner:string|undefined,request:number){
   const token=api.token,current=()=>request===listRequest.current&&api.token===token;
   try{
    if(part==='covers'){
-    const result=await recordCovers(api,records,owner,current);
+    const result=await recordCovers(api,records,owner,current,lastCoverUrls.current);
     if(current()&&result)setCovers(result);
    }else{
     const ids=Array.from(new Set(records.map(r=>r.owner_id))),profiles:any[]=[];
@@ -198,17 +199,24 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
     if(current())setAuthors(Object.fromEntries(profiles.map(p=>[p.id,p])));
    }
    if(current())setExtraErrors(errors=>errors[part]?{...errors,[part]:false}:errors);
-  }catch{
+  }catch(error){
    if(!current())return;
-   if(part==='covers')setCovers({});else setAuthors({});
+   if(!temporaryReadFailure(error)){
+    if(part==='covers'){lastCoverUrls.current.clear();setCovers({});}else setAuthors({});
+   }
    setExtraErrors(errors=>({...errors,[part]:true}));
   }
  }
+ const loadedList=useRef<string|null>(null);
  const needsCovers=tab==='map'||screen==='account';
  const needsAuthors=needsCovers||tab==='album';
  async function load(current=session){
   let ownReceived=false;
-  const request=++listRequest.current;setLoading(true);setListError('');setExtraErrors({covers:false,authors:false});
+  const identity=JSON.stringify([current?.user.id,scope,friendOwner,drafts,provinceFilter,districtFilter]);
+  const background=loadedList.current===identity;
+  const request=++listRequest.current;setLoading(!background);
+  if(!background){lastCoverUrls.current.clear();loadedList.current=null;setRows([]);setCovers({});setAuthors({});}
+  setListError('');setExtraErrors({covers:false,authors:false});
   try{
   const own=current?await api.list(current.user.id):[];
   if(request!==listRequest.current)return;
@@ -229,9 +237,11 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   if(request!==listRequest.current)return;
   if(provinceFilter&&!drafts)result=groupProvinceRecords(result)[provinceFilter]??[];
   if(districtFilter&&!drafts)result=result.filter(record=>{const region=recordRegion(record.locations);return districtFilter==='other'?!region:region?.properties.code===districtFilter;});
-  setRows(result);
+  loadedList.current=identity;setRows(result);
   if(needsAuthors)await Promise.all([needsCovers&&loadExtras('covers',result,current?.user.id,request),loadExtras('authors',result,current?.user.id,request)]);
-  }catch(error){const message=error instanceof Error?t(error.message):t('목록을 불러오지 못했습니다.');if(request===listRequest.current){if(!ownReceived)setOwnLoaded(false);setRows([]);setCovers({});setListError(message);}throw new ListLoadError(message,{cause:error});}
+  }catch(error){const message=error instanceof Error?t(error.message):t('목록을 불러오지 못했습니다.');if(request===listRequest.current){if(!background||!temporaryReadFailure(error)){
+    loadedList.current=null;if(!ownReceived){setOwnLoaded(false);setOwnRows([]);}setRows([]);setCovers({});setAuthors({});
+   }setListError(message);}throw new ListLoadError(message,{cause:error});}
   finally{if(request===listRequest.current)setLoading(false);}
  }
 
@@ -240,7 +250,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   const owner=next?.user?.id??null,changed=owner!==authOwner.current;
   setAuthReady(true);authOwner.current=owner;api.token=next?.access_token??null;setSession(next);
   if(!changed)return;
-  setExtraErrors({covers:false,authors:false});setBook(null);setGuide(null);setPendingGuideOwner(null);setHomeShown(false);
+  lastCoverUrls.current.clear();loadedList.current=null;setExtraErrors({covers:false,authors:false});setBook(null);setGuide(null);setPendingGuideOwner(null);setHomeShown(false);
   albumScroll.current=0;sessionEpoch.current++;operationVersion.current++;busyRef.current=false;detailRead.current=false;setBusy(false);visibilityBusyRef.current.clear();setVisibilityBusy(new Set());setVisibilityErrors({});
   // 이전 사용자의 진행 중 응답은 개인 상태를 다시 채울 수 없다.
   navigationVersion.current++;listRequest.current++;setCompletedId(null);selectedRef.current=null;screenRef.current=next?'list':'login';
@@ -307,7 +317,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  }
 
  const deleteFromBoard=useRef(false);
- async function open(record:any,version=navigationVersion.current,origin:'album'|'account'|'home'|'map'|'feed'='album',intent?:'edit'|'delete'){if(version!==navigationVersion.current)return;const from={screen:origin,offset:origin==='account'?accountScroll.current:origin==='album'?albumScroll.current:tabScroll.current[origin]??0};const r=await api.request(`/rest/v1/travel_records?id=eq.${record.id}&select=*,locations(*)`);if(version!==navigationVersion.current)return;if(!r.length)throw new Error(t('기록을 찾을 수 없습니다.'));if(intent&&r[0].owner_id!==session?.user?.id)throw new Error(t('본인 기록만 변경할 수 있어요.'));const p=await api.request(`/rest/v1/${r[0].owner_id===session?.user?.id?'photos':'public_photos'}?travel_record_id=eq.${record.id}&order=display_order.asc`);if(version!==navigationVersion.current)return;const detail={...r[0],photos:p};detailOrigin.current=from;setSelected(detail);setEditTitle(r[0].title??'');setEditContent(r[0].content??'');setUrls({});setManage(false);deleteFromBoard.current=intent==='delete';if(intent){
+ async function open(record:any,version=navigationVersion.current,origin:'album'|'account'|'home'|'map'|'feed'='album',intent?:'edit'|'delete'){if(version!==navigationVersion.current)return;const from={screen:origin,offset:origin==='account'?accountScroll.current:origin==='album'?albumScroll.current:tabScroll.current[origin]??0};const r=await api.request(`/rest/v1/travel_records?id=eq.${record.id}&select=*,locations(*)`);if(version!==navigationVersion.current)return;if(!r.length)throw new Error(t('기록을 찾을 수 없습니다.'));if(intent&&r[0].owner_id!==session?.user?.id)throw new Error(t('본인 기록만 변경할 수 있어요.'));const p=await api.request(`/rest/v1/${r[0].owner_id===session?.user?.id?'photos':'public_photos'}?travel_record_id=eq.${record.id}&order=display_order.asc`);if(version!==navigationVersion.current)return;const detail={...r[0],photos:p};detailOrigin.current=from;setSelected(detail);setEditTitle(r[0].title??'');setEditContent(r[0].content??'');if(selected?.id!==detail.id)setUrls({});setManage(false);deleteFromBoard.current=intent==='delete';if(intent){
  if(intent==='edit')recoverDraft(detail);else setScreen('confirm');return;
  }setScreen('detail');const next=await photoUrls(detail);if(version===navigationVersion.current)setUrls(next);}
 
@@ -532,7 +542,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   <Text accessibilityRole="header" style={s.heading}>{t('여행을 저장했어요.')}</Text>
   {!!error&&<><Text accessibilityRole="alert" style={s.description}>{error}</Text>{button(t('저장한 기록 다시 불러오기'),()=>perform(()=>showCompleted(completedId,navigationVersion.current),true))}</>}
  </View>}
- {screen==='detail'&&selected&&<><PhotoGallery key={selected.id} photos={selected.photos} urls={urls} onError={()=>{void refreshDetailUrls().catch(e=>setError(e.message));}}/><Text accessibilityRole="header" style={[s.sectionTitle,{fontSize:22,marginTop:12}]}>{selected.title||t('제목 없는 여행')}</Text><Text style={[s.description,{fontSize:16,marginVertical:6}]}>{selected.start_date} — {selected.end_date}</Text><View style={[s.actions,{alignItems:'center',marginBottom:12}]}>{selected.status==='complete'&&selected.visibility==='public'&&<RecordShare key={selected.id} id={selected.id} title={selected.title}/>}{selected.status==='complete'&&session&&selected.owner_id===session.user.id&&button(t('내 지도에서 보기'),()=>showOnMyMap(selected))}</View><Text style={s.description}>{selected.content}</Text>{selected.locations?.address && selected.locations.address !== selected.locations.place_name && <Text style={s.description}>{selected.locations.address}</Text>}{selected.locations?.place_name&&<Text style={s.description}>{selected.locations.place_name}</Text>}<Author author={authors[selected.owner_id]}/><TravelMap records={[selected]} covers={covers} authors={authors}/>{selected.locations?.attribution&&<Text style={s.description}>{selected.locations.attribution}</Text>}{selected.locations?.source==='google'&&<View accessibilityRole="alert"><Text style={s.description}>{t("기존 Google 위치는 새 지도에서 표시하려면 다시 확인해야 해요.")}</Text>{selected.owner_id===session?.user?.id&&button(t('위치 다시 확인'),()=>recoverDraft(selected),true)}</View>}{selected.owner_id===session?.user?.id&&<>{button(manage?t('관리 닫기'):t('여행 관리'),()=>setManage(!manage),true)}{manage&&<>{selected.photos.map((p:any,i:number)=><View key={p.id} style={s.record}><Text style={s.place}>{t("사진")} {i+1}{p.is_cover?t(" · 대표사진"):''}</Text><View style={s.actions}>{button(t('대표사진 지정'),()=>perform(()=>mutateSelected(()=>api.rpc('set_cover_photo',{record_id:selected.id,photo_id:p.id}))),true)}{button(t('사진 삭제'),()=>perform(()=>mutateSelected(()=>api.rpc('delete_photo',{record_id:selected.id,photo_id:p.id}))),true)}</View></View>)}{field(t('제목 수정'),editTitle,setEditTitle,{maxLength:100})}{field(t('내용 수정'),editContent,setEditContent,{multiline:true,maxLength:5000})}{button(t('수정 저장'),()=>perform(()=>mutateSelected(()=>api.update(selected.id,{title:editTitle,content:editContent}))))}{button(selected.visibility==='private'?t('공개로 변경'):t('비공개로 변경'),()=>perform(()=>mutateSelected(()=>api.update(selected.id,{visibility:selected.visibility==='private'?'public':'private'}))),true)}{button(t('기록 삭제'),()=>setScreen('confirm'),true)}</>}</>}{button(t('목록으로'),()=>perform(async()=>{returnFromDetail();await load();}),true)}</>}
+ {screen==='detail'&&selected&&<><PhotoGallery key={selected.id} photos={selected.photos} urls={urls} ownerApi={session&&selected.owner_id===session.user.id?socialApi:undefined} onError={()=>{void refreshDetailUrls().catch(e=>setError(e.message));}}/><Text accessibilityRole="header" style={[s.sectionTitle,{fontSize:22,marginTop:12}]}>{selected.title||t('제목 없는 여행')}</Text><Text style={[s.description,{fontSize:16,marginVertical:6}]}>{selected.start_date} — {selected.end_date}</Text><View style={[s.actions,{alignItems:'center',marginBottom:12}]}>{selected.status==='complete'&&selected.visibility==='public'&&<RecordShare key={selected.id} id={selected.id} title={selected.title}/>}{selected.status==='complete'&&session&&selected.owner_id===session.user.id&&button(t('내 지도에서 보기'),()=>showOnMyMap(selected))}</View><Text style={s.description}>{selected.content}</Text>{selected.locations?.address && selected.locations.address !== selected.locations.place_name && <Text style={s.description}>{selected.locations.address}</Text>}{selected.locations?.place_name&&<Text style={s.description}>{selected.locations.place_name}</Text>}<Author author={authors[selected.owner_id]}/><TravelMap records={[selected]} covers={covers} authors={authors}/>{selected.locations?.attribution&&<Text style={s.description}>{selected.locations.attribution}</Text>}{selected.locations?.source==='google'&&<View accessibilityRole="alert"><Text style={s.description}>{t("기존 Google 위치는 새 지도에서 표시하려면 다시 확인해야 해요.")}</Text>{selected.owner_id===session?.user?.id&&button(t('위치 다시 확인'),()=>recoverDraft(selected),true)}</View>}{selected.owner_id===session?.user?.id&&<>{button(manage?t('관리 닫기'):t('여행 관리'),()=>setManage(!manage),true)}{manage&&<>{selected.photos.map((p:any,i:number)=><View key={p.id} style={s.record}><Text style={s.place}>{t("사진")} {i+1}{p.is_cover?t(" · 대표사진"):''}</Text><View style={s.actions}>{button(t('대표사진 지정'),()=>perform(()=>mutateSelected(()=>api.rpc('set_cover_photo',{record_id:selected.id,photo_id:p.id}))),true)}{button(t('사진 삭제'),()=>perform(()=>mutateSelected(()=>api.rpc('delete_photo',{record_id:selected.id,photo_id:p.id}))),true)}</View></View>)}{field(t('제목 수정'),editTitle,setEditTitle,{maxLength:100})}{field(t('내용 수정'),editContent,setEditContent,{multiline:true,maxLength:5000})}{button(t('수정 저장'),()=>perform(()=>mutateSelected(()=>api.update(selected.id,{title:editTitle,content:editContent}))))}{button(selected.visibility==='private'?t('공개로 변경'):t('비공개로 변경'),()=>perform(()=>mutateSelected(()=>api.update(selected.id,{visibility:selected.visibility==='private'?'public':'private'}))),true)}{button(t('기록 삭제'),()=>setScreen('confirm'),true)}</>}</>}{button(t('목록으로'),()=>perform(async()=>{returnFromDetail();await load();}),true)}</>}
 
  {screen==='confirm'&&<><Text accessibilityRole="header" style={s.heading}>{t("기록을 삭제할까요?")}</Text><Text style={s.description}>「{selected?.title||t('제목 없는 여행')}{t("」 기록과 사진")}{selected?.photos.length}{t("장을 삭제합니다. 이 작업은 되돌릴 수 없습니다.")}</Text>{button(t('삭제 확인'),()=>perform(removeSelected))}{button(t('취소'),()=>deleteFromBoard.current?returnFromDetail():setScreen('detail'),true)}</>}
 

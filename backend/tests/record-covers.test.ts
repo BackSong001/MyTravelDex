@@ -1,5 +1,5 @@
 import {expect,test,vi} from 'vitest';
-import {TravelApi} from '../../frontend/src/api';
+import {ApiError,TravelApi} from '../../frontend/src/api';
 import {recordCovers} from '../../frontend/src/recordCovers';
 test('TC-FIGMA-MY-TRIPS-001: cover loading batches metadata and caps URL work while preserving owner/public tables',async()=>{
  const api=new TravelApi('http://fixture.invalid','fixture');api.token='A';
@@ -17,4 +17,18 @@ test('TC-FIGMA-MY-TRIPS-001: a changed bearer stops subsequent URL work and meta
 test('TC-FIGMA-MY-TRIPS-001: one URL failure leaves the other representative photos available',async()=>{
  const api=new TravelApi('http://fixture.invalid','fixture');vi.spyOn(api,'listPages').mockResolvedValue([{id:'bad',travel_record_id:'one'},{id:'good',travel_record_id:'two'}]);vi.spyOn(api,'photoUrl').mockImplementation(async id=>{if(id==='bad')throw Error('unavailable');return 'fixture://good';});
  expect(await recordCovers(api,[{id:'one',owner_id:'A'},{id:'two',owner_id:'A'}],'A',()=>true)).toEqual({two:'fixture://good'});
+});
+
+test('a transient signing outage retains only the same authorized photo, a denial evicts it',async()=>{
+ const api=new TravelApi('http://fixture.invalid','fixture'), cache=new Map([['A','signed:first']]);
+ const record={id:'trip',owner_id:'me'};
+ const metadata=vi.spyOn(api,'listPages').mockResolvedValue([{travel_record_id:'trip',id:'A'}]);
+ const sign=vi.spyOn(api,'photoUrl').mockRejectedValue(new ApiError('INTERNAL_ERROR',503,'Try again'));
+ const load=()=>recordCovers(api,[record],'me',()=>true,cache);
+ expect(await load()).toEqual({trip:'signed:first'});
+ metadata.mockResolvedValue([{travel_record_id:'trip',id:'B'}]);
+ expect(await load()).toEqual({});expect(cache.size).toBe(0);
+ sign.mockResolvedValueOnce('signed:next');expect(await load()).toEqual({trip:'signed:next'});
+ sign.mockRejectedValue(new ApiError('NOT_FOUND',404,'Not found'));
+ expect(await load()).toEqual({});expect(cache.size).toBe(0);
 });

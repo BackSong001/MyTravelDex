@@ -52,7 +52,7 @@ test('native WebP encoding uses the requested width and rejects a JPEG codec res
  const webp=new Uint8Array([82,73,70,70,4,0,0,0,87,69,66,80]);
  read.mockResolvedValueOnce(webp.buffer).mockResolvedValueOnce(new Uint8Array([255,216,255]).buffer);
  await expect(compressPhoto(asset,1080,100,'webp')).resolves.toMatchObject(pixels);
- expect(manipulate).toHaveBeenCalledWith(asset.uri,[{resize:{width:1080}}],{compress:.75,format:'webp'});
+ expect(manipulate).toHaveBeenCalledWith(asset.uri,[{resize:{width:1080}}],{compress:.86,format:'webp'});
  await expect(compressPhoto(asset,1080,100,'webp')).rejects.toThrow('WEBP_UNSUPPORTED');
 });
 test('compression failure prevents upload, and small images are not enlarged',async()=>{
@@ -113,3 +113,22 @@ test('TC-PHOTO-METADATA-002: a Web File supplies capture metadata; candidates ne
   permission.mockRejectedValueOnce(new Error('Request unavailable'));expect(await photoPermission(true)).toBe(false);
   expect(permission).toHaveBeenCalledWith(false,['photo']);expect(info).not.toHaveBeenCalled();
  });
+
+test('an R2 reservation from the previous encoder resumes with the original digest and byte count',async()=>{
+ const {uploadTripPhoto}=await import('../../frontend/src/tripPhotoUpload');
+ const {TravelApi,ApiError}=await import('../../frontend/src/api');
+ const api=new TravelApi('http://fixture.invalid','fixture');
+ vi.spyOn(api,'rpc').mockResolvedValue({provider:'r2',files:{}});
+ const header=[82,73,70,70,4,0,0,0,87,69,66,80];
+ const fresh=Uint8Array.from([...header,1,2]).buffer,former=Uint8Array.from([...header,3]).buffer;
+ manipulate.mockResolvedValue({uri:'file:///app/cache/out.webp',width:120,height:80});
+ read.mockResolvedValueOnce(fresh).mockResolvedValueOnce(fresh).mockResolvedValueOnce(former);
+ const posted=vi.spyOn(api,'request').mockImplementation(async(path,_method,body)=>{
+  if(path.includes('file=original')&&body!==former)throw new ApiError('INTERNAL_ERROR',409,'Upload reservation failed');
+  return {uploaded:true};
+ });
+ const saved=await uploadTripPhoto(api,(_stage,fn)=>fn(),'owner','trip','id',{...asset,width:120,height:80});
+ expect(posted.mock.calls.map(call=>call[2])).toEqual([fresh,former,fresh]);
+ expect(saved.file_size_bytes).toBe(former.byteLength);
+ expect(manipulate.mock.calls.map(call=>call[2].compress)).toEqual([.86,.86,.75]);
+});

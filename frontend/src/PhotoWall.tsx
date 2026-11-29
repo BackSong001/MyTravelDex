@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Animated,Easing,Image,Modal,PanResponder,Platform,ScrollView,StyleSheet,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import type {TravelApi} from './api';
+import {temporaryReadFailure,type TravelApi} from './api';
 import Text from './FontText';
 import Pressable,{useReducedMotion} from './Feedback';
 import {JournalIcon} from './Journal';
@@ -22,10 +22,11 @@ export type PrintSource=Rect&{id:string;uri:string;ratio:number};
 export type Print={id:string;record:any;index:number;count:number};
 type PhotoRow={id:string;travel_record_id:string};
 export function usePrints(api:TravelApi,records:any[],owner?:string){
- const [index,setIndex]=useState<{api:TravelApi;groups:Map<string,string[]>}|null>(null);
+ const [index,setIndex]=useState<{scope:string;groups:Map<string,string[]>}|null>(null);
  const [error,setError]=useState(''),[attempt,retry]=useState(0);
  // 다음 페이지를 덧붙일 때 이미 검증한 기록은 유지하고, 서버에서 다시 읽은 행은 사진 목록도 갱신한다.
  const cache=useRef(new Map<string,{record:any;ids:string[]}>());
+ const scope=JSON.stringify([api.url,api.viewerId,owner]);
  const input=records.length?records:null;
  useEffect(()=>{cache.current.clear();},[api,owner,attempt]);
  useEffect(()=>{
@@ -47,16 +48,16 @@ export function usePrints(api:TravelApi,records:any[],owner?:string){
     const photos:PhotoRow[]=await api.request('/rest/v1/'+table+'?'+q);
     for(const photo of photos)next.get(photo.travel_record_id)?.ids.push(photo.id);
    }
-   if(live){cache.current=next;setIndex({api,groups:new Map([...next].map(([id,v])=>[id,v.ids]))});}
+   if(live){cache.current=next;setIndex({scope,groups:new Map([...next].map(([id,v])=>[id,v.ids]))});}
   }
-  void fetchPhotos().catch(e=>{if(live){setIndex(null);setError(failure(e));}});
+  void fetchPhotos().catch(e=>{if(live){if(!temporaryReadFailure(e)){cache.current.clear();setIndex({scope,groups:new Map((input??[]).map(r=>[r.id,[]]))});}setError(failure(e));}});
   return()=>{live=false;};
- },[api,input,owner,attempt]);
+ },[api,input,owner,scope,attempt]);
  const prints=useMemo(()=>records.flatMap(record=>{
-  const ids=(index?.api===api?index.groups.get(record.id):undefined)??(record.cover_photo_id?[record.cover_photo_id]:[]);
+  const ids=(index?.scope===scope?index.groups.get(record.id):undefined)??(record.cover_photo_id?[record.cover_photo_id]:[]);
   return ids.map((id:string,index:number)=>({record,id,index,count:ids.length}));
- }),[records,api,index]);
- const loading=!error&&records.some(record=>index?.api!==api||!index.groups.has(record.id));
+ }),[records,scope,index]);
+ const loading=!error&&records.some(record=>index?.scope!==scope||!index.groups.has(record.id));
  return {prints,error,retry:()=>retry(x=>x+1),loading};
 }
 
@@ -226,7 +227,7 @@ export function PrintReader({source,prints,position,onChange,onDetail,api,isPubl
        {actions?.(record)}
        </ScrollView>
       </Animated.View>:<Animated.View style={{transform:[{perspective:900},{translateX:turn.interpolate({inputRange:[0,1],outputRange:[direction.current*50,0]})},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:[direction.current?'0deg':'-65deg','0deg']})}],height:photoHeight,opacity:turn}}>
-       <SocialPhoto key={current.id} api={api} id={current.id} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={StyleSheet.absoluteFill}
+       <SocialPhoto key={current.id} api={api} id={current.id} variant={api.viewerId&&api.viewerId===record.owner_id?'original':'thumbnail'} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={StyleSheet.absoluteFill}
         frame={image=><Pressable accessible={false} focusable={false} onPress={flip} style={{flex:1}}>{image}</Pressable>}/>
       </Animated.View>}
      </View>

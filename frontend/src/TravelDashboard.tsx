@@ -10,13 +10,13 @@ import {useThemeColors} from './ThemeContext';
 import Text from './FontText';
 import Pressable from './Feedback';
 import {Action,Notice,useSocialStyles} from './SocialUI';
-import type {TravelApi} from './api';
+import {temporaryReadFailure,type TravelApi} from './api';
 
 type Props={owner?:string;records:any[];ready:boolean;error:string;onJournal:()=>void;visited:string[];onStamps:()=>void;onMap:()=>void;onFeed:()=>void;onDrafts:()=>void;api:TravelApi};
 export default function TravelDashboard(p:Props){
  const {iconTheme}=usePreferences();
  const s=useSocialStyles(),c=useThemeColors();
- const [draftCount,setDraftCount]=useState<number|null>(null);useEffect(()=>{let live=true;setDraftCount(null);if(p.owner)void p.api.drafts(p.owner).then(rows=>{if(live)setDraftCount(rows.length);}).catch(()=>{});return()=>{live=false;};},[p.api,p.owner,p.records]);
+ const [draftCount,setDraftCount]=useState<number|null>(null);useEffect(()=>{let live=true;if(p.owner)void p.api.drafts(p.owner).then(rows=>{if(live)setDraftCount(rows.length);}).catch(error=>{if(live&&!temporaryReadFailure(error))setDraftCount(null);});return()=>{live=false;};},[p.api,p.owner,p.records]);
  const countsReady=!p.owner||p.ready;
  const countLabel=(value:number)=>countsReady?String(value):p.error?t('확인 실패'):t('확인 중');
  return <View style={{gap:22}}>

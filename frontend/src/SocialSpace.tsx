@@ -30,7 +30,6 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  function refresh(){
   if(page.loading)return;
   cancelRestore();
-  props.snapshot.current=null;
   if(mode==='saved'){void page.load();return;}
   props.seed.current=Crypto.randomUUID();
   setSeed(props.seed.current);
@@ -205,7 +204,7 @@ export function SocialProfile(props:Props&{target:string;onOverlay:(o:Overlay)=>
  const editing=useRef(false);function editProfile(value:boolean){editing.current=value;setEdit(value);props.onEditing?.(value);}
  const page=useSocialPage(props.api,'social_profile_records',{target_id:props.target},props.revision,props.snapshot);
  useEffect(()=>{if(!profile||page.loading||edit)return;const frame=requestAnimationFrame(()=>props.onSummaryReady?.());return()=>cancelAnimationFrame(frame);},[profile,page.loading,page.items,edit,props.onSummaryReady]);
- useEffect(()=>{let active=true;live.current=true;setError('');void props.api.rpc('social_profile',{target_id:props.target}).then(p=>{if(active){setProfile(p);if(!editing.current||!profile){setName(p.display_name);setBio(p.bio);}}}).catch(e=>{if(active){if([403,404].includes(e.status))setProfile(null);setError(failure(e));}});return()=>{active=false;live.current=false;};},[props.api,props.target,props.revision,attempt]);
+ useEffect(()=>{let active=true;live.current=true;setError('');void props.api.rpc('social_profile',{target_id:props.target}).then(p=>{if(active){setProfile(p);if(!editing.current||!profile){setName(p.display_name);setBio(p.bio);}}}).catch(e=>{if(active){if([401,403,404].includes(e.status))setProfile(null);setError(failure(e));}});return()=>{active=false;live.current=false;};},[props.api,props.target,props.revision,attempt]);
  async function run(work:()=>Promise<any>){if(guard.current)return;guard.current=true;setBusy(true);setError('');try{await work();}catch(e){if(live.current)setError(failure(e));}finally{guard.current=false;if(live.current)setBusy(false);}}
  const upload=useRef<{id:string;bytes:ArrayBuffer;mime:string}|null>(null),[uploadPending,setUploadPending]=useState(false);
  const photoUri=useRef<string|null>(null);

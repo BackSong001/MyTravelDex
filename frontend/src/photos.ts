@@ -6,7 +6,7 @@ import * as Manipulator from 'expo-image-manipulator';
 import {File,Paths} from 'expo-file-system';
 import {readExif,validCoordinates,RecordValidationError} from './domain';
 import {parse} from 'exifr';
-import {compressWebPhoto} from './compressWebPhoto';
+import {compressWebPhoto,photoQuality} from './compressWebPhoto';
 
 export function imageSize(uri:string){
  return new Promise<{width:number;height:number}>((resolve,reject)=>Image.getSize(uri,(width,height)=>resolve({width,height}),reject));
@@ -149,16 +149,16 @@ export async function photoMetadata(asset: ImagePicker.ImagePickerAsset) {
   return {captured_date:date.captured_date,captured_at:date.captured_at,latitude:gps?.latitude??null,longitude:gps?.longitude??null};
 }
 
-export async function compressPhoto(asset: ImagePicker.ImagePickerAsset, edge: number, maxBytes: number, format:'webp'|'jpeg'|'legacy'='legacy') {
-  if (Platform.OS === 'web') return compressWebPhoto(asset,edge,maxBytes,format);
+export async function compressPhoto(asset: ImagePicker.ImagePickerAsset, edge: number, maxBytes: number, format:'webp'|'jpeg'|'legacy'='legacy', quality=photoQuality) {
+  if (Platform.OS === 'web') return compressWebPhoto(asset,edge,maxBytes,format,quality);
   const longest=edge===512||format==='legacy';
   let {width,height}=asset;
   const size=()=>longest?Math.max(width,height):width;
   let limit=edge,corrected=false;
   for(let attempt=0;attempt<5;attempt++){
     const actions=size()>limit?[{resize:longest&&height>width?{height:limit}:{width:limit}}]:[];
-    const quality=format==='legacy'?[.8,.6,.4,.2,.2][attempt]:.75;
-    const image=await Manipulator.manipulateAsync(asset.uri,actions,{compress:quality,format:format==='webp'?Manipulator.SaveFormat.WEBP:Manipulator.SaveFormat.JPEG});
+    const encodingQuality=format==='legacy'?[.8,.6,.4,.2,.2][attempt]:quality;
+    const image=await Manipulator.manipulateAsync(asset.uri,actions,{compress:encodingQuality,format:format==='webp'?Manipulator.SaveFormat.WEBP:Manipulator.SaveFormat.JPEG});
     try {
       const actual=longest?Math.max(image.width,image.height):image.width;
       if(actual>limit){if(corrected)break;corrected=true;width=image.width;height=image.height;attempt--;continue;}

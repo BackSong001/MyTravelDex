@@ -5,7 +5,7 @@ import Pressable from './Feedback';
 import {useThemeColors} from './ThemeContext';
 import {t} from './translate';
 
-import type {TravelApi} from './api';
+import {temporaryReadFailure,type TravelApi} from './api';
 export const bookType=Platform.select({ios:'Georgia',android:'serif',web:'Georgia, "NanumMyeongjo", "AppleMyungjo", serif'});
 
 export function PaperSkeleton({label,photo=false}:{label:string;photo?:boolean}){
@@ -25,7 +25,8 @@ export function printPlace(place?:PrintedPlace){
 export function LocationImprint({place,recordId,api,onUnavailable,postcard=false}:{postcard?:boolean;place?:PrintedPlace;recordId:string;api?:TravelApi;onUnavailable?:()=>void}){
  const c=useThemeColors(),[attempt,retry]=useState(0);
  const unavailable=useRef(onUnavailable);unavailable.current=onUnavailable;
- const [lookup,setLookup]=useState<{api:TravelApi;id:string;attempt:number;place?:PrintedPlace;failed?:boolean}|null>(null);
+ const scope=JSON.stringify([api?.url,api?.viewerId,recordId]);
+ const [lookup,setLookup]=useState<{scope:string;place?:PrintedPlace;failed?:boolean}|null>(null);
  useEffect(()=>{
   if(!api)return;
   let active=true;
@@ -33,20 +34,21 @@ export function LocationImprint({place,recordId,api,onUnavailable,postcard=false
   void api.request('/rest/v1/travel_records?'+q)
    .then(rows=>{
     if(!Array.isArray(rows))throw new Error('Invalid location response');
-    if(active){if(!rows.length)unavailable.current?.();else setLookup({api,id:recordId,attempt,place:rows[0]?.locations});}
+    if(active){setLookup({scope,place:rows[0]?.locations});if(!rows.length)unavailable.current?.();}
    })
-   .catch(()=>{if(active)setLookup({api,id:recordId,attempt,failed:true});});
+   .catch(error=>{if(active)setLookup(previous=>({scope,failed:true,place:temporaryReadFailure(error)&&previous?.scope===scope?previous.place:undefined}));});
   return()=>{active=false;};
- },[api,recordId,attempt]);
- const result=lookup?.api===api&&lookup?.id===recordId&&lookup.attempt===attempt?lookup:null;
+ },[api,recordId,scope,attempt]);
+ const result=lookup?.scope===scope?lookup:null;
  const location=api?result?.place:place;
  const name=location?.place_name?.trim();
  const address=location?.address?.trim()||[...new Set([location?.country_name,location?.region_name,location?.city_name].map(part=>part?.trim()).filter(Boolean))].join(' ');
  if(postcard&&!api&&!name&&!address)return null;
  return <View role={postcard?'group':undefined} accessibilityLabel={postcard?t('대표 장소'):undefined} style={{paddingVertical:6,gap:5,alignItems:'flex-start'}}>
   <Text style={{color:c.muted,fontSize:13,fontWeight:'600'}}>{postcard?t('대표 장소'):t('여행 위치')}</Text>
-  {api&&!result?<Text style={{color:c.muted}}>{t('위치 확인 중')}</Text>:result?.failed?
-   <><Text style={{color:c.muted}}>{t('위치를 불러오지 못했어요.')}</Text><Pressable accessibilityRole="button" onPress={()=>retry(x=>x+1)} style={{justifyContent:'center'}}><Text style={{color:c.ink,textDecorationLine:'underline'}}>{t('위치 다시 불러오기')}</Text></Pressable></>:
-   <>{!!name&&<Text style={{fontSize:18,color:c.ink,fontWeight:'700'}}>{name}</Text>}{!!address&&address!==name&&<Text style={{fontSize:14,color:c.muted}}>{address}</Text>}{!name&&!address&&<Text style={{color:c.muted}}>{t('위치 정보 없음')}</Text>}</>}
+  {api&&!result?<Text style={{color:c.muted}}>{t('위치 확인 중')}</Text>:null}
+  {result?.failed&&
+   <><Text style={{color:c.muted}}>{t('위치를 불러오지 못했어요.')}</Text><Pressable accessibilityRole="button" onPress={()=>retry(x=>x+1)} style={{justifyContent:'center'}}><Text style={{color:c.ink,textDecorationLine:'underline'}}>{t('위치 다시 불러오기')}</Text></Pressable></>}
+  {(!api||result)&&<>{!!name&&<Text style={{fontSize:18,color:c.ink,fontWeight:'700'}}>{name}</Text>}{!!address&&address!==name&&<Text style={{fontSize:14,color:c.muted}}>{address}</Text>}{!result?.failed&&!name&&!address&&<Text style={{color:c.muted}}>{t('위치 정보 없음')}</Text>}</>}
  </View>;
 }

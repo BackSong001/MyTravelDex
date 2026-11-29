@@ -258,8 +258,8 @@ test('TC-SNS-002 shared public link opens the real record while a private link s
 
 test('TC-SNS-004 same-owner SDK token refresh keeps unsaved profile input mounted',async({page})=>{
  await login(page);await page.getByRole('tab',{name:'My',exact:true}).click();await page.getByRole('button',{name:'프로필 편집',exact:true}).click();await page.getByLabel('프로필 이름',{exact:true}).fill('아직 저장하지 않은 이름');await page.getByLabel('프로필 소개',{exact:true}).fill('새로고침이 지우면 안 되는 소개');
- const uploads:string[]=[];await page.route('**/functions/v1/profile-avatar?*',async route=>{uploads.push(new URL(route.request().url()).searchParams.get('upload_id')!);if(uploads.length===1){await route.fetch();await route.abort();}else await route.continue();});
- const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'프로필 사진 선택',exact:true}).click();await(await chooser).setFiles('frontend/e2e/fixtures/jeonju.jpg');await page.getByRole('button',{name:'적용',exact:true}).click();await expect(page.getByRole('button',{name:'사진 업로드 다시 시도',exact:true})).toBeEnabled();
+ const uploads:string[]=[];await page.route('**/functions/v1/profile-avatar?*',async route=>{uploads.push(new URL(route.request().url()).searchParams.get('upload_id')!);if(uploads.length===1){const applied=await route.fetch();expect(applied.ok()).toBe(true);await route.abort();}else await route.continue();});
+ const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'프로필 사진 선택',exact:true}).click();await(await chooser).setFiles('frontend/e2e/fixtures/jeonju.jpg');const lost=page.waitForEvent('requestfailed',r=>new URL(r.url()).pathname==='/functions/v1/profile-avatar');await page.getByRole('button',{name:'적용',exact:true}).click();await lost;await expect(page.getByRole('button',{name:'사진 업로드 다시 시도',exact:true})).toBeEnabled();
  let release!:()=>void;const gate=new Promise<void>(r=>{release=r;});let pending=false;await page.route('**/rest/v1/rpc/social_capabilities',async route=>{pending=true;await gate;await route.fulfill({status:503,json:{message:'temporary failure'}});});
  const input=await page.getByLabel('프로필 이름',{exact:true}).elementHandle();
  const script=buildSync({stdin:{contents:"import {createClient} from '@supabase/supabase-js';globalThis.refreshSessionForTest=async(url,key)=>{const client=createClient(url,key);const result=await client.auth.refreshSession();await client.auth.stopAutoRefresh();return !result.error&&!!result.data.session;};",resolveDir:process.cwd()+'/frontend'},bundle:true,write:false,platform:'browser',format:'iife'}).outputFiles[0].text;
@@ -296,6 +296,75 @@ test('feed stays visible while likes and periodic visibility checks are pending'
   }finally{release();await page.unroute(path);}
  }
 });
+test('background feed outage retains the decoded cover until a fresh response removes it',async({page})=>{
+ await login(page);await feed(page);
+ const tile=page.getByTestId('feed-record-'+publicRecord.id);
+ const image=await tile.locator('img').first().elementHandle();
+ const path='**/rpc/social_ranked_feed';
+ await page.route(path,r=>r.fulfill({status:503,json:{message:'temporary outage'}}));
+ const failed=page.waitForResponse(r=>r.url().endsWith('/rpc/social_ranked_feed')&&r.status()===503);
+ await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await failed;
+ await expect(page.getByText('temporary outage',{exact:true})).toBeVisible();
+ expect(await image!.evaluate(img=>img.isConnected&&(img as HTMLImageElement).naturalWidth>0)).toBe(true);
+ await author.api.update(publicRecord.id,{visibility:'private'});await page.unroute(path);
+ await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await expect(tile).toHaveCount(0);
+});
+
+test('album upgrades the selected preview only after the owner photo arrives',async({page})=>{
+ await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
+ const tile=page.getByTestId('album-record-'+ownRecord.id);
+ await expect.poll(()=>tile.locator('img').first().evaluate(n=>(n as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+ let release!:()=>void;
+ const gate=new Promise<void>(r=>{release=r;});let pending=false,transfer=false;
+ let send!:()=>void;
+ const bytes=new Promise<void>(resolve=>{send=resolve;});
+ await page.route('**/storage/v1/**/original.jpg?**',async r=>{transfer=true;await bytes;await r.continue();});
+ await page.route('**/functions/v1/photo-url',async r=>{
+  if(r.request().postDataJSON().variant==='original'){pending=true;await gate;}await r.continue();
+ });
+ try{
+  await tile.getByRole('button',{name:/확대$/}).click();
+  const images=page.getByTestId('print-surface').locator('img');
+  await expect.poll(()=>pending).toBe(true);
+  await expect.poll(()=>images.evaluateAll(nodes=>nodes.some(n=>(n as HTMLImageElement).naturalWidth>0&&n.getAttribute('src')?.includes('thumbnail.jpg')))).toBe(true);
+  await page.getByTestId('print-surface').evaluate(surface=>{
+   const sample={frames:0,blank:0,live:true};
+   (window as any).photoFrames=sample;
+   function observe(){
+    const visible=Array.from(surface.querySelectorAll('img')).some(img=>img.complete&&img.naturalWidth>0&&getComputedStyle(img).opacity!=='0');
+    sample.frames++;if(!visible)sample.blank++;
+    if(sample.live)requestAnimationFrame(observe);
+   }
+   requestAnimationFrame(observe);
+  });
+  release();await expect.poll(()=>transfer).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>(window as any).photoFrames.frames)).toBeGreaterThan(2);
+  send();await expect.poll(()=>images.evaluateAll(nodes=>nodes.some(n=>(n as HTMLImageElement).naturalWidth>0&&n.getAttribute('src')?.includes('original.jpg')))).toBe(true);
+  const blank=await page.evaluate(()=>{const sample=(window as any).photoFrames;sample.live=false;return sample.blank;});
+  expect(blank).toBe(0);
+ }finally{release();send();}
+});
+
+test('record detail upgrades only the selected owner photo and keeps public viewing on thumbnails',async({page})=>{
+ const privateTrip=await record(viewer,'내 두 장의 기록','private',2);
+ const originals=new Set<string>();
+ page.on('request',request=>{
+  if(request.method()==='POST'&&new URL(request.url()).pathname==='/functions/v1/photo-url'){
+   const body=request.postDataJSON();if(body.variant==='original')originals.add(body.photo_id);
+  }
+ });
+ await login(page);await page.goto('/record/'+privateTrip.id);
+ const gallery=page.getByTestId('photo-gallery');
+ const loaded=(suffix:string)=>gallery.locator('img').evaluateAll((nodes,s)=>nodes.some(img=>
+  img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0&&img.src.includes(s)&&getComputedStyle(img).opacity!=='0'),suffix);
+ await expect.poll(()=>loaded('original.jpg')).toBe(true);expect(originals.size).toBe(1);
+ await gallery.getByRole('button',{name:'다음 사진'}).click();
+ await expect.poll(()=>originals.size).toBe(2);await expect.poll(()=>loaded('original.jpg')).toBe(true);
+ await page.goto('/record/'+publicRecord.id);
+ await expect.poll(()=>loaded('thumbnail.jpg')).toBe(true);
+ expect(await loaded('original.jpg')).toBe(false);expect(originals.size).toBe(2);
+});
+
 test('TC-SNS-002 concurrent card reactions both refresh the same owner feed',async({page})=>{
  const other=await record(author,'두 번째 서울','public');await login(page);await feed(page);
  let release!:()=>void;const gate=new Promise<void>(r=>{release=r;});let pending=false;

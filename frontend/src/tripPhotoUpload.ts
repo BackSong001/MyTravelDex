@@ -52,8 +52,17 @@ export async function uploadTripPhoto(api:TravelApi,guard:Guard,owner:string,rec
   if(objects[file]||!photo)continue;
   const path=provider==='r2'?'/functions/v1/photo-upload?'+new URLSearchParams({record,photo:id,file:name+'.r2.'+ext}):
    '/storage/v1/object/travel-photos/'+root+file;
-  try{await guard('upload.'+name,()=>api.request(path,'POST',photo.bytes,mime));}
-  catch(error){if(!oldServer||!(error instanceof ApiError)||error.serverCode!=='KeyAlreadyExists')throw error;}
+  const write=(bytes:ArrayBuffer)=>guard('upload.'+name,()=>api.request(path,'POST',bytes,mime));
+  try{await write(photo.bytes);}
+  catch(error){
+   // 구버전에서 예약만 마친 R2 경로는 최초 바이트의 해시로만 재개할 수 있다.
+   if(provider==='r2'&&error instanceof ApiError&&error.status===409&&error.message==='Upload reservation failed'){
+    const original=name==='original';
+    const prior=await guard('compress.'+name,()=>compressPhoto(source,original?1080:512,original?5242880:524288,format,.75));
+    await write(prior.bytes);
+    if(original)pair.main=prior;
+   }else if(!oldServer||!(error instanceof ApiError)||error.serverCode!=='KeyAlreadyExists')throw error;
+  }
  }
  const suffix=(provider==='r2'?'.r2.':'.')+ext;
  return {original_path:root+'original'+suffix,thumbnail_path:root+'thumbnail'+suffix,mime_type:mime,
