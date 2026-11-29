@@ -29,33 +29,46 @@ type Props=ArchiveActions&{
  filtered:string;onClearFilter:()=>void;onMine?:()=>void;
  drafts:boolean;onDrafts:()=>void;onStamps:()=>void;onCreate:()=>void;onSettings:()=>void;
 };
-function Tool({icon,label,caption=label,onPress}:{icon:string;label:string;caption?:string;onPress:()=>void}){
- return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:5}}>
-  <JournalIcon name={icon} size={18}/><Text style={{fontSize:14}}>{caption}</Text>
+type Panel='regions'|'search'|'sort';
+type ToolRef=React.ElementRef<typeof Pressable>;
+function Tool({icon,label,caption=label,onPress,expanded,buttonRef}:{icon:string;label:string;caption?:string;onPress:()=>void;expanded?:boolean;buttonRef?:React.Ref<ToolRef>}){
+ return <Pressable ref={buttonRef} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+  {...(expanded!==undefined&&{accessibilityState:{expanded},'aria-expanded':expanded})}
+  style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:5,maxWidth:'100%'}}>
+  <JournalIcon name={icon} size={18}/><Text style={{fontSize:14,flexShrink:1,fontWeight:expanded?'700':'500'}}>{caption}</Text>
  </Pressable>;
 }
 export default function RegionalArchive(props:Props){
  const {api,records,owner,position,onPosition,loading,drafts,query,onQuery}=props;
  const c=useThemeColors(),region=position?.region??'';
- const [panel,setPanel]=useState<'regions'|'search'|'sort'|null>(null);
- const trigger=useRef<React.ElementRef<typeof Pressable>>(null);
+ const [panel,setPanel]=useState<Panel|null>(null);
+ const triggers=useRef<Partial<Record<Panel,ToolRef|null>>>({});
  const completed=useMemo(()=>records.filter(r=>r.status==='complete'&&!drafts),[records,drafts]);
  const items=useMemo(()=>region?completed.filter(r=>journalRegion(r)===region):completed,[completed,region]);
  const {prints,error,retry,loading:reading}=usePrints(api,items,owner);
  const names=useMemo(()=>Array.from(new Set([...completed.map(journalRegion),...Object.values(provinceLabels).map(p=>p.name)])),[completed]);
- function choose(name:string){
-  onPosition(name?{region:name}:null);setPanel(null);
-  if(Platform.OS==='web')requestAnimationFrame(()=>trigger.current?.focus());
+ function closePanel(focus:Panel=panel??'regions'){
+  setPanel(null);
+  if(Platform.OS==='web')requestAnimationFrame(()=>triggers.current[focus]?.focus());
  }
- const flip=(next:typeof panel)=>setPanel(current=>current===next?null:next);
- const filters=<Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={t('지역 필터')} accessibilityState={{expanded:panel==='regions'}}
-  onPress={()=>flip('regions')} style={{flexDirection:'row',alignItems:'center',gap:10}}>
-  <Text style={{fontSize:17,fontWeight:'600'}}>{region||props.filtered||t('전체 지역')}</Text><JournalIcon name="down" size={18}/>
- </Pressable>;
+ function choose(name:string){onPosition(name?{region:name}:null);closePanel('regions');}
+ function reset(){
+  onQuery('');props.onClearFilter();onPosition(null);closePanel();
+ }
+ const dismissOnEscape=Platform.OS==='web'&&panel?{onKeyDownCapture:(event:React.KeyboardEvent)=>{
+  if(event.key==='Escape'&&!event.nativeEvent.isComposing){event.stopPropagation();closePanel();}
+ }}:{};
+ const filtered=!!(query||region||props.filtered);
+ const filters=<View {...dismissOnEscape} style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',flexWrap:'wrap',columnGap:8}}>
+  {([['regions','down','지역 필터',region||props.filtered||t('전체 지역')],['search','search','여행 찾기',t('여행 찾기')],['sort','filter','정렬',t('정렬')]] as const).map(([id,icon,label,caption])=>
+   <Tool key={id} icon={icon} label={t(label)} caption={caption} expanded={panel===id} buttonRef={node=>{triggers.current[id]=node;}}
+    onPress={()=>setPanel(current=>current===id?null:id)}/>)}
+ </View>;
  return <View testID="travel-album" style={{alignSelf:'center',width:'100%',maxWidth:978,gap:6,backgroundColor:c.paper}}>
-  <View style={{flexDirection:'row',alignItems:'center'}}>
+  <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap'}}>
    {drafts&&<IconAction icon="back" label={t('완료된 여행 보기')} onPress={props.onDrafts}/>}
-   <Text accessibilityRole="header" style={{flex:1,fontFamily:bookType,fontSize:30,fontWeight:'700'}}>{t(drafts?'임시저장':'여행도감')}</Text>
+   <Text accessibilityRole="header" style={{flexGrow:1,fontFamily:bookType,fontSize:30,fontWeight:'700'}}>{t(drafts?'임시저장':'여행도감')}</Text>
+   <Tool icon="plus" label={t('새 여행 기록')} onPress={props.onCreate}/>
    {!!owner&&!drafts&&<IconAction icon="write" label={t('임시저장 복구')} onPress={props.onDrafts}/>}
    <IconAction icon="stamp" label={t('스탬프 도감')} onPress={props.onStamps}/>
   </View>
@@ -65,16 +78,9 @@ export default function RegionalArchive(props:Props){
      <Text style={{fontWeight:'600'}}>{r.title||t('제목 없는 여행')}</Text><Text style={{color:c.muted}}>{r.start_date}</Text>
     </Pressable>)}
    {!loading&&!props.failed&&!records.some(r=>r.status==='draft')&&<Text>{t('아직 표시할 내용이 없어요.')}</Text>}
-   <Tool icon="plus" label={t('새 여행 기록')} onPress={props.onCreate}/>
   </View>:<PhotoBook key={region} api={api} items={items} photos={prints} owner={owner} position={position??{region:''}} onPosition={onPosition}
     onOpen={props.onOpen} onBulk={props.onBulk} onVisibility={props.onVisibility} visibilityBusy={props.visibilityBusy} visibilityErrors={props.visibilityErrors} tools={filters}>
-   {panel&&<View style={{gap:8,borderTopWidth:1,borderBottomWidth:1,borderColor:c.line,paddingVertical:10}}>
-    <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
-     <Tool icon="map" label={t('지역')} onPress={()=>flip('regions')}/>
-     <Tool icon="search" label={t('여행 찾기')} onPress={()=>flip('search')}/>
-     <Tool icon="filter" label={t('정렬')} onPress={()=>flip('sort')}/>
-     <Tool icon="close" label={t('닫기')} onPress={()=>setPanel(null)}/>
-    </View>
+   {panel&&<View {...dismissOnEscape} style={{gap:8,borderTopWidth:1,borderBottomWidth:1,borderColor:c.line,paddingVertical:10}}>
     {panel==='regions'&&<View style={{flexDirection:'row',flexWrap:'wrap',columnGap:10}}>
      {['',...names].map(name=><Pressable key={name} accessibilityRole="button" accessibilityState={{selected:region===name}}
       onPress={()=>{if(props.filtered)props.onClearFilter();choose(name);}} style={{paddingHorizontal:9,justifyContent:'center'}}>
@@ -88,10 +94,10 @@ export default function RegionalArchive(props:Props){
     {panel==='sort'&&journalOrders.map(([id,label])=><Pressable key={id} accessibilityRole="radio" accessibilityState={{checked:props.order===id}} aria-checked={props.order===id} onPress={()=>props.onOrder(id)}
      style={{flexDirection:'row',alignItems:'center',gap:10}}><Text>{props.order===id?'●':'○'}</Text><Text>{t(label)}</Text></Pressable>)}
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:14}}>
-     <Tool icon="plus" label={t('새 여행 기록')} onPress={props.onCreate}/>
      <Tool icon="more" label={t('설정')} onPress={props.onSettings}/>
      {props.onMine&&<Tool icon="account" label={t('내 여행')} onPress={props.onMine}/>}
-     {(!!query||!!region||!!props.filtered||panel==='sort')&&<Tool icon="filter" label={t('정렬·검색 초기화')} onPress={()=>{onQuery('');props.onOrder('start_desc');props.onClearFilter();choose('');}}/>}
+     {(filtered||panel==='sort')&&<Tool icon="filter" label={t('정렬·검색 초기화')} onPress={()=>{props.onOrder('start_desc');reset();}}/>}
+     <Tool icon="close" label={t('닫기')} onPress={()=>closePanel()}/>
     </View>
    </View>}
    {!!query&&panel!=='search'&&<Tool icon="close" label={t('검색어 지우기')} caption={query+' ×'} onPress={()=>onQuery('')}/>}
@@ -99,7 +105,7 @@ export default function RegionalArchive(props:Props){
    {!prints.length&&!props.failed&&!error&&(loading||reading?<PaperSkeleton label={t('사진 불러오는 중')} photo/>:
     <View style={{alignItems:'center',paddingVertical:40,gap:12}}>
      <Text>{query?t('검색 결과가 없어요'):region||props.filtered?t('이 지역에는 아직 여행 기록이 없어요.'):t('아직 표시할 내용이 없어요.')}</Text>
-     <Tool icon="plus" label={t('새 여행 기록')} onPress={props.onCreate}/>
+     {filtered&&<Tool icon="back" label={t('전체 여행 보기')} onPress={reset}/>}
     </View>)}
   </PhotoBook>}
  </View>;

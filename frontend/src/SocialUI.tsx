@@ -3,7 +3,7 @@ import {useThemeStyles,useThemeColors,type ThemeColors} from './ThemeContext';
 import {t} from './translate';
 import {recordShareUrl} from './recordShareUrl';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,KeyboardAvoidingView,Modal,Platform,ScrollView,Share,StyleSheet,TextInput,View} from 'react-native';
+import {ActivityIndicator,KeyboardAvoidingView,Modal,Platform,Share,StyleSheet,TextInput,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Text from './FontText';
 import Pressable from './Feedback';
@@ -17,18 +17,18 @@ const makeSocialStyles=(c:ThemeColors)=>StyleSheet.create({
  button:{minHeight:48,minWidth:48,paddingHorizontal:14,paddingVertical:12,borderRadius:8,borderWidth:1,borderColor:c.line,justifyContent:'center',alignItems:'center',backgroundColor:c.sheet},error:{padding:16,backgroundColor:c.errorSurface,borderRadius:10,gap:8},grid:{flexDirection:'row',flexWrap:'wrap',gap:2},
 });
 export const useSocialStyles=()=>useThemeStyles(makeSocialStyles);
-export function Action({label,onPress,disabled=false,primary=false,selected=false,destructive=false}:{label:string;onPress:()=>void;disabled?:boolean;primary?:boolean;selected?:boolean;destructive?:boolean}){
+export function Action({label,accessibilityLabel=label,onPress,disabled=false,primary=false,selected=false,destructive=false}:{label:string;accessibilityLabel?:string;onPress:()=>void;disabled?:boolean;primary?:boolean;selected?:boolean;destructive?:boolean}){
  const socialStyles=useSocialStyles();const c=useThemeColors();
-return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={[socialStyles.button,selected&&{backgroundColor:c.warm},primary&&{backgroundColor:destructive?'#A64436':'#255B55',borderColor:destructive?'#A64436':'#255B55'},disabled&&{opacity:.5}]}><Text style={{fontSize:14,fontWeight:'600',color:primary?'#FFFFFF':c.ink}}>{label}</Text></Pressable>;}
+return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={[socialStyles.button,selected&&{backgroundColor:c.warm},primary&&{backgroundColor:destructive?'#A64436':'#255B55',borderColor:destructive?'#A64436':'#255B55'},disabled&&{opacity:.5}]}><Text style={{fontSize:14,fontWeight:'600',color:primary?'#FFFFFF':c.ink}}>{label}</Text></Pressable>;}
 export function IconAction({label,icon,onPress,selected,disabled,color}:{label:string;icon:string;onPress:()=>void;selected?:boolean;disabled?:boolean;color?:string}){
  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={{alignItems:'center',justifyContent:'center',opacity:disabled?.4:1}}>
   <JournalIcon name={icon} color={color} solid={selected} size={24}/>
  </Pressable>;
 }
 export function failure(error:any){return error?.serverCode==='PGRST202'||error?.status===404?t('새 소셜 기능을 사용할 수 없어요. 서버 업데이트 또는 기록 공개 상태를 확인해 주세요.'):error?.serverCode==='P0001'?t('요청이 많아요. 잠시 후 다시 시도해 주세요.'):error?.message?t(error.message):t('불러오지 못했어요. 다시 시도해 주세요.');}
-export function Notice({message,retry}:{message:string;retry?:()=>void}){
+export function Notice({message,retry,retryLabel=t('다시 불러오기')}:{message:string;retry?:()=>void;retryLabel?:string}){
  const socialStyles=useSocialStyles();
-return <View style={socialStyles.error}><Text accessibilityRole="alert" style={socialStyles.text}>{message}</Text>{retry&&<Action label={t("다시 불러오기")} onPress={retry}/>}</View>;}
+return <View style={socialStyles.error}><Text accessibilityRole="alert" style={socialStyles.text}>{message}</Text>{retry&&<Action label={retryLabel} onPress={retry}/>}</View>;}
 export function SocialModal({title,children,onClose}:{title:string;children:React.ReactNode;onClose:()=>void}){
  const socialStyles=useSocialStyles();const c=useThemeColors();
 

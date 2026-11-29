@@ -1,6 +1,23 @@
 import {afterEach,expect,test,vi} from 'vitest';
 import {TravelApi} from '../../frontend/src/api';
 afterEach(()=>vi.unstubAllGlobals());
+test('TC-WORKSPACE-01 counts owner drafts without downloading rows and rejects an unknown count',async()=>{
+ const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
+ const api=new TravelApi('http://local','anon');api.token='viewer';
+ for(const [header,expected] of [['*/0',0],['0-0/127',127]] as const){
+  fetch.mockResolvedValueOnce(new Response(null,{headers:{'Content-Range':header}}));
+  expect(await api.draftCount('owner')).toBe(expected);
+ }
+ const [url,init]=fetch.mock.calls[0];
+ expect(Object.fromEntries(new URL(url).searchParams)).toEqual({owner_id:'eq.owner',status:'eq.draft',select:'id',limit:'1'});
+ expect(init).toMatchObject({method:'HEAD',headers:{Prefer:'count=exact',Authorization:'Bearer viewer'}});
+ for(const header of [null,'0-0/*','oops/2']){
+  fetch.mockResolvedValueOnce(new Response(null,{headers:header?{'Content-Range':header}:{}}));
+  await expect(api.draftCount('owner')).rejects.toMatchObject({code:'INCOMPLETE_RESPONSE'});
+ }
+ fetch.mockResolvedValueOnce(new Response(null,{status:403}));
+ await expect(api.draftCount('owner')).rejects.toMatchObject({code:'FORBIDDEN'});
+});
 test('TC-SNS-004 void RPC HTTP204 is a successful empty response',async()=>{
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(null,{status:204})));
  expect(await new TravelApi('http://local','anon').rpc('verify',{})).toBeNull();

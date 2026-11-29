@@ -1,4 +1,7 @@
 {
+  "임시저장 개수를 확인하지 못했어요.": "Couldn't load your draft count.",
+  "임시저장 개수 다시 확인": "Retry draft count",
+  "전체 여행 보기": "Show all trips",
   "지역 필터": "Filter by region",
   "전체 지역": "All regions",
   "사진 {0}장": "{0} photos",

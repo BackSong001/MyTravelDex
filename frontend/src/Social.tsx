@@ -7,7 +7,7 @@ import TravelerAvatar from './Avatar';
 import {JournalIcon} from './Journal';
 import React, {useEffect, useRef, useState} from 'react';
 import Text from './FontText';
-import {ActivityIndicator, Image, Modal, ScrollView, Share, StyleSheet, TextInput, View} from 'react-native';
+import {ActivityIndicator, Modal, ScrollView, Share, StyleSheet, TextInput, View} from 'react-native';
 import * as Linking from 'expo-linking';
 import {ApiError} from './api';
 import {api} from './runtime';

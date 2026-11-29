@@ -31,5 +31,5 @@ test('TC-ADMIN-PERF-001 indexed predicates preserve exact boundary and ambiguity
  const warm=performance.now();expect(points.map(([x,y])=>regionAt(y,x)?.properties.code)).toEqual(expected);const warmMs=performance.now()-warm;
  for(const f of [...regions,...districts])for(const p of polygons(f))for(const r of p.slice(1,2))expect(containsRegion(f.geometry,r[0])).toBe(oldContains(f,r[0]));
  mkdirSync('artifacts/admin-boundaries',{recursive:true});
- writeFileSync('artifacts/admin-boundaries/predicate-performance.json',JSON.stringify({points:points.length,referenceMs,coldMs,warmMs,environment:'Node on Windows; not Android device'},null,2));
+ writeFileSync('artifacts/admin-boundaries/predicate-performance.json',JSON.stringify({points:points.length,referenceMs,coldMs,warmMs,environment:`Node ${process.version} on ${process.platform}`},null,2));
 },60000);

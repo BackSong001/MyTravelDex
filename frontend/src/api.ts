@@ -7,6 +7,11 @@ export class ApiError extends Error {
 export function temporaryReadFailure(error:unknown) {
   return error instanceof ApiError && (error.status===0 || error.status===408 || error.status===429 || error.status>=500);
 }
+function responseCount(response:Response) {
+  const range=/^(?:\*|\d+-\d+)\/(\d+)$/.exec(response.headers.get('Content-Range')??'');
+  if(!range||!Number.isSafeInteger(Number(range[1])))throw new ApiError('INCOMPLETE_RESPONSE',502,'목록의 개수를 확인하지 못했습니다. 다시 시도해 주세요.');
+  return Number(range[1]);
+}
 export class TravelApi {
   token: string | null = null;
   constructor(public url: string, private key: string, readonly viewerId?:string) {}
@@ -21,7 +26,7 @@ export class TravelApi {
         body: body === undefined ? undefined : mime === 'application/json' ? JSON.stringify(body) : body as BodyInit,
       });
     } catch { throw new ApiError('NETWORK_ERROR', 0, '연결을 확인하고 다시 시도해 주세요.'); }
-    const data = response.status === 204 ? null : await response.json().catch(() => ({error: response.ok ? 'Invalid server response' : 'Request failed'}));
+    const data = method === 'HEAD' || response.status === 204 ? null : await response.json().catch(() => ({error: response.ok ? 'Invalid server response' : 'Request failed'}));
     if (response.ok && data?.error === 'Invalid server response') throw new ApiError('INCOMPLETE_RESPONSE',502,'서버 응답을 확인하지 못했습니다. 다시 시도해 주세요.');
     if (!response.ok) {
       const code = response.status === 401 || (path === '/auth/v1/user' && response.status === 403) ? 'UNAUTHENTICATED' : response.status === 403 ? 'FORBIDDEN' : response.status === 404 || ['P0002','PGRST116'].includes(data?.code) ? 'NOT_FOUND' : data?.error === 'EXTERNAL_SERVICE_ERROR' ? 'EXTERNAL_SERVICE_ERROR' : path.startsWith('/storage/') ? 'UPLOAD_FAILED' : response.status === 400 || String(data?.code).startsWith('23') ? 'VALIDATION_ERROR' : 'INTERNAL_ERROR';
@@ -35,15 +40,15 @@ export class TravelApi {
     const token=this.token,records=new Map<string,any>();let offset=0;
     for(;;){
       const {data,response}=await this.send(`${path}&limit=100&offset=${offset}`,'GET',undefined,'application/json',token,'return=representation,count=exact');
-      const range=response.headers.get('Content-Range'),total=range?.match(/\/(\d+)$/);
-      if(!Array.isArray(data)||!total||(!data.length&&offset<Number(total[1])))throw new ApiError('INCOMPLETE_RESPONSE',500,'목록을 모두 불러오지 못했습니다. 다시 시도해 주세요.');
+      const total=responseCount(response);
+      if(!Array.isArray(data)||(!data.length&&offset<total))throw new ApiError('INCOMPLETE_RESPONSE',500,'목록을 모두 불러오지 못했습니다. 다시 시도해 주세요.');
       for(const row of data){
         const key=identity(row);
         if(typeof key!=='string'||!key)throw new ApiError('INCOMPLETE_RESPONSE',500,'목록의 식별 정보를 확인하지 못했습니다.');
         records.set(key,row);
       }
       offset+=data.length;
-      if(offset>=Number(total[1]))return [...records.values()];
+      if(offset>=total)return [...records.values()];
     }
   }
   async login(email: string, password: string) {
@@ -69,6 +74,11 @@ export class TravelApi {
     if(end)q.set('start_date',`lte.${end}`);
     if(region)q.set('locations.region_name',`eq.${region}`);
     return this.listPages(`/rest/v1/following_travel_records?${q}`).then(resolveLocationRows);
+  }
+  async draftCount(owner:string) {
+    const q=new URLSearchParams({owner_id:`eq.${owner}`,status:'eq.draft',select:'id',limit:'1'});
+    const {response}=await this.send(`/rest/v1/travel_records?${q}`,'HEAD',undefined,'application/json',this.token,'count=exact');
+    return responseCount(response);
   }
   drafts(owner:string) {
     const q=new URLSearchParams({owner_id:`eq.${owner}`,status:'eq.draft',select:'*,locations(*)',order:'created_at.desc,id.asc'});

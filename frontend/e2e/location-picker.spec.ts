@@ -181,7 +181,6 @@ test('검색 결과 없음·검색 오류·상세 오류에도 검색어와 기�
  await choosePlace(page);
  for(const kind of ['empty','search-error']){
   await page.route('**/functions/v1/photon-location',async route=>{
-   const body=route.request().postDataJSON();
    if(kind==='search-error'){
     await route.fulfill({status:502,json:{error:'EXTERNAL_SERVICE_ERROR'}});
    }else await route.fulfill({json:kind==='empty'?[]:[place]});

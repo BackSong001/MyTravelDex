@@ -1,7 +1,7 @@
 import {beforeEach, expect, test, vi} from 'vitest';
 
 const {exchange, store, signIn, browser, platform, ownership, settings} = vi.hoisted(() => ({exchange: vi.fn(), store: vi.fn(), signIn:vi.fn(), browser:vi.fn(), platform:{OS:'web'}, ownership:{appOwnership:null as string|null}, settings:vi.fn()}));
-vi.mock('../../frontend/node_modules/@supabase/supabase-js', () => ({createClient: () => ({auth: {exchangeCodeForSession: exchange,signInWithOAuth:signIn}})}));
+vi.mock('../../frontend/node_modules/@supabase/supabase-js/dist/index.mjs', () => ({createClient: () => ({auth: {exchangeCodeForSession: exchange,signInWithOAuth:signIn}})}));
 vi.mock('../../frontend/src/runtime',()=>({api:{url:'http://127.0.0.1:54321',request:settings}}));
 vi.mock('../../frontend/node_modules/@react-native-async-storage/async-storage', () => ({default: {setItem: store}}));
 vi.mock('../../frontend/node_modules/react-native', () => ({Platform: platform}));

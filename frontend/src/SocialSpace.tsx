@@ -4,7 +4,7 @@ import {preferences} from './preferences';
 import {useThemeColors} from './ThemeContext';
 import {t,msg} from './translate';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,FlatList,Platform,ScrollView,TextInput,View,useWindowDimensions} from 'react-native';
+import {FlatList,Platform,ScrollView,TextInput,View,useWindowDimensions} from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import {File} from 'expo-file-system';
@@ -177,15 +177,26 @@ function People(props:Props&{search?:boolean;kind?:string;onOverlay:(o:Overlay)=
   {kind==='directory'&&<><TextInput accessibilityLabel={t("여행자 검색")} value={input} onChangeText={setInput} maxLength={100} placeholder={t("닉네임 또는 유저 ID")} style={s.input} onSubmitEditing={()=>setQuery(input.trim())}/><Action label={t("검색하기")} onPress={()=>setQuery(input.trim())}/></>}
   {!!error&&<Notice message={error}/>}
  </View>
- <FlatList data={page.items} keyExtractor={p=>p.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:16}} renderItem={({item})=><View style={[s.row,s.section,{flexDirection:'row'}]}>
+ <FlatList data={page.items} keyExtractor={p=>p.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:16}} renderItem={({item})=>{
+  const traveler=[item.display_name,item.user_code].filter(Boolean).join(' · ');
+  const follow=item.following?t('팔로우 해제'):t('팔로우');
+  return <View style={[s.row,s.section,{flexDirection:'row'}]}>
   <SocialAvatar api={props.api} author={item}/>
-  <Pressable accessibilityRole="button" disabled={kind==='blocked'} accessibilityLabel={msg`${item.display_name} 프로필`} onPress={()=>props.onOverlay({kind:'profile',id:item.id})} style={{flex:1,minHeight:48}}><Text style={s.text}>{item.display_name}</Text><Text style={s.muted}>{item.user_code}</Text></Pressable>
-  {kind==='blocked'?<Unblock {...props} id={item.id}/>:item.id!==props.owner&&<Action label={item.following?t('팔로우 해제'):t('팔로우')} disabled={pending!==null||item.following===undefined} onPress={()=>void toggle(item)}/>}
- </View>} ListEmptyComponent={!page.loading&&!page.error?<Text style={s.muted}>{t("표시할 여행자가 없어요.")}</Text>:null} ListFooterComponent={<PageTail page={page}/>}/></>;
+  <Pressable accessibilityRole="button" disabled={kind==='blocked'} accessibilityLabel={msg`${traveler} 프로필`} onPress={()=>props.onOverlay({kind:'profile',id:item.id})} style={{flex:1,minHeight:48}}><Text style={s.text}>{item.display_name}</Text><Text style={s.muted}>{item.user_code}</Text></Pressable>
+  {kind==='blocked'?<Unblock {...props} id={item.id} traveler={traveler}/>:item.id!==props.owner&&<Action label={follow} accessibilityLabel={follow+' · '+traveler} disabled={pending!==null||item.following===undefined} onPress={()=>void toggle(item)}/>}
+ </View>;}} ListEmptyComponent={!page.loading&&!page.error?<Text style={s.muted}>{t("표시할 여행자가 없어요.")}</Text>:null} ListFooterComponent={<PageTail page={page}/>}/></>;
 }
-function Unblock(props:Props&{id:string}){
+function Unblock(props:Props&{id:string;traveler:string}){
  const s=useSocialStyles();
-const [busy,setBusy]=useState(false),[error,setError]=useState('');return <View><Action label={t("차단 해제")} disabled={busy} onPress={()=>{setBusy(true);void props.api.rpc('social_set_block',{target_id:props.id,enabled:false}).then(props.onChanged).catch(e=>setError(failure(e))).finally(()=>setBusy(false));}}/>{!!error&&<Text style={s.muted}>{error}</Text>}</View>;}
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ return <View>
+  <Action label={t('차단 해제')} accessibilityLabel={t('차단 해제')+' · '+props.traveler} disabled={busy} onPress={()=>{
+   setBusy(true);
+   void props.api.rpc('social_set_block',{target_id:props.id,enabled:false}).then(()=>props.onChanged(true)).catch(e=>setError(failure(e))).finally(()=>setBusy(false));
+  }}/>
+  {!!error&&<Text style={s.muted}>{error}</Text>}
+ </View>;
+}
 function Notifications(props:Props&{onOverlay:(o:Overlay)=>void;onClose:()=>void}){
  const s=useSocialStyles();
 

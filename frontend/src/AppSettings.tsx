@@ -22,13 +22,13 @@ type Pane=keyof typeof titles;
 type RowIcon=IconName|'profile'|'next';
 
 type Props={
- owner?:string; tab:JournalTab; onTab:(tab:JournalTab)=>void; onCreate:()=>void;
+ owner?:string; tab:JournalTab; onTab:(tab:JournalTab)=>void;
  onGuide?:()=>void;onAccount:()=>void; onLogout:()=>void; onStamps:()=>void; busy?:boolean;
  visited?:string[]|null; records?:Parameters<typeof visitedDistricts>[0]; failed?:boolean;
  routePane?:'menu'|'discovery'|null; onRoutePane?:(pane:'menu'|'discovery'|null)=>void; drawRequest?:number; onAlbum?:(id:string)=>void; onRegion:(district:Destination)=>void; hideTrigger?:boolean;
 };
 
-export default function AppSettings({onGuide,routePane,onRoutePane,owner,tab,onTab,onCreate,onAccount,onLogout,onStamps,busy,visited=null,records,failed,drawRequest=0,onRegion,onAlbum,hideTrigger}:Props){
+export default function AppSettings({onGuide,routePane,onRoutePane,owner,tab,onTab,onAccount,onLogout,onStamps,busy,visited=null,records,failed,drawRequest=0,onRegion,onAlbum,hideTrigger}:Props){
  const prefs=usePreferences();
  const c=useThemeColors(),reduced=useReducedMotion(),{width}=useWindowDimensions();
  const [open,setOpen]=useState(false),[pane,setPane]=useState<Pane>('menu');
@@ -121,7 +121,7 @@ export default function AppSettings({onGuide,routePane,onRoutePane,owner,tab,onT
         <Text style={{color:busy?c.muted:c.ink,fontSize:16,fontWeight:'600'}}>{t('로그아웃')}</Text>
        </Pressable>
       </View>}
-      {full&&<JournalNav tab={tab} onTab={next=>leave(()=>onTab(next))} onCreate={()=>leave(onCreate)}/>}
+      {full&&<JournalNav tab={tab} onTab={next=>leave(()=>onTab(next))}/>}
      </SafeAreaView>
     </Animated.View>
    </View>

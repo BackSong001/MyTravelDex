@@ -1,5 +1,7 @@
 # MyTravelDex API 명세서
 
+FR-WORKSPACE-01. 홈은 본인 세션으로 `HEAD /rest/v1/travel_records?owner_id=eq.{owner}&status=eq.draft&select=id&limit=1`에 `Prefer: count=exact`를 보낸다. 기존 RLS가 허용한 행의 개수는 응답 `Content-Range`의 정수 합계로 읽는다. 헤더 누락·잘못된 값과 응답 오류는 재시도 가능한 화면 상태로 전달한다. 게스트는 초안을 요청하지 않는다.
+
 FR-ALBUM-13의 지도 검색은 기존 인증된 photon-location 검색을 사용한다. 게스트 지역명 조회는 번들 데이터로 처리한다. 검색 결과 이동은 기록이나 좌표를 저장하지 않는다.
 
 FR-ALBUM-12는 기존 travel_records와 photos/public_photos의 RLS, photo-url, following_travel_records를 재사용한다. 사진 지도 창을 열 때마다 기록 소속과 현재 읽기 권한을 확인한 뒤 표시한다. 기기 현재 위치를 DB에 전송하지 않는다.

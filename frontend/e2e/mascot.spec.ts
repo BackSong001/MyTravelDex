@@ -72,10 +72,9 @@ test('white mascot stage switches between all four sketches and remembers the co
   await expect(page.getByRole('button',{name:'배낭 고양이에게 인사하기'})).toBeVisible();
 });
 
-test('home and map prepare under the timed splash, including a quick return', async ({page}) => {
+test('home waits for its entrance and map waits for its rendered atlas, including a quick return', async ({page,context}) => {
   await page.goto('/');
-  await page.getByRole('button', {name:'대한민국 지도 둘러보기'}).click();
-  await page.getByRole('tab', {name:'피드',exact:true}).click();
+  await page.getByRole('button', {name:'공개 여행 사진 보기',exact:true}).click();
   const time = new Date('2026-11-24T00:00:00Z');
   await page.clock.install({time});
   await page.clock.pauseAt(new Date(time.getTime()+1000));
@@ -84,12 +83,22 @@ test('home and map prepare under the timed splash, including a quick return', as
   await expect(page.getByLabel('홈 준비 중',{exact:true})).toBeVisible();
   await expect(page.getByTestId('mascot-stage')).toBeAttached();
   await page.clock.runFor(800);
-  await page.getByRole('tab',{name:'지도',exact:true}).click();
-  await expect(page.getByTestId('svg-map-canvas')).toBeAttached();
-  await page.clock.runFor(1100);
-  await expect(page.getByLabel('지도 준비 중',{exact:true})).toBeVisible();
-  await page.clock.runFor(120);
-  await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
+  let release!:()=>void,workerRequested=false;
+  const hold=new Promise<void>(resolve=>{release=resolve;});
+  await context.route('**/vendor/maplibre/maplibre-gl-worker.mjs',async route=>{
+    workerRequested=true;await hold;await route.continue();
+  });
+  try{
+    await page.getByRole('tab',{name:'지도',exact:true}).click();
+    await expect(page.getByTestId('svg-map-canvas')).toBeAttached();
+    await page.clock.runFor(1250);
+    await expect.poll(()=>workerRequested).toBe(true);
+    await expect(page.getByLabel('지도 준비 중',{exact:true})).toBeVisible();
+  }finally{release();}
+  await page.clock.resume();
+  await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0,{timeout:15000});
+  const now=await page.evaluate(()=>Date.now());
+  await page.clock.pauseAt(new Date(now+1000));
   await home.click();
   await page.clock.runFor(1100);
   await expect(page.getByLabel('홈 준비 중',{exact:true})).toBeVisible();
