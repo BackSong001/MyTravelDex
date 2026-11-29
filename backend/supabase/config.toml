@@ -63,3 +63,6 @@ verify_jwt = false
 
 [functions.photon-location]
 verify_jwt = false
+
+[functions.photo-upload]
+verify_jwt = false

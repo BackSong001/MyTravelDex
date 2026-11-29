@@ -11,11 +11,19 @@ export async function readDraftPhoto(api:TravelApi,record:string,id:string){
 
 export async function uploadTripPhoto(api:TravelApi,guard:Guard,owner:string,record:string,id:string,asset:ImagePickerAsset,storedOriginal=false){
  let objects:Record<string,number>={};
- let oldServer=false;
+ let oldServer=false,provider:'supabase'|'r2'='supabase';
  let format:'webp'|'jpeg'|'legacy'='webp';
  try{
-  objects=await guard('photo.state',()=>api.rpc('travel_photo_upload_state',{record_id:record,photo_id:id}));
-  if(objects['original.jpg']||objects['thumbnail.jpg'])format='legacy';
+  const args={record_id:record,photo_id:id};
+  try{
+   const plan=await guard('photo.state',()=>api.rpc('travel_photo_upload_plan',args));
+   if(!['supabase','r2'].includes(plan.provider)||!plan.files)throw new Error('Invalid upload plan');
+   provider=plan.provider;objects=plan.files;
+  }catch(error){
+   if(!(error instanceof ApiError)||error.serverCode!=='PGRST202')throw error;
+   objects=await guard('photo.state',()=>api.rpc('travel_photo_upload_state',args));
+  }
+  if(objects['original.jpg']||objects['thumbnail.jpg'])format=provider==='r2'?'jpeg':'legacy';
  }catch(error){
   if(!(error instanceof ApiError)||error.serverCode!=='PGRST202')throw error;
   oldServer=true;format='jpeg';
@@ -42,10 +50,13 @@ export async function uploadTripPhoto(api:TravelApi,guard:Guard,owner:string,rec
  for(const [name,photo] of [['original',pair.main],['thumbnail',pair.thumb]] as const){
   const file=name+'.'+ext;
   if(objects[file]||!photo)continue;
-  try{await guard('upload.'+name,()=>api.request('/storage/v1/object/travel-photos/'+root+file,'POST',photo.bytes,mime));}
+  const path=provider==='r2'?'/functions/v1/photo-upload?'+new URLSearchParams({record,photo:id,file:name+'.r2.'+ext}):
+   '/storage/v1/object/travel-photos/'+root+file;
+  try{await guard('upload.'+name,()=>api.request(path,'POST',photo.bytes,mime));}
   catch(error){if(!oldServer||!(error instanceof ApiError)||error.serverCode!=='KeyAlreadyExists')throw error;}
  }
- return {original_path:root+'original.'+ext,thumbnail_path:root+'thumbnail.'+ext,mime_type:mime,
+ const suffix=(provider==='r2'?'.r2.':'.')+ext;
+ return {original_path:root+'original'+suffix,thumbnail_path:root+'thumbnail'+suffix,mime_type:mime,
   width:pair.main.width,height:pair.main.height,file_size_bytes:objects['original.'+ext]??pair.main.bytes.byteLength};
  }finally{if(restored)cleanupPickedPhotos([restored]);}
 }

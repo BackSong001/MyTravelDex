@@ -459,7 +459,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
     stage='photo.verify';
     const root=session.user.id+'/'+recordId+'/'+p.id+'/';
     const samePhoto=(photo:any)=>photo?.id===p.id&&photo.owner_id===session.user.id&&photo.travel_record_id===recordId&&
-     ((photo.original_path===root+'original.webp'&&photo.thumbnail_path===root+'thumbnail.webp')||
+     (['webp','r2.webp','r2.jpg'].some(ext=>photo.original_path===root+'original.'+ext&&photo.thumbnail_path===root+'thumbnail.'+ext)||
       ([root+'original.jpg',root+'original.png'].includes(photo.original_path)&&photo.thumbnail_path===root+'thumbnail.jpg'));
     if(registered.has(p.id)){
      if(!samePhoto(registered.get(p.id)))throw new ApiError('VALIDATION_ERROR',409,'Photo registration conflict');

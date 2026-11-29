@@ -1,5 +1,7 @@
 # MyTravelDex API 명세서
 
+여행 사진의 이중 저장소 호환과 썸네일 일괄 조회는 [FR-MEDIA-R2-001](R2_PHOTO_STORAGE.md)을 따른다.
+
 여행 사진 보관·사진첩·지도 표시의 최신 계약은 [FR-ALBUM-01~10](TRAVEL_ALBUM.md)를 따른다.
 
 ## MOAI 첫 여행 체험 (2026-11-28)

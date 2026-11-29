@@ -19,3 +19,30 @@ test('upload failures retain the HTTP status, Storage code and request ID',async
  await expect(new TravelApi('http://local','anon').request('/storage/v1/object/travel-photos/test','POST',new ArrayBuffer(1),'image/jpeg'))
   .rejects.toMatchObject({code:'UPLOAD_FAILED',status:413,serverCode:'EntityTooLarge',requestId:'test-request',message:'Object exceeds limit'});
 });
+
+test('concurrent thumbnail reads share a single request and hidden photos stay unavailable', async () => {
+ const request = vi.fn(async (_url: string, init: RequestInit) => {
+  expect(JSON.parse(init.body as string)).toEqual({photo_ids:['one','hidden'], variant:'thumbnail'});
+  return Response.json({items:[{photo_id:'one', signed_url:'/storage/example'}]});
+ });
+ vi.stubGlobal('fetch',request);
+ const api = new TravelApi('http://local','anon');
+ const [first, duplicate, hidden] = await Promise.allSettled([api.photoUrl('one'),api.photoUrl('one'),api.photoUrl('hidden')]);
+ expect(request).toHaveBeenCalledTimes(1);
+ expect(first).toEqual({status:'fulfilled',value:'http://local/storage/example'});
+ expect(duplicate).toEqual(first);
+ expect(hidden).toMatchObject({status:'rejected',reason:{status:404}});
+});
+
+test('a delayed thumbnail response cannot cross a session change', async () => {
+ let release!: (value:Response)=>void;
+ const request=vi.fn(()=>new Promise<Response>(resolve=>{release=resolve;}));
+ vi.stubGlobal('fetch',request);
+ const api=new TravelApi('http://local','anon');
+ api.token='first';
+ const result=Promise.allSettled([api.photoUrl('private')]);
+ await vi.waitFor(()=>expect(request).toHaveBeenCalledOnce());
+ api.token='second';
+ release(Response.json({signed_url:'/private'}));
+ expect((await result)[0]).toMatchObject({status:'rejected'});
+});

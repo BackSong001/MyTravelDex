@@ -90,7 +90,7 @@ for(const scenario of ['자동 채움·상세 복구','수동 보완·목록 복
    }
    const stored:string[]=[];
    if(legacy){
-    await page.route('**/rpc/travel_photo_upload_state',async route=>{
+    await page.route('**/rpc/travel_photo_upload_plan',async route=>{
      const {record_id,photo_id}=route.request().postDataJSON();
      const client=new TravelApi(status.API_URL,status.ANON_KEY);
      await client.login(email,password);

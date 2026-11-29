@@ -87,8 +87,49 @@ export class TravelApi {
     return this.rpc('social_set_follow',{target_id:targetId,enabled});
   }
   rpc(name: string, body: unknown) { return this.request(`/rest/v1/rpc/${name}`, 'POST', body); }
-  async photoUrl(id: string, variant = 'thumbnail') {
-    const data = await this.request('/functions/v1/photo-url','POST',{ photo_id:id,variant });
-    return new URL(data.signed_url,this.url).href;
+  private thumbnailBatch: {token:string|null; reads:{id:string;resolve:(url:string)=>void;reject:(error:unknown)=>void}[]} | null=null;
+  async photoUrl(id: string, variant = 'thumbnail'):Promise<string> {
+    if(variant!=='thumbnail'){
+      const data=await this.request('/functions/v1/photo-url','POST',{photo_id:id,variant});
+      return new URL(data.signed_url,this.url).href;
+    }
+    let batch=this.thumbnailBatch;
+    if(!batch||batch.token!==this.token||batch.reads.length>=20){
+      batch={token:this.token,reads:[]};this.thumbnailBatch=batch;
+      const pending=batch;
+      setTimeout(()=>void this.resolveThumbnails(pending),0);
+    }
+    return new Promise((resolve,reject)=>batch.reads.push({id,resolve,reject}));
+  }
+  private async resolveThumbnails(batch:NonNullable<TravelApi['thumbnailBatch']>){
+    if(this.thumbnailBatch===batch)this.thumbnailBatch=null;
+    const ids=[...new Set(batch.reads.map(r=>r.id))];
+    const post=async(body:object)=>(await this.send('/functions/v1/photo-url','POST',body,'application/json',batch.token,'return=representation')).data;
+    const single=async(id:string)=>({photo_id:id,...await post({photo_id:id,variant:'thumbnail'})});
+    try{
+      let items:{photo_id:string;signed_url?:string}[];
+      if(ids.length===1)items=[await single(ids[0])];
+      else{
+        try{items=(await post({photo_ids:ids,variant:'thumbnail'})).items;}
+        catch(e){
+          if(!(e instanceof ApiError)||e.status!==400)throw e;
+          // 구버전 함수에는 사진별 계약을 사용한다.
+          await Promise.all(batch.reads.map(async r=>{
+            try{const item=await single(r.id);
+              if(this.token!==batch.token)throw new Error('Session changed');
+              r.resolve(new URL(item.signed_url,this.url).href);
+            }catch(error){r.reject(error);}
+          }));
+          return;
+        }
+      }
+      if(this.token!==batch.token)throw new Error('Session changed');
+      const values=new Map(items.map(item=>[item.photo_id,item.signed_url]));
+      for(const read of batch.reads){
+        const url=values.get(read.id);
+        if(url)read.resolve(new URL(url,this.url).href);
+        else read.reject(new ApiError(values.has(read.id)?'INTERNAL_ERROR':'NOT_FOUND',values.has(read.id)?503:404,'Photo unavailable'));
+      }
+    }catch(error){for(const read of batch.reads)read.reject(error);}
   }
 }

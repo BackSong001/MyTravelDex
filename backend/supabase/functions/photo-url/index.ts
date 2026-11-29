@@ -1,3 +1,5 @@
+import {thumbnailUrls} from '../_shared/thumbnail-urls.ts';
+import {isR2Path,r2Request} from '../_shared/r2.ts';
 import {corsHeaders, reply} from '../_shared/http.ts';
 const base = Deno.env.get('SUPABASE_URL')!;
 const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -7,7 +9,13 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: corsHeaders});
   if (req.method !== 'POST') return reply({ error: 'Method not allowed' }, 405);
   try {
-    const { photo_id, variant, draft_id } = await req.json();
+    const { photo_id, photo_ids, variant, draft_id } = await req.json();
+    if(variant==='thumbnail'&&draft_id===undefined){
+      const ids=photo_ids??[photo_id],single=photo_ids===undefined;
+      if(!Array.isArray(ids)||!ids.length||ids.length>20||ids.some(id=>typeof id!=='string'||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)))return reply({error:'Invalid input'},400);
+      try{return await thumbnailUrls([...new Set<string>(ids)],single,req.headers.get('Authorization'));}
+      catch{return reply({error:'Access check failed'},503);}
+    }
     if (typeof photo_id !== 'string' || !/^[0-9a-f-]{36}$/.test(photo_id) || !['original', 'thumbnail'].includes(variant)) return reply({ error: 'Invalid input' }, 400);
     let uid: string | null = null;
     const authorization = req.headers.get('Authorization');
@@ -25,25 +33,18 @@ Deno.serve(async (req) => {
       if(!file)return reply({error:'Not found'},404);
       path=file.object_path;
     }else{
-    const photos = await fetch(`${base}/rest/v1/photos?id=eq.${photo_id}&select=*,travel_records(*)`, { headers });
+    if(!uid)return reply({error:'Not found'},404);
+    const photos = await fetch(`${base}/rest/v1/photos?id=eq.${photo_id}&select=original_path,travel_records!inner(owner_id)`, { headers });
     if (!photos.ok) return reply({ error: 'Lookup failed' }, 500);
     const photo = (await photos.json())[0];
     if (!photo) return reply({ error: 'Not found' }, 404);
     const record = photo.travel_records;
-    if (record.owner_id !== uid && !(variant === 'thumbnail' && record.status === 'complete' && record.visibility === 'public')) return reply({ error: 'Not found' }, 404);
-    if (record.owner_id !== uid) {
-      try {
-        const visible = await fetch(`${base}/rest/v1/rpc/social_record_visible`, {
-          method: 'POST', headers: {...headers, ...(authorization ? {Authorization: authorization} : {})},
-          body: JSON.stringify({target: record.id}),
-        });
-        if (!visible.ok) return reply({ error: 'Access check failed' }, 503);
-        const allowed = await visible.json();
-        if (typeof allowed !== 'boolean') return reply({ error: 'Access check failed' }, 503);
-        if (!allowed) return reply({ error: 'Not found' }, 404);
-      } catch { return reply({ error: 'Access check failed' }, 503); }
+    if (record.owner_id !== uid) return reply({ error: 'Not found' }, 404);
+    path = photo.original_path;
     }
-    path = variant === 'original' ? photo.original_path : photo.thumbnail_path;
+    if(isR2Path(path)){
+      try{return reply({signed_url:(await r2Request(path,'GET',{},true)).url,expires_at:new Date(Date.now()+300000).toISOString()});}
+      catch{return reply({error:'URL creation failed'},503);}
     }
     const result = await fetch(`${base}/storage/v1/object/sign/travel-photos/${path}`, {
       method: 'POST', headers, body: JSON.stringify({ expiresIn: 300 }),
