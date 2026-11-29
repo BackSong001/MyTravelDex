@@ -1,5 +1,6 @@
-import {AlbumPage,AlbumEntrance,bookType,PaperSkeleton} from './AlbumPage';
-import {preferences,usePreferences} from './preferences';
+import {PrintReader,PrintRow,usePrints,usePrintLayout,type PrintSource,type PrintPosition} from './PhotoWall';
+import {bookType,PaperSkeleton} from './AlbumPage';
+import {preferences} from './preferences';
 import {useThemeColors} from './ThemeContext';
 import {t,msg} from './translate';
 import React,{useEffect,useRef,useState} from 'react';
@@ -12,7 +13,7 @@ import Avatar from './Avatar';
 import {feedTimestamp} from './feedTimestamp';
 import PhotoCrop,{imageSize} from './PhotoCrop';
 import {JournalIcon} from './Journal';
-import Pressable,{useReducedMotion} from './Feedback';
+import Pressable from './Feedback';
 import type {TravelApi} from './api';
 import {Action,IconAction,Notice,PageTail,ReadingAction,RecordShare,SocialAvatar,SocialModal,SocialPhoto,failure,useSocialStyles,useSocialPage,type PageSnapshot} from './SocialUI';
 type Props={googlePhoto?:string|null;api:TravelApi;owner?:string;disabled?:boolean;revision:number;onChanged:(discardFeed?:boolean)=>void;onLogin:()=>void;onOpen:(record:any)=>void};
@@ -20,7 +21,7 @@ type Overlay={kind:'comments'|'profile'|'report'|'search'|'notifications'|'peopl
 export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.MutableRefObject<string>;snapshot:React.MutableRefObject<PageSnapshot|null>}){
  const colors=useThemeColors();
 
- const [mode,setMode]=useState(props.snapshot.current?.key?.includes('social_saved')?'saved':props.snapshot.current?.key?.includes('following')?'following':'public'),[overlay,setOverlay]=useState<Overlay|null>(null),[actionError,setActionError]=useState('');
+ const [mode,setMode]=useState(props.snapshot.current?.key?.includes('social_saved')?'saved':props.snapshot.current?.key?.includes('following')?'following':'public'),[overlay,setOverlay]=useState<Overlay|null>(null);
  const [seed,setSeed]=useState(()=>props.seed.current||(props.seed.current=Crypto.randomUUID()));
  const page=useSocialPage(props.api,mode==='saved'?'social_saved':'social_ranked_feed',mode==='saved'?{}:{mode,seed},props.revision,props.snapshot);
  const scrollY=useRef(0),pull=useRef<{x:number;y:number}|null>(null);
@@ -48,20 +49,22 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),60000);return()=>clearInterval(timer);},[]);
  const list=useRef<FlatList>(null);
  useEffect(()=>{if(!page.refreshing&&page.items.length)list.current?.scrollToOffset({offset:props.snapshot.current?.offset??0,animated:false});},[page.refreshing]);
- const dark=usePreferences().theme==='dark';
- const paper=dark?'#292521':'#FAF6ED',ink=dark?'#FAE7C8':'#422C22',rule=dark?'#8F7460':'#A37C5B';
- return <View style={{flex:1,width:'100%',maxWidth:944,alignSelf:'center',backgroundColor:paper}}>
-  <View style={{paddingHorizontal:18,backgroundColor:paper}}>
-   <View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:2,borderColor:ink,gap:10}}>
-    <View aria-hidden style={{width:8,height:32,backgroundColor:'#995B3F',alignSelf:'flex-start'}}/>
-    <Text accessibilityRole="header" style={{flex:1,fontFamily:bookType,fontWeight:'700',fontSize:27,lineHeight:37,color:ink}}>{t('여행 열람실')}</Text>
+ const source=useRef<PrintSource|undefined>(undefined);
+ const [position,setPosition]=useState<PrintPosition|null>(()=>props.snapshot.current?.print??null);
+ const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,page.items);
+ const {rows,cols}=usePrintLayout(prints);
+ function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
+ return <View style={{flex:1,width:'100%',maxWidth:1152,alignSelf:'center',backgroundColor:colors.paper}}>
+  <View style={{paddingHorizontal:16,paddingTop:8}}>
+   <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
+    <Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontSize:26,color:colors.ink}}>{t('피드')}</Text>
     <IconAction icon="search" label={t('여행자 찾기')} onPress={()=>props.owner?setOverlay({kind:'search'}):props.onLogin()}/><IconAction icon="bell" label={t('알림')} onPress={()=>props.owner?setOverlay({kind:'notifications'}):props.onLogin()}/>
    </View>
-   <View style={{flexDirection:'row',flexWrap:'wrap',borderBottomWidth:1,borderColor:rule,columnGap:8}}>
+   <View style={{flexDirection:'row',flexWrap:'wrap',columnGap:12,marginBottom:10}}>
     {([['public',t('발견')],['following',t('팔로잉')],['saved',t('저장됨')]] as const).map(([value,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:mode===value}}
-     onPress={()=>{if(value!=='public'&&!props.owner){props.onLogin();return;}props.snapshot.current=null;setMode(value);}}
-     style={{justifyContent:'center',paddingHorizontal:6,borderBottomWidth:3,borderColor:mode===value?ink:'transparent'}}>
-     <Text style={{fontSize:15,color:ink,fontWeight:mode===value?'700':'400'}}>{label}</Text>
+     onPress={()=>{if(value!=='public'&&!props.owner){props.onLogin();return;}showPrint(null);props.snapshot.current=null;setMode(value);}}
+     style={{justifyContent:'center',paddingHorizontal:6,borderBottomWidth:3,borderColor:mode===value?colors.ink:'transparent'}}>
+     <Text style={{fontSize:15,color:colors.ink,fontWeight:mode===value?'700':'400'}}>{label}</Text>
     </Pressable>)}
    </View>
   </View>
@@ -69,85 +72,44 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
    <Text style={{flexShrink:1,color:colors.ink,fontSize:16,fontWeight:'600'}}>{t("공개 여행 사진")}</Text>
    <Action label={t("지역 스탬프 보기")} onPress={props.onStamps}/>
   </View>}
-  {!!actionError&&<Notice message={actionError}/>}
-  <FlatList {...webPull} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" data={page.items} keyExtractor={r=>r.id} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} onScroll={e=>{
+  <FlatList {...webPull} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" contentContainerStyle={{paddingHorizontal:16,paddingTop:8}} data={rows} keyExtractor={r=>r[0].id} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} onScroll={e=>{
    if(!list.current)return;
    const {contentOffset,contentSize,layoutMeasurement}=e.nativeEvent;
    scrollY.current=contentOffset.y;
    if(!page.refreshing&&props.snapshot.current)props.snapshot.current.offset=contentOffset.y;
    const remaining=contentSize.height-contentOffset.y-layoutMeasurement.height;
    if(remaining<=1&&page.cursor&&!page.loading&&!page.error)void page.load(true);
-  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=><FeedCard {...props} now={now} record={item} onOverlay={setOverlay} onError={setActionError}/>} ListFooterComponent={<PageTail page={page} automatic/>}/>
-  <AlbumEntrance title={t('여행 열람실')}/>
+  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=><PrintRow items={item} api={props.api} cols={cols} feed onOpen={showPrint}/>} ListFooterComponent={<>{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic/></>}/>
+  {position&&!overlay&&<PrintReader source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
+   actions={record=><FeedActions key={record.id} {...props} now={now} record={record} onOverlay={next=>{source.current=undefined;setOverlay(next);}}/>}/>}
   {overlay&&<SocialOverlay {...props} overlay={overlay} onClose={()=>setOverlay(null)} onOverlay={setOverlay}/>}
  </View>;
 }
-function FeedCard(props:Props&{now:Date;record:any;onOverlay:(v:Overlay)=>void;onError:(s:string)=>void}){
- const {record,api}=props,[photos,setPhotos]=useState<any[]>([]),[photoIndex,setPhotoIndex]=useState(0),[expanded,setExpanded]=useState(false),[busy,setBusy]=useState(false),guard=useRef(false),alive=useRef(true);
- const {width:initialWidth,fontScale}=useWindowDimensions();
- const [spread,setSpread]=useState(false);
- const [width,setWidth]=useState(Math.min(initialWidth,512));
- const strip=useRef<ScrollView>(null);
- const images=photos.length?photos:[{id:record.cover_photo_id}];
- const reduced=useReducedMotion();
- function showPhoto(index:number){strip.current?.scrollTo({x:index*width,animated:!reduced});setPhotoIndex(index);}
- useEffect(()=>{strip.current?.scrollTo({x:photoIndex*width,animated:false});},[width]);
- useEffect(()=>{alive.current=true;let active=true;void api.request('/rest/v1/public_photos?'+new URLSearchParams({travel_record_id:`eq.${record.id}`,select:'id,is_cover,display_order',order:'is_cover.desc,display_order.asc,id.asc'})).then(rows=>{
-  if(active){setPhotos(rows);setPhotoIndex(i=>Math.min(i,Math.max(0,rows.length-1)));}
- }).catch(e=>{if(active){setPhotos([]);setPhotoIndex(0);props.onError(failure(e));}});return()=>{active=false;alive.current=false;};},[api,record]);
+function FeedActions(props:Props&{now:Date;record:any;onOverlay:(v:Overlay)=>void}){
+ const {record,api}=props,c=useThemeColors(),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const guard=useRef(false),alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  async function reaction(kind:'like'|'save'|'follow'){
-  if(!props.owner){props.onLogin();return;}if(guard.current)return;guard.current=true;setBusy(true);props.onError('');
+  if(!props.owner){props.onLogin();return;}if(guard.current)return;guard.current=true;setBusy(true);setError('');
   try{
    if(kind==='follow')await api.setFollow(record.owner_id,!record.following);
    else await api.rpc('social_set_reaction',{record_id:record.id,kind,enabled:!(kind==='like'?record.liked:record.saved)});
    props.onChanged();
-  }catch(e){if(alive.current)props.onError(failure(e));}finally{if(alive.current)setBusy(false);guard.current=false;}
+  }catch(e){if(alive.current)setError(failure(e));}finally{if(alive.current)setBusy(false);guard.current=false;}
  }
- const dark=usePreferences().theme==='dark',ink=dark?'#F2E5D3':'#362921',muted=dark?'#CDBDA8':'#685749',rule=dark?'#726253':'#C4AB8E';
- const title=record.title||t('제목 없는 여행'),author=record.author?.display_name||t('여행자');
- return <View testID={`feed-record-${record.id}`} onLayout={e=>setSpread(e.nativeEvent.layout.width>=680&&fontScale<1.5)}
-  style={{paddingHorizontal:spread?30:18,paddingTop:20,paddingBottom:22,borderBottomWidth:2,borderColor:rule}}>
-  <View style={{gap:5,paddingBottom:12}}>
-   <Text accessibilityRole="header" style={{fontFamily:bookType,fontWeight:'700',fontSize:spread?38:29,lineHeight:spread?50:40,color:ink}}>{title}</Text>
-   <Text style={{color:muted,fontSize:16}}>{t('여행')} {record.start_date}{record.end_date!==record.start_date&&' — '+record.end_date}</Text>
+ const author=record.author?.display_name||t('여행자');
+ return <View style={{paddingHorizontal:4,gap:4}}>
+  {!!error&&<Notice message={error}/>}
+  <View style={{flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+   <Pressable accessibilityRole="button" accessibilityLabel={msg`${author} 프로필`} onPress={()=>props.onOverlay({kind:'profile',id:record.owner_id})} style={{justifyContent:'center'}}><Text style={{fontWeight:'700'}}>{author}</Text></Pressable>
+   {record.owner_id!==props.owner&&<ReadingAction label={record.following?t('팔로우 취소'):t('팔로우')} selected={record.following} disabled={busy||(!!props.owner&&record.following===undefined)} onPress={()=>void reaction('follow')}/>}
   </View>
-  <View style={{flexDirection:spread?'row':'column',gap:spread?22:12,alignItems:'stretch'}}>
-   <View style={spread?{flex:1.45,minWidth:0}:{width:'100%'}}>
-    <View onLayout={e=>{const w=e.nativeEvent.layout.width;if(w>0)setWidth(w);}} style={{width:'100%',aspectRatio:spread?1.24:1.15,overflow:'hidden'}}>
-     <ScrollView horizontal pagingEnabled ref={strip} showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
-      onScroll={e=>setPhotoIndex(Math.max(0,Math.min(images.length-1,Math.round(e.nativeEvent.contentOffset.x/width))))}>
-      {images.map((photo,index)=><View key={photo.id??index} aria-hidden={index!==photoIndex} importantForAccessibility={index===photoIndex?'auto':'no-hide-descendants'} {...(Platform.OS==='web'?{inert:index!==photoIndex}:{})} style={{width,height:'100%'}}>
-       {Math.abs(index-photoIndex)<=1&&<SocialPhoto frame={image=><AlbumPage record={record} publicApi={api} disabled={props.disabled}>{image}</AlbumPage>} api={api} id={photo.id} label={msg`${title} 사진 ${index+1}`} style={{width:'100%',height:'100%'}}/>}
-      </View>)}
-     </ScrollView>
-    </View>
-    {images.length>1&&<View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8}}>
-     <IconAction icon="back" label={t("이전 사진")} disabled={photoIndex===0} onPress={()=>showPhoto(photoIndex-1)}/>
-     <Text style={{fontFamily:bookType,color:muted}}>{photoIndex+1} / {images.length}</Text>
-     <IconAction icon="next" label={t("다음 사진")} disabled={photoIndex===images.length-1} onPress={()=>showPhoto(photoIndex+1)}/>
-    </View>}
-   </View>
-   <View style={[spread?{flex:1,minWidth:0,borderLeftWidth:2,paddingLeft:20}:{borderTopWidth:1,paddingTop:12},{borderColor:rule,gap:10}]}>
-    {!!record.content&&<View><Text numberOfLines={expanded?undefined:4} style={{fontFamily:bookType,fontSize:18,lineHeight:29,color:ink}}>{record.content}</Text>
-     {record.content.length>60&&<ReadingAction label={expanded?t('접기'):t('더 읽기')} onPress={()=>setExpanded(!expanded)}/>}</View>}
-    <View style={{flexDirection:'row',alignItems:'center',columnGap:8,flexWrap:'wrap'}}>
-     <Pressable accessibilityRole="button" accessibilityLabel={msg`${author} 프로필`} onPress={()=>props.onOverlay({kind:'profile',id:record.owner_id})} style={{flexShrink:1,justifyContent:'center'}}>
-      <Text style={{color:ink,fontWeight:'600',fontSize:15}}>{t('글·사진')}  {author}</Text>
-      {!!record.created_at&&<Text style={{fontSize:13,color:muted}}>{feedTimestamp(record.created_at,props.now,preferences().language)}</Text>}
-     </Pressable>
-     {record.owner_id!==props.owner&&<ReadingAction label={record.following?t('팔로우 취소'):t('팔로우')} selected={record.following} disabled={busy||(!!props.owner&&record.following===undefined)} onPress={()=>void reaction('follow')}/>}
-    </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={t('상세 보기')} disabled={props.disabled} onPress={()=>props.onOpen(record)} style={{alignSelf:'flex-start',minHeight:48,paddingHorizontal:14,borderWidth:1,borderColor:rule,justifyContent:'center'}}>
-     <Text style={{color:ink,fontWeight:'600'}}>{t('상세 보기')}  →</Text>
-    </Pressable>
-   </View>
-  </View>
-  <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',marginTop:12,borderTopWidth:1,borderColor:rule}}>
-   <ReadingAction label={record.liked?t('좋아요 취소'):t('좋아요')} caption={(record.liked?t('좋아요 취소'):t('좋아요'))+' '+(record.like_count??0)} selected={record.liked} disabled={busy} onPress={()=>void reaction('like')}/>
-   <ReadingAction label={t('댓글')} caption={t('댓글')+' '+(record.comment_count??0)} onPress={()=>props.onOverlay({kind:'comments',record})}/>
-   <ReadingAction label={record.saved?t('저장 취소'):t('저장')} selected={record.saved} disabled={busy} onPress={()=>void reaction('save')}/>
+  {!!record.created_at&&<Text style={{fontSize:13,color:c.muted}}>{t('작성')}  {feedTimestamp(record.created_at,props.now,preferences().language)}</Text>}
+  <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap'}}>
+   <IconAction icon="heart" label={record.liked?t('좋아요 취소'):t('좋아요')} selected={record.liked} disabled={busy} onPress={()=>void reaction('like')}/>{!!record.like_count&&<Text>{record.like_count}</Text>}
+   <IconAction icon="comment" label={t('댓글')} onPress={()=>props.onOverlay({kind:'comments',record})}/>{!!record.comment_count&&<Text>{record.comment_count}</Text>}
+   <IconAction icon="bookmark" label={record.saved?t('저장 취소'):t('저장')} selected={record.saved} disabled={busy} onPress={()=>void reaction('save')}/>
    <RecordShare key={record.id} id={record.id} title={record.title} compact/>
-   <View style={{flex:1}}/><IconAction icon="more" label={t('신고 및 차단')} onPress={()=>props.owner?props.onOverlay({kind:'report',id:record.id,target:'record',record}):props.onLogin()}/>
+   <IconAction icon="more" label={t('신고 및 차단')} onPress={()=>props.owner?props.onOverlay({kind:'report',id:record.id,target:'record',record}):props.onLogin()}/>
   </View>
  </View>;
 }

@@ -8,7 +8,7 @@ const record={
  start_date:'2023-10-12',end_date:'2023-10-12',status:'complete',visibility:'public',author:{display_name:'여행자'},
  like_count:0,comment_count:0,locations:{place_name:'양양',latitude:38.08,longitude:128.62},
 };
-const photo={id:record.cover_photo_id,is_cover:true,display_order:0};
+const photo={travel_record_id:record.id,id:record.cover_photo_id,is_cover:true,display_order:0};
 function gate(){
  let release!:()=>void;
  const pending=new Promise<void>(resolve=>{release=resolve;});
@@ -79,10 +79,9 @@ test('공개 피드의 서명 실패와 느린 이미지에도 날짜·재시도
   const card=page.getByTestId('feed-record-'+record.id);
   const loading=card.getByText('사진 불러오는 중',{exact:true});
   const retry=card.getByRole('button',{name:'사진 다시 불러오기'});
-  await expect(card.getByText('여행 2023-10-12')).toBeVisible();
+  await expect(card.getByRole('button',{name:/사진 1 확대$/})).toBeEnabled();
   await expect(loading).toBeVisible();
-  const details=card.getByRole('button',{name:'상세 보기',exact:true});
-  await expect(details).toBeEnabled();
+
   signing.release();
   await retry.click();
   await expect.poll(()=>downloads).toBe(1);
@@ -93,7 +92,9 @@ test('공개 피드의 서명 실패와 느린 이미지에도 날짜·재시도
   await expect.poll(()=>img.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   expect(attempts).toBe(3);
   await expect(loading).toHaveCount(0);
-  await details.click();
+  await card.getByRole('button',{name:/사진 1 확대$/}).click();
+  const reader=page.getByTestId('photo-reader');await reader.getByRole('button',{name:'사진 정보 보기'}).click();
+  await expect(reader.getByText('2023-10-12',{exact:true})).toBeVisible();await reader.getByRole('button',{name:'상세 보기'}).click();
   await expect(page.getByTestId('photo-gallery')).toBeVisible();
   await expect(page.getByText('2023-10-12 — 2023-10-12')).toBeVisible();
  }finally{signing.release();image.release();}
@@ -111,7 +112,7 @@ test('썸네일 서명 응답을 기다리는 동안에도 공개 여행 상세�
   await page.getByRole('tab',{name:'피드',exact:true}).click();
   const card=page.getByTestId('feed-record-'+record.id);
   await expect(card.getByText('사진 불러오는 중',{exact:true})).toBeVisible();
-  await card.getByRole('button',{name:'상세 보기',exact:true}).click();
+  await card.getByRole('button',{name:/사진 1 확대$/}).click();await page.getByTestId('photo-reader').getByRole('button',{name:'상세 보기'}).click();
   await expect(page.getByTestId('photo-gallery')).toBeVisible();
   await expect(page.getByText('2023-10-12 — 2023-10-12')).toBeVisible();
  }finally{signing.release();}
@@ -139,7 +140,8 @@ for(const large of [false,true]){
    }
    await page.route('**/functions/v1/photo-url',route=>route.fulfill({status:503,json:{error:'Unavailable'}}));
    await nav.getByRole('tab',{name:'피드',exact:true}).click();
-   const date=page.getByText('여행 2023-10-12',{exact:true});
+   await page.getByRole('button',{name:/사진 1 확대$/}).click();await page.getByRole('button',{name:'사진 정보 보기'}).click();
+   const date=page.getByText('2023-10-12',{exact:true});
    await expect(date).toBeInViewport();
    const fits=await date.evaluate(el=>{
     const range=document.createRange();range.selectNodeContents(el);
@@ -153,7 +155,7 @@ for(const large of [false,true]){
    });
    expect(fits.size).toBeGreaterThanOrEqual(16);expect(fits.fits).toBe(true);expect(fits.sameLine).toBe(true);
    await page.screenshot({path:test.info().outputPath('guest-feed.png')});
-   await nav.getByRole('tab',{name:'도감',exact:true}).click();
+   await page.getByTestId('photo-reader').getByRole('button',{name:'닫기'}).click();await nav.getByRole('tab',{name:'도감',exact:true}).click();
    await expect(nav.getByRole('tab',{name:'도감',exact:true})).toHaveAttribute('aria-selected','true');
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }finally{await browser.close();}
@@ -181,10 +183,13 @@ for (const width of [390,1280]) {
   await page.getByRole('button',{name:'지도에서 보기',exact:true}).click();
   await expect(page.getByTestId('map-destination')).toContainText(name);
   await page.getByRole('button',{name:'공개 여행 사진 보기'}).press('Enter');
-  await expect(page.getByText('여행 2023-10-12 — 2023-10-14')).toBeVisible();
+  await page.getByRole('button',{name:/사진 1 확대$/}).click();await page.getByRole('button',{name:'사진 정보 보기'}).click();
+  await expect(page.getByText('2023-10-12 — 2023-10-14')).toBeVisible();
   await expect.poll(()=>page.locator('img[src*="public-test-photo"]').evaluateAll(imgs=>imgs.some(img=>(img as HTMLImageElement).naturalWidth>0))).toBe(true);
   await page.screenshot({path:test.info().outputPath('public-journey.png')});
-  await page.getByRole('button',{name:'지역 스탬프 보기'}).press('Enter');
+  await page.getByTestId('photo-reader').getByRole('button',{name:'닫기'}).click();
+  await expect(page.getByRole('button',{name:/사진 1 확대$/})).toBeFocused();
+  const stamps=page.getByRole('button',{name:'지역 스탬프 보기'});await stamps.focus();await expect(stamps).toBeFocused();await page.keyboard.press('Enter');
   await page.getByRole('textbox',{name:'지역 이름 검색'}).fill('제주');
   const stamp=page.getByTestId('region-stamp');
   await expect(stamp.getByText('제주',{exact:true})).toBeVisible();
@@ -233,10 +238,10 @@ test('재진입한 공개 피드에 뒤늦은 이전 목록이 섞이지 않는�
   await feed.click();await started.pending;
   await page.getByRole('button',{name:'지역 스탬프 보기'}).click();
   await feed.click();
-  await expect(page.getByTestId('feed-record-'+record.id).filter({hasText:'최신 여행'}).getByRole('button',{name:'상세 보기',exact:true})).toBeVisible();
+  await expect(page.getByTestId('feed-record-'+record.id).getByRole('button',{name:'최신 여행 사진 1 확대'})).toBeVisible();
   pending.release();
   await expect(page.locator('html')).toHaveAttribute('data-old-feed-read','yes');
-  await expect(page.getByTestId('feed-record-'+record.id).filter({hasText:'최신 여행'}).getByRole('button',{name:'상세 보기',exact:true})).toBeVisible();
+  await expect(page.getByTestId('feed-record-'+record.id).getByRole('button',{name:'최신 여행 사진 1 확대'})).toBeVisible();
   await expect(page.getByText('이전 응답',{exact:true})).toHaveCount(0);
   await expect(page.getByTestId('stamp-total')).toHaveCount(0);
  }finally{pending.release();}

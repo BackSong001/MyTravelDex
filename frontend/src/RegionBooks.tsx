@@ -1,9 +1,11 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Image,Platform,ScrollView,View,useWindowDimensions} from 'react-native';
+import {View,useWindowDimensions} from 'react-native';
 import Text from './FontText';
-import Pressable,{useReducedMotion} from './Feedback';
-import {Action} from './SocialUI';
-import {AlbumEntrance,AlbumPage,bookType,PaperSkeleton} from './AlbumPage';
+import Pressable from './Feedback';
+import {Action,IconAction,Notice} from './SocialUI';
+import {PaperSkeleton} from './AlbumPage';
+import type {TravelApi} from './api';
+import {PrintReader,PrintRow,usePrintLayout,usePrints,type PrintSource,type PrintPosition} from './PhotoWall';
 import {EncyclopediaCover} from './EncyclopediaCover';
 import {useThemeColors} from './ThemeContext';
 import {msg,t} from './translate';
@@ -11,14 +13,15 @@ import {journalRegion} from './journalRecords';
 import {provinceLabels} from './provinces';
 import type {JournalOperation} from './bulkJournal';
 
-export type BookPosition={region:string;record?:string};
+export type BookPosition={region:string;print?:PrintPosition|null};
 type Props={
- records:any[];covers:Record<string,string>;owner?:string;loading:boolean;restricted:boolean;onReload:()=>void;
+ api:TravelApi;
+ records:any[];covers:Record<string,string>;owner?:string;loading:boolean;restricted:boolean;
  position:BookPosition|null;onPosition:(next:BookPosition|null)=>void;onOpen:(record:any)=>void;
  onBulk:(ids:string[],op:JournalOperation)=>Promise<{done:string[];failed:string[]}>;
 };
 
-export default function RegionBooks({records,covers,owner,loading,restricted,onReload,position,onPosition,onOpen,onBulk}:Props){
+export default function RegionBooks({api,records,covers,owner,loading,restricted,position,onPosition,onOpen,onBulk}:Props){
  const c=useThemeColors(),{width,fontScale}=useWindowDimensions();
  const [all,showAll]=useState(false),[manage,setManage]=useState(false);
  const groups=useMemo(()=>{
@@ -29,67 +32,44 @@ export default function RegionBooks({records,covers,owner,loading,restricted,onR
  const region=position?.region,items=region?groups.get(region)??[]:[];
  const allRegions=Array.from(new Set([...groups.keys(),...Object.values(provinceLabels).map(p=>p.name)]));
  const names=!restricted&&(all||!groups.size)?allRegions:Array.from(groups.keys());
- const cols=width>=900?4:width>=520&&fontScale<=1.4?3:2;
- const heading={fontFamily:bookType,fontSize:24,lineHeight:32,fontWeight:'700' as const,color:c.ink};
+ const cols=width<=340||fontScale>=1.5?1:width>=900?4:width>=600?3:2;
+ const heading={fontSize:24,lineHeight:32,fontWeight:'700' as const,color:c.ink};
  if(!region)return <View style={{gap:12,paddingVertical:14}}>
   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
    <Text accessibilityRole="header" style={heading}>{t('지역 책장')}</Text>
    {!restricted&&groups.size>0&&groups.size<allRegions.length&&<Action label={all?t('기록 있는 지역만 보기'):t('모든 지역 보기')} onPress={()=>showAll(!all)}/>}
   </View>
-  {loading&&!records.length?<PaperSkeleton label={t('여행 기록 불러오는 중')} photo/>:Array.from({length:Math.ceil(names.length/cols)},(_,row)=><View key={row} style={{flexDirection:'row',alignItems:'flex-end',gap:10,paddingHorizontal:8,paddingTop:10,paddingBottom:4,borderBottomWidth:8,borderBottomColor:'#7C533B',backgroundColor:c.warm}}>
+  {loading&&!records.length?<PaperSkeleton label={t('여행 기록 불러오는 중')} photo/>:Array.from({length:Math.ceil(names.length/cols)},(_,row)=><View key={row} style={{flexDirection:'row',alignItems:'flex-end',gap:20,paddingHorizontal:4,paddingVertical:8}}>
    {names.slice(row*cols,row*cols+cols).map(name=>{
     const entries=groups.get(name)??[];
     return <Pressable key={name} accessibilityRole="button" accessibilityLabel={msg`${name} 사진첩 열기`} onPress={()=>{setManage(false);onPosition({region:name});}}
      style={{flex:1,maxWidth:`${100/cols}%`,justifyContent:'flex-end'}}>
-     <EncyclopediaCover title={name} caption={msg`여행 ${entries.length}개`} photo={covers[entries[0]?.id]}/>
+     <EncyclopediaCover empty={!entries.length} title={name} caption={msg`여행 ${entries.length}개`} photo={covers[entries[0]?.id]}/>
     </Pressable>;
    })}
   </View>)}
  </View>;
  return <View style={{gap:12,paddingTop:12}}>
   <View style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:6}}>
-   <Action label={t('책장으로')} onPress={()=>{setManage(false);onPosition(null);}}/>
+   <IconAction icon="back" label={t('책장으로')} onPress={()=>{setManage(false);onPosition(null);}}/>
+   <Text accessibilityRole="header" accessibilityLabel={msg`${region} 사진첩`} style={[heading,{flex:1}]}>{region}</Text>
    {owner&&(manage||items.some(r=>r.owner_id===owner&&r.status==='complete'))&&<Action label={manage?t('관리 닫기'):t('사진첩 관리')} selected={manage} onPress={()=>setManage(!manage)}/>}
   </View>
-  <Text accessibilityRole="header" style={heading}>{msg`${region} 사진첩`}</Text>
+
   {manage?<BookManagement key={region} items={items.filter(r=>r.owner_id===owner&&r.status==='complete')} onBulk={onBulk}/>:
-   items.length?<BookReader key={region} records={items} covers={covers} current={position?.record} loading={loading} onReload={onReload} onChange={id=>onPosition({region,record:id})} onOpen={onOpen}/>:
+   items.length?<RegionalPrints key={region} api={api} owner={owner} records={items} position={position?.print??null} onChange={print=>onPosition({region,print})} onOpen={onOpen}/>:
    loading?<PaperSkeleton label={t('여행 기록 불러오는 중')}/>:<Text style={{color:c.muted,paddingVertical:24}}>{t('이 지역에는 아직 여행 기록이 없어요.')}</Text>}
  </View>;
 }
 
-function BookReader({records,covers,current,onChange,onOpen,loading,onReload}:{records:any[];covers:Record<string,string>;current?:string;loading:boolean;onReload:()=>void;onChange:(id:string)=>void;onOpen:(r:any)=>void}){
- const c=useThemeColors(),reduced=useReducedMotion(),strip=useRef<ScrollView>(null);
- const [width,setWidth]=useState(0),[failed,setFailed]=useState<Record<string,string>>({});
- const index=Math.max(0,records.findIndex(r=>r.id===current)),record=records[index];
- const listKey=records.map(r=>r.id).join(',');
- useEffect(()=>{if(width)strip.current?.scrollTo({x:width*index,animated:false});},[width,listKey]);
- function turn(next:number){
-  if(!width||next<0||next>=records.length)return;
-  strip.current?.scrollTo({x:width*next,animated:!reduced});
-  onChange(records[next].id);
- }
- const height=Math.max(220,Math.min(width*1.05,480));
- const available=(id:string)=>covers[id]&&failed[id]!==covers[id];
- return <View style={{gap:10,maxWidth:640,width:'100%',alignSelf:'center'}} {...(Platform.OS==='web'?{onKeyDown:(e:any)=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();turn(index+(e.key==='ArrowRight'?1:-1));}}}:{})}>
-  <View onLayout={e=>setWidth(e.nativeEvent.layout.width)} style={{height,overflow:'hidden'}}>
-   {!!width&&<ScrollView horizontal ref={strip} pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
-    onScroll={e=>{const next=Math.round(e.nativeEvent.contentOffset.x/width);if(next!==index&&records[next])onChange(records[next].id);}}>
-    {records.map((r,i)=><View key={r.id} style={{width,height}} aria-hidden={index!==i} importantForAccessibility={index===i?'auto':'no-hide-descendants'} {...(Platform.OS==='web'?{inert:index!==i}:{})}>
-     {Math.abs(i-index)<=1&&<AlbumPage record={r}>{available(r.id)?<Image accessibilityLabel={msg`${r.title||t('여행')} 대표사진`} source={{uri:covers[r.id]}} onError={()=>setFailed(previous=>({...previous,[r.id]:covers[r.id]}))} resizeMode="cover" style={{width:'100%',height:'100%'}}/>:<View style={{flex:1,justifyContent:'center',alignItems:'center',backgroundColor:c.warm}}><Text style={{color:c.muted}}>{loading?t('대표사진 불러오는 중'):t('대표사진을 불러오지 못했어요.')}</Text></View>}</AlbumPage>}
-    </View>)}
-   </ScrollView>}
-   <AlbumEntrance title={t('여행 사진첩')}/>
-  </View>
-  <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:4}}>
-   <Action label={t('이전 장')} disabled={index===0} onPress={()=>turn(index-1)}/>
-   <Text accessibilityLiveRegion="polite" style={{fontFamily:bookType,color:c.muted}}>{index+1} / {records.length}</Text>
-   <Action label={t('다음 장')} disabled={index===records.length-1} onPress={()=>turn(index+1)}/>
-  </View>
-  {!available(record.id)&&!loading&&<Action label={t('대표사진 다시 불러오기')} onPress={()=>{setFailed(previous=>{const next={...previous};delete next[record.id];return next;});onReload();}}/>}
-  <Text style={{fontSize:20,fontWeight:'700',color:c.ink}}>{record.title||t('제목 없는 여행')}</Text>
-  <Text style={{color:c.muted}}>{record.start_date}{record.end_date!==record.start_date?' — '+record.end_date:''}</Text>
-  <Action label={t('상세 보기')} onPress={()=>onOpen(record)}/>
+function RegionalPrints({api,owner,records,position,onChange,onOpen}:{api:TravelApi;owner?:string;records:any[];position:PrintPosition|null;onChange:(p:PrintPosition|null)=>void;onOpen:(r:any)=>void}){
+ const source=useRef<PrintSource|undefined>(undefined);
+ const {prints,error,retry,loading}=usePrints(api,records,owner),{rows,cols}=usePrintLayout(prints);
+ return <View>
+  {loading&&<PaperSkeleton label={t('사진 불러오는 중')} photo/>}
+  {error&&<Notice message={error} retry={retry}/>}
+  {rows.map(items=><PrintRow key={items[0].id} items={items} api={api} cols={cols} onOpen={(pos,image)=>{source.current=image;onChange(pos);}}/>)}
+  {position&&<PrintReader source={source.current} api={api} prints={prints} position={position} onChange={onChange} onDetail={onOpen}/>}
  </View>;
 }
 

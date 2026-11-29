@@ -31,7 +31,6 @@ return <View style={socialStyles.error}><Text accessibilityRole="alert" style={s
 export function SocialModal({title,children,onClose}:{title:string;children:React.ReactNode;onClose:()=>void}){
  const socialStyles=useSocialStyles();const c=useThemeColors();
 
- useEffect(()=>{if(Platform.OS!=='web')return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();onClose();}};document.addEventListener('keydown',close);return()=>document.removeEventListener('keydown',close);},[onClose]);
  return <Modal visible animationType="none" onRequestClose={onClose}><SafeAreaView style={{flex:1,backgroundColor:c.sheet}}><KeyboardAvoidingView style={{flex:1}} enabled={Platform.OS!=='web'} behavior={Platform.OS==='ios'?'padding':'height'}><View style={[socialStyles.row,{padding:12,borderBottomWidth:1,borderColor:c.line,width:'100%',maxWidth:720,alignSelf:'center'}]}><Text accessibilityRole="header" style={[socialStyles.heading,{flex:1}]}>{title}</Text><IconAction label={t("닫기")} icon="close" onPress={onClose}/></View><View style={{flex:1,width:'100%',maxWidth:720,alignSelf:'center'}}>{children}</View></KeyboardAvoidingView></SafeAreaView></Modal>;
 }
 export function ReadingAction({label,caption=label,selected,disabled,onPress}:{label:string;caption?:string;selected?:boolean;disabled?:boolean;onPress:()=>void}){
@@ -61,7 +60,7 @@ export function RecordShare({id,title,compact=false}:{id:string;title?:string|nu
   }
  }
  return <>
-  {compact?<ReadingAction label={t('공유')} onPress={()=>void share()}/>:<Action label={t('공개 기록 공유')} onPress={()=>void share()}/>}
+  {compact?<IconAction icon="share" label={t('공유')} onPress={()=>void share()}/>:<Action label={t('공개 기록 공유')} onPress={()=>void share()}/>}
   {feedback==='copied'&&<Text accessibilityLiveRegion="polite" style={[styles.muted,{alignSelf:'center'}]}>{t('공유 링크를 복사했어요.')}</Text>}
   {feedback==='manual'&&<SocialModal title={t('공개 기록 공유')} onClose={()=>setFeedback(null)}>
    <View style={{padding:20,gap:12}}><Text accessibilityLiveRegion="polite" style={styles.heading}>{t('링크를 선택해 복사하세요.')}</Text>
@@ -74,25 +73,31 @@ export function SocialAvatar({author,api,size=40}:{author:any;api:TravelApi;size
  const [url,setUrl]=useState<string|null>(null);useEffect(()=>{let live=true;setUrl(null);if(author?.avatar_id)void api.request('/functions/v1/profile-avatar-url','POST',{owner_id:author.id}).then(r=>{if(live)setUrl(new URL(r.signed_url,api.url).href);}).catch(()=>{});return()=>{live=false;};},[api,author?.id,author?.avatar_id]);
  return <Avatar url={author?.avatar_id?url:author?.avatar_url} size={size}/>;
 }
-export function SocialPhoto({id,api,style,label,frame}:{id?:string;api:TravelApi;style:any;label:string;frame?:(image:React.ReactNode)=>React.ReactNode}){
+export function SocialPhoto({id,api,style,label,frame,fit='cover',onReady,initialUri}:{id?:string;api:TravelApi;style:any;label:string;onReady?:(uri:string,width:number,height:number)=>void;initialUri?:string;fit?:'contain'|'cover';frame?:(image:React.ReactNode)=>React.ReactNode}){
  const socialStyles=useSocialStyles();const c=useThemeColors();
 
- const [url,setUrl]=useState(''),[loaded,setLoaded]=useState(false),[error,setError]=useState(false),[attempt,setAttempt]=useState(0);
+ const [url,setUrl]=useState(initialUri??''),[loaded,setLoaded]=useState(false),[error,setError]=useState(false),[attempt,setAttempt]=useState(0);
  useEffect(()=>{
   let live=true;
-  setUrl('');setLoaded(false);setError(false);
+  setLoaded(false);setError(false);
+  if(initialUri&&!attempt){setUrl(initialUri);return;}
+  setUrl('');
   if(id)void api.photoUrl(id).then(value=>{if(live)setUrl(value);}).catch(()=>{if(live)setError(true);});
   return ()=>{live=false;};
- },[id,api,attempt]);
- const image=url&&!error?<Image source={{uri:url}} accessibilityLabel={label} resizeMode="cover" onLoad={()=>setLoaded(true)} onError={()=>setError(true)} style={{width:'100%',height:'100%'}}/>:null;
- return <View style={[{backgroundColor:c.warm,justifyContent:'center',alignItems:'center'},style]}>
-  {image&&<View style={StyleSheet.absoluteFill}>{frame?frame(image):image}</View>}
-  {error?<Action label={t("사진 다시 불러오기")} onPress={()=>setAttempt(x=>x+1)}/>
+ },[id,api,attempt,initialUri]);
+ const image=url&&!error?<Image source={{uri:url}} accessibilityLabel={label} resizeMode={fit} onLoad={e=>{
+  setLoaded(true);const source=e.nativeEvent.source;
+  if(source?.width&&source.height)onReady?.(url,source.width,source.height);
+ }} onError={()=>setError(true)} style={{width:'100%',height:'100%'}}/>:null;
+ return <View pointerEvents="box-none" style={[{backgroundColor:fit==='contain'?c.paper:c.warm,justifyContent:'center',alignItems:'center'},style]}>
+  {image&&<View pointerEvents={frame?'auto':'none'} style={StyleSheet.absoluteFill}>{frame?frame(image):image}</View>}
+  {error?<><View pointerEvents="none"><Text style={socialStyles.muted}>{onReady?t('사진 정보 보기'):t('사진을 불러오지 못했어요.')}</Text></View>
+   <View style={{position:'absolute',bottom:4,right:4}}><Action label={t("사진 다시 불러오기")} onPress={()=>setAttempt(x=>x+1)}/></View></>
    :!id?<Text style={socialStyles.muted}>{t("사진")}</Text>
-   :!loaded&&<PaperSkeleton label={t('사진 불러오는 중')}/>}
+   :!loaded&&<View pointerEvents="none"><PaperSkeleton label={t('사진 불러오는 중')}/></View>}
  </View>;
 }
-export type PageSnapshot={count:number;offset:number;key:string};
+export type PageSnapshot={count:number;offset:number;key:string;print?:import('./PhotoWall').PrintPosition|null};
 export function useSocialPage(api:TravelApi,name:string|null,args:Record<string,unknown>,revision:number,snapshot?:React.MutableRefObject<PageSnapshot|null>){
  const identity=JSON.stringify(args),key=name+identity;
  const [items,setItems]=useState<any[]>([]),[cursor,setCursor]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[unread,setUnread]=useState(0);
@@ -117,7 +122,7 @@ export function useSocialPage(api:TravelApi,name:string|null,args:Record<string,
     }
     next=[...next,...page.items.filter((r:any)=>!next.some(x=>x.id===r.id))];after=page.next_cursor;
    }while(!more&&restore&&after&&next.length<restore.count);
-   loadedKey.current=key;setItems(next);setCursor(after);setUnread(page.unread_count??0);if(snapshot)snapshot.current={count:next.length,offset:((more||keepFeed)?snapshot.current?.offset:restore?.offset)??0,key};
+   loadedKey.current=key;setItems(next);setCursor(after);setUnread(page.unread_count??0);if(snapshot)snapshot.current={print:restore?snapshot.current?.print:null,count:next.length,offset:((more||keepFeed)?snapshot.current?.offset:restore?.offset)??0,key};
   }catch(e){if(version===generation.current){if(keepFeed){setItems([]);setCursor(null);}setError(failure(e));}}
   finally{if(version===generation.current){busy.current=false;setLoading(false);}}
  }

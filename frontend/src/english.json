@@ -1,4 +1,10 @@
 {
+  "여행 기간": "Travel dates",
+  "작성": "Posted",
+  "사진을 불러오지 못했어요.": "Could not load the photo.",
+  "{0} 사진 {1} 확대": "Enlarge {0}, photo {1}",
+  "사진 정보 보기": "View photo information",
+  "아직 기록 없음": "No trips yet",
   "위치 정보 없음": "No location information",
   "위치 다시 불러오기": "Reload location",
   "위치를 불러오지 못했어요.": "Could not load the location.",
