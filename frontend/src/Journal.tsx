@@ -39,7 +39,7 @@ export function JournalIcon({name, color, solid=false, size = 26}: {name: string
   bookmark:'M5 3h14v18l-7-5-7 5Z',search:'M16.5 16.5 22 22M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15Z',
   bell:'M4 17h16l-2-3V9a6 6 0 0 0-12 0v5ZM10 20a2 2 0 0 0 4 0',
   more:'M4 12h.5m7 0h.5m7 0h.5',back:'m14 5-7 7 7 7',next:'m10 5 7 7-7 7',close:'m6 6 12 12M18 6 6 18',
-  grid:'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',
+  filter:'M3 6h18M6 12h12M9 18h6',grid:'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',
   lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3',feed:'M3 3h18v18H3ZM3 15h18M7 18h3',map:'M2 5l6-2 8 3 6-2v15l-6 2-8-3-6 2ZM8 3v15M16 6v15',write:'M3 5h9v16H3ZM5 2h9v7M10 15l9-9 3 3-9 9-4 1Z',home:'M3 11 12 3 21 11M5 10v11h5v-7h4v7h5V10',album:'M4 4h16v16H4ZM4 15l5-5 4 4 3-3 4 4M15 7h1',plus:'M12 5v14M5 12h14',friends:'M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM1 21v-3a7 7 0 0 1 14 0v3M17 4a4 4 0 0 1 0 8M18 15a5 5 0 0 1 5 5',account:'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM3 23v-2a9 9 0 0 1 18 0v2'};
  return <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}><Path d={paths[name]??paths.album} fill={solid?(color??c.ink):'none'} fillRule="evenodd" stroke={color??c.ink} strokeWidth={name==='more'?3.5:1.85} strokeLinecap="round" strokeLinejoin="round"/></Svg>;
 }
@@ -69,15 +69,15 @@ export function Author({author,size=28}: {author?: PublicAuthor | null;size?:num
   return <View accessible accessibilityLabel={msg`작성자 ${name}`} style={s.author}><Avatar url={author?.avatar_url} size={size}/></View>;
 }
 
-export function Collection({records,covers,onOpen,authors={},emptySearch=false,disabled=false,loading=false,failed=false,children,profile=false,total=records.length,onCoverError,groupBy,owner,onManage,onVisibilityChange,visibilityBusy,visibilityErrors={}}:{
- records:any[];covers:Record<string,string>;onOpen:(record:any)=>void;emptySearch?:boolean;disabled?:boolean;loading?:boolean;failed?:boolean;profile?:boolean;total?:number;onCoverError?:(id:string,url:string)=>void;authors?:Record<string,PublicAuthor|null>;children?:React.ReactNode;
+export function Collection({records,covers,onOpen,authors={},heading,emptySearch=false,disabled=false,loading=false,failed=false,children,profile=false,total=records.length,onCoverError,groupBy,owner,onManage,onVisibilityChange,visibilityBusy,visibilityErrors={}}:{
+ heading?:string;records:any[];covers:Record<string,string>;onOpen:(record:any)=>void;emptySearch?:boolean;disabled?:boolean;loading?:boolean;failed?:boolean;profile?:boolean;total?:number;onCoverError?:(id:string,url:string)=>void;authors?:Record<string,PublicAuthor|null>;children?:React.ReactNode;
  onManage?:(record:any,intent:'edit'|'delete')=>void;groupBy?:(record:any)=>string;owner?:string;onVisibilityChange?:(record:any,target:'private'|'public')=>void;visibilityBusy?:ReadonlySet<string>;visibilityErrors?:Record<string,{target:'private'|'public';message:string}>;
 }){
  const c=useThemeColors(),s=useThemeStyles(makeStyles),{height,width}=useWindowDimensions();
  const [menu,setMenu]=React.useState<string|null>(null);
  const countLabel=loading?t('불러오는 중'):failed?t('확인 필요'):profile?msg`전체 ${total}개 중 최근 ${records.length}개`:msg`${records.length}개`;
  return <>
-  <View style={[s.titleRow,height<500&&{marginTop:0,marginBottom:12}]}><Text accessibilityRole="header" style={[s.title,profile&&s.profileTitle]}>{profile?t('나의 여행'):t('여행도감')}</Text><Text testID={profile?'profile-trip-count':undefined} accessibilityLabel={profile?msg`나의 여행 기록 · ${countLabel}`:loading?t('여행 기록 불러오는 중'):undefined} style={[s.subtitle,profile&&s.profileSubtitle]}>{countLabel}</Text></View>
+  <View style={[s.titleRow,height<500&&{marginTop:0,marginBottom:12}]}><Text accessibilityRole="header" style={[s.title,profile&&s.profileTitle]}>{heading??(profile?t('나의 여행'):t('여행도감'))}</Text><Text testID={profile?'profile-trip-count':undefined} accessibilityLabel={profile?msg`나의 여행 기록 · ${countLabel}`:loading?t('여행 기록 불러오는 중'):undefined} style={[s.subtitle,profile&&s.profileSubtitle]}>{countLabel}</Text></View>
   {children}
   {!loading&&!failed&&!records.length&&<View style={s.empty}><Backpack size={60}/><Text style={s.emptyTitle}>{emptySearch?t('검색 결과가 없어요'):t('첫 번째 여행을 펼쳐보세요')}</Text><Text style={s.subtitle}>{emptySearch?t('다른 검색어를 입력하거나 검색어를 지워보세요.'):t('갤러리의 사진 한 장이면 시작할 수 있어요.')}</Text></View>}
   <View style={[s.list,profile&&{flexDirection:'row',flexWrap:'wrap',marginHorizontal:0}]}>{records.map((record,index)=>{
@@ -103,18 +103,20 @@ export function Collection({records,covers,onOpen,authors={},emptySearch=false,d
 }
 
 const tabLabels={home:'홈',feed:'피드',map:'지도',album:'도감',account:'My'} as const;
-export function JournalNav({tab,onTab,onMapFocus,anchors,rail=false}: {tab:JournalTab;onTab:(tab:JournalTab)=>void;onCreate:()=>void;onMapFocus?:()=>void;anchors?:import('./TravelGuide').GuideAnchors;rail?:boolean}){
+export function JournalNav({tab,onTab,onMapFocus,anchors,rail=false,top=false}: {tab:JournalTab;onTab:(tab:JournalTab)=>void;onCreate:()=>void;onMapFocus?:()=>void;anchors?:import('./TravelGuide').GuideAnchors;rail?:boolean;top?:boolean}){
  const {iconTheme}=usePreferences();
  const c=useThemeColors(),insets=useSafeAreaInsets();
- return <View accessibilityRole="tablist" accessibilityLabel={t("주요 탐색")} style={rail
+ return <View accessibilityRole="tablist" accessibilityLabel={t("주요 탐색")} style={top
+   ?{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:c.line,backgroundColor:c.paper,paddingHorizontal:32,minHeight:68,gap:8}
+   :rail
    ?{position:'absolute',top:0,bottom:0,left:0,width:184,paddingHorizontal:16,paddingTop:30,backgroundColor:c.paper,borderRightWidth:1,borderColor:c.line,gap:6}
    :{flexDirection:'row',justifyContent:'space-evenly',paddingBottom:Math.max(4,insets.bottom),borderTopWidth:1,borderColor:c.line,backgroundColor:c.paper}}>
-   {rail&&<Text style={{fontSize:23,fontWeight:'800',letterSpacing:-1.2,marginBottom:28,marginLeft:12,color:c.ink}}>{t("여행가봥")}</Text>}
+   {(rail||top)&&<Text style={{flex:top?1:undefined,fontSize:23,fontWeight:'800',letterSpacing:-1.2,marginBottom:top?0:28,marginLeft:12,color:c.ink}}>{t("여행가봥")}</Text>}
    {tabIcons.map(id=><Pressable key={id} ref={node=>{if(anchors)anchors[id]=node;}} accessibilityRole="tab" accessibilityLabel={t(tabLabels[id])} accessibilityState={{selected:tab===id}} aria-selected={tab===id} onFocus={id==='map'?onMapFocus:undefined} onPress={()=>onTab(id)}
-    style={{flex:rail?undefined:1,minHeight:52,flexDirection:rail?'row':'column',alignItems:'center',justifyContent:rail?'flex-start':'center',paddingHorizontal:rail?12:0,paddingVertical:rail?0:5,gap:rail?14:2,borderRadius:10,backgroundColor:rail&&tab===id?c.warm:c.paper}}>
+    style={{flex:rail||top?undefined:1,minHeight:52,flexDirection:rail?'row':'column',alignItems:'center',justifyContent:rail?'flex-start':'center',paddingHorizontal:rail||top?12:0,paddingVertical:rail?0:5,gap:rail?14:2,borderRadius:10,backgroundColor:rail&&!top&&tab===id?c.warm:c.paper}}>
      <Image source={iconAssets[iconTheme][id]} accessible={false} resizeMode="contain" style={{width:32,height:32}}/>
-     <Text style={{fontSize:rail?16:14,color:c.ink,textAlign:'center',maxWidth:'100%',fontWeight:tab===id?'700':'400'}}>{t(tabLabels[id])}</Text>
-     {tab===id&&<View testID="nav-selection" style={{position:'absolute',top:0,width:18,height:2,borderRadius:1,backgroundColor:rail?'transparent':c.ink}}/>}
+     {!top&&<Text style={{fontSize:rail?16:14,color:c.ink,textAlign:'center',maxWidth:'100%',fontWeight:tab===id?'700':'400'}}>{t(tabLabels[id])}</Text>}
+     {tab===id&&<View testID="nav-selection" style={{position:'absolute',...(top?{bottom:0}:{top:0}),width:18,height:2,borderRadius:1,backgroundColor:rail&&!top?'transparent':c.ink}}/>}
    </Pressable>)}
  </View>;
 }

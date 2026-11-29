@@ -1,12 +1,12 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {View} from 'react-native';
+import {Platform,View} from 'react-native';
 import Text from './FontText';
 import Pressable from './Feedback';
 import {useThemeColors} from './ThemeContext';
 import {t} from './translate';
 
 import type {TravelApi} from './api';
-export {bookType} from './EncyclopediaCover';
+export const bookType=Platform.select({ios:'Georgia',android:'serif',web:'Georgia, "NanumMyeongjo", "AppleMyungjo", serif'});
 
 export function PaperSkeleton({label,photo=false}:{label:string;photo?:boolean}){
  const c=useThemeColors();
@@ -19,7 +19,7 @@ export function PaperSkeleton({label,photo=false}:{label:string;photo?:boolean})
 }
 
 type PrintedPlace={place_name?:string;address?:string;city_name?:string;region_name?:string;country_name?:string};
-export function LocationImprint({place,recordId,api,onUnavailable}:{place?:PrintedPlace;recordId:string;api?:TravelApi;onUnavailable?:()=>void}){
+export function LocationImprint({place,recordId,api,onUnavailable,postcard=false}:{postcard?:boolean;place?:PrintedPlace;recordId:string;api?:TravelApi;onUnavailable?:()=>void}){
  const c=useThemeColors(),[attempt,retry]=useState(0);
  const unavailable=useRef(onUnavailable);unavailable.current=onUnavailable;
  const [lookup,setLookup]=useState<{api:TravelApi;id:string;attempt:number;place?:PrintedPlace;failed?:boolean}|null>(null);
@@ -39,8 +39,9 @@ export function LocationImprint({place,recordId,api,onUnavailable}:{place?:Print
  const location=api?result?.place:place;
  const name=location?.place_name?.trim();
  const address=location?.address?.trim()||[...new Set([location?.country_name,location?.region_name,location?.city_name].map(part=>part?.trim()).filter(Boolean))].join(' ');
- return <View style={{paddingVertical:6,gap:5,alignItems:'flex-start'}}>
-  <Text style={{color:c.muted,fontSize:13,fontWeight:'600'}}>{t('여행 위치')}</Text>
+ if(postcard&&!api&&!name&&!address)return null;
+ return <View role={postcard?'group':undefined} accessibilityLabel={postcard?t('대표 장소'):undefined} style={{paddingVertical:6,gap:5,alignItems:'flex-start'}}>
+  <Text style={{color:c.muted,fontSize:13,fontWeight:'600'}}>{postcard?t('대표 장소'):t('여행 위치')}</Text>
   {api&&!result?<Text style={{color:c.muted}}>{t('위치 확인 중')}</Text>:result?.failed?
    <><Text style={{color:c.muted}}>{t('위치를 불러오지 못했어요.')}</Text><Pressable accessibilityRole="button" onPress={()=>retry(x=>x+1)} style={{justifyContent:'center'}}><Text style={{color:c.ink,textDecorationLine:'underline'}}>{t('위치 다시 불러오기')}</Text></Pressable></>:
    <>{!!name&&<Text style={{fontSize:18,color:c.ink,fontWeight:'700'}}>{name}</Text>}{!!address&&address!==name&&<Text style={{fontSize:14,color:c.muted}}>{address}</Text>}{!name&&!address&&<Text style={{color:c.muted}}>{t('위치 정보 없음')}</Text>}</>}
