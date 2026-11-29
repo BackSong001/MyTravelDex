@@ -5,7 +5,7 @@ import type {TravelApi} from './api';
 import Text from './FontText';
 import Pressable,{useReducedMotion} from './Feedback';
 import {LocationImprint} from './AlbumPage';
-import {IconAction,SocialPhoto,failure} from './SocialUI';
+import {IconAction,SocialAvatar,SocialPhoto,failure} from './SocialUI';
 import {msg,t} from './translate';
 import {useThemeColors} from './ThemeContext';
 
@@ -56,12 +56,14 @@ export function usePrintLayout(prints:Print[]){
  const cols=width<=340||fontScale>=1.5?1:width>=1000?4:width>=680?3:2;
  return useMemo(()=>{
   const rows:Print[][]=[];
-  for(let i=0;i<prints.length;i+=cols*2)rows.push(prints.slice(i,i+cols*2));
+  const rowSize=cols===1?1:cols*2;
+  for(let i=0;i<prints.length;i+=rowSize)rows.push(prints.slice(i,i+rowSize));
   return {cols,rows};
  },[cols,prints]);
 }
 type OpenPrint=(position:PrintPosition,source?:PrintSource)=>void;
 function PrintTile({photo,ratio,api,onOpen,feed}:{photo:Print;ratio:number;api:TravelApi;onOpen:OpenPrint;feed:boolean}){
+ const colors=useThemeColors();
  const tile=useRef<View>(null),image=useRef<{uri:string;ratio:number}|null>(null);
  const [near,setNear]=useState(Platform.OS!=='web'||typeof IntersectionObserver==='undefined');
  useEffect(()=>{
@@ -83,10 +85,18 @@ function PrintTile({photo,ratio,api,onOpen,feed}:{photo:Print;ratio:number;api:T
   if(!tile.current||!asset){onOpen(position);return;}
   tile.current.measureInWindow((x,y,width,height)=>onOpen(position,{...asset,id:photo.id,x,y,width,height}));
  }
- return <View ref={tile} collapsable={false} testID={feed&&photo.index===0?'feed-record-'+photo.record.id:undefined} style={{aspectRatio:ratio}}>
+ const picture=<View ref={tile} collapsable={false} style={{aspectRatio:ratio}}>
   <Pressable accessibilityRole="button" nativeID={'print-'+photo.id} accessibilityLabel={msg`${title} 사진 ${photo.index+1} 확대`} onPress={open} style={StyleSheet.absoluteFill}/>
   {near&&<SocialPhoto api={api} id={photo.id} label={msg`${title} 사진 ${photo.index+1}`} style={StyleSheet.absoluteFill}
    onReady={(uri,width,height)=>{image.current={uri,ratio:width/height};}}/>}
+ </View>;
+ if(!feed)return picture;
+ return <View testID={'feed-record-'+photo.record.id}>
+  {picture}
+  <View style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:32,paddingHorizontal:2,paddingVertical:5}}>
+   <View style={{width:22,height:22,opacity:.8}}>{near&&<SocialAvatar author={photo.record.author} api={api} size={22}/>}</View>
+   <Text style={{flexShrink:1,fontSize:13,lineHeight:20,color:colors.muted}}>{photo.record.author?.display_name||t('여행자')}</Text>
+  </View>
  </View>;
 }
 export function PrintRow({items,cols,api,onOpen,feed=false}:{items:Print[];cols:number;api:TravelApi;onOpen:OpenPrint;feed?:boolean}){

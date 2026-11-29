@@ -36,6 +36,7 @@ async function openPrint(page:Page,id:string){
 }
 async function closePrint(page:Page){
  await page.getByTestId('photo-reader').getByRole('button',{name:'닫기',exact:true}).click();
+ await expect(page.getByTestId('photo-reader')).toHaveCount(0);
 }
 async function startPhotoInfo(page:Page){
  const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'사진 목록',exact:true}).click();
@@ -784,6 +785,17 @@ test('TC-ALBUM-01 locked recovery can discard the whole draft after confirmation
  await expect(page.getByRole('button',{name:'다음',exact:true})).toBeDisabled();
 });
 
+async function swipeToNextPhoto(page:Page){
+ const surface=page.getByTestId('print-surface');
+ await surface.scrollIntoViewIfNeeded();
+ const bounds=(await surface.boundingBox())!,x=Math.round(bounds.x+bounds.width*.82),y=Math.round(bounds.y+bounds.height*.5);
+ const touch=await page.context().newCDPSession(page);
+ await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+ for(const part of [.15,.3,.5,.68])await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-Math.round(bounds.width*part),y:y+2}]});
+ await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await touch.detach();
+}
+
 test('TC-ALBUM-02 large type, swipe and keyboard each turn one page',async()=>{
  const browser=await chromium.launch({args:['--blink-settings=minimumFontSize=28']});
  try{
@@ -794,12 +806,7 @@ test('TC-ALBUM-02 large type, swipe and keyboard each turn one page',async()=>{
   const label=book.getByText('서울',{exact:true});const height=await label.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect().height;});
   expect(height).toBeGreaterThan(24);await book.click();
   await page.getByRole('button',{name:'두 번째 기록 사진 1 확대'}).click();
- const flip=page.getByTestId('print-surface');await flip.scrollIntoViewIfNeeded();
-  const bounds=(await flip.boundingBox())!,x=Math.round(bounds.x+bounds.width*.82),y=Math.round(bounds.y+bounds.height*.5);
-  const touch=await page.context().newCDPSession(page);
-  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
-  for(const part of [.15,.3,.5,.68])await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-Math.round(bounds.width*part),y:y+2}]});
-  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await swipeToNextPhoto(page);
   await expect(page.getByText('2 / 2',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'사진 앞면 보기'})).toHaveCount(0);
   await page.getByRole('button',{name:'이전 사진'}).focus();await page.keyboard.press('Enter');
   await expect(page.getByText('1 / 2',{exact:true})).toBeVisible();
@@ -837,15 +844,31 @@ test('TC-ALBUM-03 account replacement stops the previous book batch',async({page
  }finally{release();}
 });
 
-for(const source of ['feed','dex'])test('TC-ALBUM-06 opens exact second thumbnail and returns to it '+source,async({page})=>{
+for(const source of ['feed','dex'])test('TC-ALBUM-06 reads the second photo and returns to the opening thumbnail '+source,async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});
  const trip=await record(viewer,'두 번째 인화','public',2,'frontend/assets/ui/guide-jeonju.jpg');
+ const photos=await viewer.api.request('/rest/v1/photos?select=id&travel_record_id=eq.'+trip.id+'&order=display_order.asc');
+ if(source==='feed')await viewer.api.rpc('set_cover_photo',{record_id:trip.id,photo_id:photos[1].id});
  await login(page);
  if(source==='feed')await feed(page,trip.id);
  else{await page.getByRole('tab',{name:'도감',exact:true}).click();await page.getByRole('button',{name:'서울 사진첩 열기'}).click();}
- const thumb=page.getByRole('button',{name:'두 번째 인화 사진 2 확대',exact:true});
+ const thumb=page.getByRole('button',{name:source==='feed'?'두 번째 인화 사진 1 확대':'두 번째 인화 사진 2 확대',exact:true});
+ if(source==='feed'){
+  await expect(page.getByRole('button',{name:/^두 번째 인화 사진 \d+ 확대$/})).toHaveCount(1);
+  await expect(thumb).toHaveAttribute('id','print-'+photos[1].id);
+  const tile=page.getByTestId('feed-record-'+trip.id);
+  const byline=tile.getByText('나의 일기',{exact:true});
+  await expect(byline).toBeVisible();
+  const imageBox=(await thumb.boundingBox())!;
+  expect((await byline.boundingBox())!.y).toBeGreaterThanOrEqual(imageBox.y+imageBox.height-1);
+  await expect(tile.locator('img')).toHaveCount(2);
+ }
  await expect(thumb).toBeVisible();await thumb.focus();await page.keyboard.press('Enter');
  const viewerPage=page.getByTestId('photo-reader');
+ if(source==='feed'){
+  await expect(viewerPage.getByText('1 / 2',{exact:true})).toBeVisible();
+  await swipeToNextPhoto(page);
+ }
  await expect(viewerPage.getByText('2 / 2',{exact:true})).toBeVisible();
  await expect(viewerPage.getByRole('button',{name:'다음 사진'})).toBeDisabled();
  await expect(viewerPage.getByText('사진으로 남긴 여행 이야기')).toHaveCount(0);

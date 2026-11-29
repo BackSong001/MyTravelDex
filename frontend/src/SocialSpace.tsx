@@ -3,7 +3,7 @@ import {bookType,PaperSkeleton} from './AlbumPage';
 import {preferences} from './preferences';
 import {useThemeColors} from './ThemeContext';
 import {t,msg} from './translate';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,FlatList,Platform,ScrollView,TextInput,View,useWindowDimensions} from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
@@ -52,7 +52,8 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  const source=useRef<PrintSource|undefined>(undefined);
  const [position,setPosition]=useState<PrintPosition|null>(()=>props.snapshot.current?.print??null);
  const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,page.items);
- const {rows,cols}=usePrintLayout(prints);
+ const covers=useMemo(()=>prints.filter(photo=>photo.index===0),[prints]);
+ const {rows,cols}=usePrintLayout(covers);
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
  return <View style={{flex:1,width:'100%',maxWidth:1152,alignSelf:'center',backgroundColor:colors.paper}}>
   <View style={{paddingHorizontal:16,paddingTop:8}}>
