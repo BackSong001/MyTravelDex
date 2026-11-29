@@ -1,4 +1,13 @@
 {
+  "여행 사진 {0}장": "{0} trip photos",
+  "{0} 사진 {1} 정보": "Information for {0}, photo {1}",
+  "{0} 수정": "Edit {0}",
+  "{0} 삭제": "Delete {0}",
+  "임시저장": "Drafts",
+  "초안": "Drafts",
+  "기록 추가": "New trip",
+  "기타": "Other",
+  "스탬프": "Stamps",
   "도감 도구": "Archive menu",
   "여행 찾기": "Find a trip",
   "여행도감으로": "Back to travel archive",

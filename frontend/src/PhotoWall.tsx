@@ -4,8 +4,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import type {TravelApi} from './api';
 import Text from './FontText';
 import Pressable,{useReducedMotion} from './Feedback';
-import {bookType,LocationImprint} from './AlbumPage';
-import Postmark,{archiveInk} from './Postmark';
+import {LocationImprint} from './AlbumPage';
 import {IconAction,SocialAvatar,SocialPhoto,failure} from './SocialUI';
 import {msg,t} from './translate';
 import {useThemeColors} from './ThemeContext';
@@ -49,7 +48,8 @@ export function usePrints(api:TravelApi,records:any[],owner?:string){
   const ids=(index?.api===api?index.groups.get(record.id):undefined)??(record.cover_photo_id?[record.cover_photo_id]:[]);
   return ids.map((id:string,index:number)=>({record,id,index}));
  }),[records,api,index]);
- return {prints,error,retry:()=>retry(x=>x+1),loading:!!records.length&&!prints.length&&!error&&index?.api!==api};
+ const loading=!error&&records.some(record=>index?.api!==api||!index.groups.has(record.id));
+ return {prints,error,retry:()=>retry(x=>x+1),loading};
 }
 
 export function usePrintLayout(prints:Print[]){
@@ -63,7 +63,7 @@ export function usePrintLayout(prints:Print[]){
  },[cols,prints]);
 }
 type OpenPrint=(position:PrintPosition,source?:PrintSource)=>void;
-export function PrintTile({photo,ratio,api,onOpen,feed=false}:{photo:Print;ratio:number;api:TravelApi;onOpen:OpenPrint;feed?:boolean}){
+function PrintTile({photo,ratio,api,onOpen,feed}:{photo:Print;ratio:number;api:TravelApi;onOpen:OpenPrint;feed:boolean}){
  const colors=useThemeColors();
  const tile=useRef<View>(null),image=useRef<{uri:string;ratio:number}|null>(null);
  const [near,setNear]=useState(Platform.OS!=='web'||typeof IntersectionObserver==='undefined');
@@ -109,10 +109,10 @@ export function PrintRow({items,cols,api,onOpen,feed=false}:{items:Print[];cols:
  </View>;
 }
 
-export function PrintReader({region,source,prints,position,onChange,onDetail,api,isPublic=false,onUnavailable,actions,disabled=false}:{region?:string;source?:PrintSource;prints:Print[];position:PrintPosition;onChange:(p:PrintPosition|null)=>void;onDetail:(r:any)=>void;api:TravelApi;isPublic?:boolean;onUnavailable?:()=>void;actions?:(r:any)=>React.ReactNode;disabled?:boolean}){
+export function PrintReader({source,prints,position,onChange,onDetail,api,isPublic=false,onUnavailable,actions,disabled=false}:{source?:PrintSource;prints:Print[];position:PrintPosition;onChange:(p:PrintPosition|null)=>void;onDetail:(r:any)=>void;api:TravelApi;isPublic?:boolean;onUnavailable?:()=>void;actions?:(r:any)=>React.ReactNode;disabled?:boolean}){
  const family=prints.filter(p=>p.record.id===position.record),index=family.findIndex(p=>p.id===position.photo);
  const current=family[index],c=useThemeColors(),reduced=useReducedMotion(),{width,height,fontScale}=useWindowDimensions();
- const wide=!region&&width>=900&&fontScale<1.5&&!position.back,stage=useRef<View>(null);
+ const wide=width>=900&&fontScale<1.5&&!position.back,stage=useRef<View>(null);
  const entry=useRef(new Animated.Value(0)).current,started=useRef(false),closing=useRef(false);
  const [target,setTarget]=useState<Rect|null>(null),[animating,setAnimating]=useState(!!source&&!reduced);
  const direction=useRef(0),turn=useRef(new Animated.Value(1)).current;
@@ -127,9 +127,9 @@ export function PrintReader({region,source,prints,position,onChange,onDetail,api
  useEffect(()=>{
   if(!target||started.current||!source||reduced)return;
   started.current=true;
-  Animated.timing(entry,{toValue:1,duration:region?220:260,easing:Easing.out(Easing.cubic),useNativeDriver:false})
+  Animated.timing(entry,{toValue:1,duration:260,easing:Easing.out(Easing.cubic),useNativeDriver:false})
    .start(({finished})=>{if(finished&&!closing.current)setAnimating(false);});
- },[target,source,reduced,entry,region]);
+ },[target,source,reduced,entry]);
  useEffect(()=>()=>{entry.stopAnimation();motion.current?.stop();},[entry]);
  function reveal(next:PrintPosition,duration:number){
   motion.current?.stop();onChange(next);
@@ -138,7 +138,7 @@ export function PrintReader({region,source,prints,position,onChange,onDetail,api
  function move(delta:number){
   const next=family[index+delta];direction.current=delta;if(next)reveal({...position,photo:next.id,back:false},210);
  }
- function flip(){direction.current=0;reveal({...position,back:!position.back},region?160:140);}
+ function flip(){direction.current=0;reveal({...position,back:!position.back},140);}
  const step=useRef(move);step.current=move;
  const swipe=useMemo(()=>PanResponder.create({
   onMoveShouldSetPanResponderCapture:(_,g)=>Math.abs(g.dx)>14&&Math.abs(g.dx)>Math.abs(g.dy)*1.6,
@@ -159,20 +159,7 @@ export function PrintReader({region,source,prints,position,onChange,onDetail,api
  }
  if(!current)return null;
  const record=current.record,title=record.title||t('제목 없는 여행'),back=position.back;
- const ink=c.ink,accent=archiveInk(c.paper!=='#FFFFFF');
- const mat=c.paper==='#FFFFFF'?'#F6F5EF':c.warm;
- const photoHeight=region?Math.min(height*.63,width*1.5,610):Math.min(height*.55,width*1.12,520);
- const split=!!region&&width>=900&&fontScale<1.5;
- const flipButton=<Pressable nativeID="print-info-action" accessibilityRole="button" accessibilityLabel={back?t('사진 앞면 보기'):t('사진 정보 보기')} aria-expanded={back} accessibilityState={{expanded:back}} onPress={flip} style={{alignSelf:region?'center':'flex-start',justifyContent:'center',paddingHorizontal:8}}>
-  <Text style={{fontSize:15,fontWeight:'500',color:region?accent:ink}}>{region?(back?t('사진 앞면'):t('엽서 뒷면')):(back?t('사진 앞면 보기'):t('사진 정보 보기'))}</Text>
- </Pressable>;
- const location=<LocationImprint recordId={record.id} place={record.locations} api={isPublic?api:undefined} onUnavailable={onUnavailable} postcard={!!region}/>;
- const dates=(!region||record.start_date)&&<View pointerEvents="none" style={{gap:4}}><Text style={{color:c.muted,fontSize:13}}>{t('여행 기간')}</Text><Text style={{fontSize:16}}>{record.start_date}{record.end_date&&record.end_date!==record.start_date?' — '+record.end_date:''}</Text></View>;
- const story=<>
-  <Text pointerEvents="none" accessibilityRole="header" style={{fontSize:split?36:27,lineHeight:split?48:36,fontWeight:'700',fontFamily:region?bookType:undefined,color:ink}}>{title}</Text>
-  {!!record.content&&<Text pointerEvents="none" style={{fontSize:16,lineHeight:25,color:ink}}>{record.content}</Text>}
- </>;
- const postmark=region&&<View style={{alignSelf:split?'center':'flex-end'}}><Postmark place={record.locations?.place_name} date={record.start_date}/></View>;
+ const ink=c.ink;
  const blend=(field:keyof Rect)=>entry.interpolate({inputRange:[0,1],outputRange:[source![field],target![field]]});
  const flying=!!source&&!reduced&&animating;
 
@@ -183,44 +170,33 @@ export function PrintReader({region,source,prints,position,onChange,onDetail,api
   }}:{})}>
    <View style={{opacity:flying?0:1,width:'100%',maxWidth:1120,alignSelf:'center',flexDirection:'row',alignItems:'center',paddingHorizontal:12}}>
     <IconAction icon="close" label={t('닫기')} onPress={close}/>
-    {!!region&&<Text style={{flex:1,fontFamily:bookType,fontSize:20,fontWeight:'700'}}>{region}</Text>}
-    <Text accessibilityLiveRegion="polite" style={{flex:region?undefined:1,textAlign:'center',color:c.muted}}>{index+1} / {family.length}</Text>
-    <View style={{width:region?12:50}}/>
+    <Text accessibilityLiveRegion="polite" style={{flex:1,textAlign:'center',color:c.muted}}>{index+1} / {family.length}</Text>
+    <View style={{width:50}}/>
    </View>
-   <ScrollView keyboardShouldPersistTaps="handled" style={{opacity:flying?0:1}} contentContainerStyle={{flexDirection:wide?'row':'column',width:'100%',maxWidth:wide?1140:split?868:860,alignSelf:'center',paddingHorizontal:region?20:16,paddingTop:region?32:wide?48:12,paddingBottom:32,gap:wide?40:4}}>
+   <ScrollView keyboardShouldPersistTaps="handled" style={{opacity:flying?0:1}} contentContainerStyle={{flexDirection:wide?'row':'column',width:'100%',maxWidth:wide?1140:860,alignSelf:'center',paddingHorizontal:16,paddingTop:wide?48:12,paddingBottom:32,gap:wide?40:4}}>
     <View style={wide?{flex:2,minWidth:0}:undefined}>
      <View ref={stage} collapsable={false} onLayout={measureStage} testID="print-surface" {...swipe.panHandlers} {...(Platform.OS==='web'?{onWheel:(e:any)=>{if(Math.abs(e.deltaX)>35&&Math.abs(e.deltaX)>Math.abs(e.deltaY)&&Date.now()-wheelAt.current>250){wheelAt.current=Date.now();move(e.deltaX>0?1:-1);}}}:{})}
-      style={{minHeight:photoHeight,justifyContent:'center',...(Platform.OS==='web'?{touchAction:'pan-y' as const}:{})}}>
-      {back?<Animated.View role="group" accessibilityLabel={t('사진 정보')} style={{minHeight:split?389:photoHeight,backgroundColor:region?(c.paper==='#FFFFFF'?'#FFFDF7':c.warm):c.warm,borderColor:c.line,borderWidth:region?1:0,padding:split?36:region?22:20,gap:13,opacity:turn,transform:[{perspective:900},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:['65deg','0deg']})}]}}>
+      style={{minHeight:Math.min(height*.55,width*1.12,520),justifyContent:'center',...(Platform.OS==='web'?{touchAction:'pan-y' as const}:{})}}>
+      {back?<Animated.View role="group" accessibilityLabel={t('사진 정보')} style={{minHeight:Math.min(height*.55,width*1.12,520),backgroundColor:c.warm,padding:20,gap:13,opacity:turn,transform:[{perspective:900},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:['65deg','0deg']})}]}}>
        <Pressable accessible={false} focusable={false} aria-hidden accessibilityElementsHidden onPress={flip} style={StyleSheet.absoluteFill}/>
-       {region?<View pointerEvents="none" style={{flexGrow:1,flexDirection:split?'row':'column',gap:split?36:18}}>
-        <View style={split?{flex:1.48,minWidth:0,gap:36}:{gap:20,paddingBottom:22,borderBottomWidth:1,borderColor:c.line}}>{story}</View>
-        <View style={[{gap:16},split?{flex:1,minWidth:0,borderLeftWidth:1,borderColor:c.line,paddingLeft:34}:{flexGrow:1}]}>
-         {split&&postmark}{location}{dates}
-         {!split&&<View style={{marginTop:'auto'}}>{postmark}</View>}
-        </View>
-       </View>:<><View pointerEvents="none" style={{width:28,height:2,backgroundColor:'#805C48'}}/>{story}{dates}{location}</>}
-      </Animated.View>:<Animated.View style={{transform:[{perspective:900},{translateX:turn.interpolate({inputRange:[0,1],outputRange:[direction.current*50,0]})},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:[direction.current?'0deg':'-65deg','0deg']})}],height:photoHeight,opacity:turn}}>
-       <SocialPhoto key={current.id} api={api} id={current.id} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={[StyleSheet.absoluteFill,region&&{backgroundColor:mat}]}
+       <View pointerEvents="none" style={{width:28,height:2,backgroundColor:'#805C48'}}/>
+       <Text pointerEvents="none" accessibilityRole="header" style={{fontSize:27,lineHeight:36,fontWeight:'700',color:ink}}>{title}</Text>
+       {!!record.content&&<Text pointerEvents="none" style={{fontSize:16,lineHeight:25,color:ink}}>{record.content}</Text>}
+       <View pointerEvents="none" style={{gap:4}}><Text style={{color:c.muted,fontSize:13}}>{t('여행 기간')}</Text><Text style={{fontSize:16}}>{record.start_date}{record.end_date&&record.end_date!==record.start_date?' — '+record.end_date:''}</Text></View>
+       <LocationImprint recordId={record.id} place={record.locations} api={isPublic?api:undefined} onUnavailable={onUnavailable}/>
+      </Animated.View>:<Animated.View style={{transform:[{perspective:900},{translateX:turn.interpolate({inputRange:[0,1],outputRange:[direction.current*50,0]})},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:[direction.current?'0deg':'-65deg','0deg']})}],height:Math.min(height*.55,width*1.12,520),opacity:turn}}>
+       <SocialPhoto key={current.id} api={api} id={current.id} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={StyleSheet.absoluteFill}
         frame={image=><Pressable accessible={false} focusable={false} onPress={flip} style={{flex:1}}>{image}</Pressable>}/>
       </Animated.View>}
      </View>
-     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:region?12:0}}>
+     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
       <IconAction icon="back" label={t('이전 사진')} disabled={index===0} onPress={()=>move(-1)}/>
-      {region?flipButton:<View aria-hidden style={{flexDirection:'row',gap:5}}>{family.map((p,i)=><View key={p.id} style={{width:index===i?12:4,height:4,borderRadius:2,backgroundColor:index===i?ink:c.line}}/>)}</View>}
+      <View aria-hidden style={{flexDirection:'row',gap:5}}>{family.map((p,i)=><View key={p.id} style={{width:index===i?12:4,height:4,borderRadius:2,backgroundColor:index===i?ink:c.line}}/>)}</View>
       <IconAction icon="next" label={t('다음 사진')} disabled={index===family.length-1} onPress={()=>move(1)}/>
      </View>
     </View>
     <View style={wide?{flex:1,minWidth:0,paddingTop:20,gap:12}:undefined}>
-     {region&&!back&&<View testID="postcard-film" style={{flexDirection:'row',justifyContent:'center',gap:5,flexWrap:'wrap',marginVertical:12}}>
-      {family.map((p,i)=><View key={p.id} style={{width:50,height:52,alignItems:'center'}}>
-       <Pressable accessibilityRole="button" accessibilityLabel={msg`사진 ${i+1} 보기`} accessibilityState={{selected:index===i}} onPress={()=>{if(index!==i)move(i-index);}} style={StyleSheet.absoluteFill}/>
-       <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{width:44,height:34,marginTop:3,overflow:'hidden'}}>
-        <SocialPhoto id={p.id} api={api} label="" initialUri={source?.id===p.id?source.uri:undefined} style={StyleSheet.absoluteFill}/>
-       </View>
-       {index===i&&<View pointerEvents="none" style={{backgroundColor:accent,width:44,height:2,marginTop:5}}/>}
-      </View>)}
-     </View>}{!region&&flipButton}
+     <Pressable nativeID="print-info-action" accessibilityRole="button" aria-expanded={back} accessibilityState={{expanded:back}} onPress={flip} style={{alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:8}}><Text style={{fontSize:15,fontWeight:'500'}}>{back?t('사진 앞면 보기'):t('사진 정보 보기')}</Text></Pressable>
     {actions?.(record)}
     <Pressable accessibilityRole="button" accessibilityLabel={t('상세 보기')} disabled={disabled} onPress={()=>onDetail(record)} style={{alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:8}}><Text style={{fontWeight:'600'}}>{t('상세 보기')}   ›</Text></Pressable>
     </View>

@@ -359,7 +359,9 @@ test('composer, position picker and journal detail share the map tab presentatio
  await expect(picker).toHaveCount(0);
  await page.getByRole('button',{name:'잠시 접기'}).click();
  await page.getByRole('tab',{name:'도감',exact:true}).click();
- await page.getByRole('button',{name:/^나만의 서울,/}).click();
+ await page.getByRole('button',{name:'서울 사진첩 열기'}).click();
+ await page.getByRole('button',{name:'사진 정보 보기'}).click();
+ await page.getByRole('button',{name:'상세 보기'}).click();
  const detail=page.getByTestId('svg-travel-map');
  await expect(detail.getByTestId('map-location-'+ownRecord.id)).toBeVisible();
  await expect(detail.getByRole('button',{name:'지도 홈',exact:true})).toBeVisible();
@@ -528,26 +530,29 @@ test('guide, device preferences and English journal navigation survive a reload'
  await expect(page.getByRole('button',{name:'Display mode, Dark'})).toBeVisible();
  await page.getByRole('button',{name:'Close settings'}).click();
  await page.getByRole('tab',{name:'Journal',exact:true}).click();
+ await page.getByRole('button',{name:/Open .* album/}).filter({hasText:'서울'}).click();
+ await page.getByRole('button',{name:'View photo information'}).click();
  await expect(page.getByText('나만의 서울',{exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Your travels at a glance'})).toHaveCount(0);
 });
-test('edit a completed journal entry from its row and confirm deletion separately',async({page})=>{
+test('edit a completed journal entry from its regional book and confirm deletion separately',async({page})=>{
  await login(page);
  await page.getByRole('tab',{name:'도감',exact:true}).click();
- await page.getByRole('button',{name:'나만의 서울 관리'}).click();
- await page.getByRole('button',{name:'기록 수정',exact:true}).click();
+ await page.getByRole('button',{name:'서울 사진첩 열기'}).click();
+ await page.getByRole('button',{name:'사진첩 관리'}).click();
+ await page.getByRole('button',{name:'나만의 서울 수정',exact:true}).click();
  await expect(page).toHaveURL(new RegExp('/record/'+ownRecord.id+'/edit$'));
  await page.getByRole('textbox',{name:'여행 이름',exact:true}).fill('수정한 여행');
  await page.getByRole('button',{name:'여행 저장',exact:true}).click();
- await page.getByRole('button',{name:'수정한 여행 관리'}).click();
- await page.getByRole('button',{name:'기록 삭제',exact:true}).click();
+ await page.getByRole('button',{name:'사진첩 관리'}).click();
+ await page.getByRole('button',{name:'수정한 여행 삭제',exact:true}).click();
  await expect(page.getByRole('heading',{name:'기록을 삭제할까요?'})).toBeVisible();
  await page.getByRole('button',{name:'취소',exact:true}).click();
  expect((await viewer.api.request('/rest/v1/travel_records?id=eq.'+ownRecord.id))[0].title).toBe('수정한 여행');
- await page.getByRole('button',{name:'수정한 여행 관리'}).click();
- await page.getByRole('button',{name:'기록 삭제',exact:true}).click();
+ await page.getByRole('button',{name:'사진첩 관리'}).click();
+ await page.getByRole('button',{name:'수정한 여행 삭제',exact:true}).click();
  await page.getByRole('button',{name:'삭제 확인',exact:true}).click();
- await expect(page.getByRole('button',{name:'수정한 여행 관리'})).toHaveCount(0);
+ await expect(page.getByText('이 지역에는 아직 여행 기록이 없어요.')).toBeVisible();
  await expect.poll(()=>viewer.api.request('/rest/v1/travel_records?id=eq.'+ownRecord.id)).toEqual([]);
 });
 
@@ -673,17 +678,16 @@ for(const hasThumb of [false,true])test('TC-ALBUM-01 cold JPEG draft recovery '+
 for(const width of [320,390,1280])test('TC-ALBUM-02 bookshelf, flip, paging and detail return '+width,async({page})=>{
  await page.setViewportSize({width,height:860});
  await page.emulateMedia({reducedMotion:'reduce'});
- const second=await record(viewer,'서울의 저녁','public',2,'frontend/assets/ui/guide-jeonju.jpg');
- await record(viewer,'부산의 아침','private',1,'frontend/assets/ui/guide-jeonju.jpg',{latitude:35.18,longitude:129.0756,place_name:'부산'});
+ await record(viewer,'부산의 저녁','public',2,'frontend/assets/ui/guide-jeonju.jpg',{latitude:35.18,longitude:129.0756,place_name:'부산 시청'});
  await login(page);
  await page.getByRole('tab',{name:'도감',exact:true}).click();
- const shelf=page.getByRole('button',{name:'서울 사진첩 열기'});
+ const shelf=page.getByRole('button',{name:'부산 사진첩 열기'});
  await expect(shelf).toBeVisible();
- await expect(page.getByRole('button',{name:'부산 사진첩 열기'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'서울 사진첩 열기'})).toBeVisible();
  await expect.poll(()=>page.getByRole('button',{name:'부산 사진첩 열기'}).locator('img').evaluateAll(nodes=>nodes.some(n=>(n as HTMLImageElement).naturalWidth>0))).toBe(true);
  await page.screenshot({path:test.info().outputPath('bookshelf.png')});
  await shelf.focus();await page.keyboard.press('Enter');
- await page.getByRole('button',{name:'서울의 저녁 사진 1 확대'}).click();
+ await expect(page.getByTestId('open-photo-book')).toBeVisible();
  const next=page.getByRole('button',{name:'다음 사진',exact:true});
  await expect(next).toBeEnabled();await next.click();
  await expect(page.getByText('2 / 2',{exact:true})).toBeVisible();
@@ -691,14 +695,14 @@ for(const width of [320,390,1280])test('TC-ALBUM-02 bookshelf, flip, paging and 
  await expect(flip).toHaveCount(1);await flip.focus();await page.keyboard.press('Space');
  const front=page.getByRole('button',{name:'사진 앞면 보기'});await expect(front).toBeFocused();
  await expect(page.getByRole('group',{name:'사진 정보',exact:true}).getByText('사진으로 남긴 여행 이야기',{exact:true})).toBeVisible();
- await expect(page.getByRole('group',{name:'대표 장소',exact:true}).getByText('서울 시청',{exact:true})).toBeVisible();
+ await expect(page.getByRole('group',{name:'대표 장소',exact:true}).getByText('부산 시청',{exact:true})).toBeVisible();
  await page.keyboard.press('Enter');await expect(flip).toBeFocused();
  await page.screenshot({path:test.info().outputPath('album.png')});
- await page.getByRole('button',{name:'상세 보기',exact:true}).click();
+ await flip.click();await page.getByRole('button',{name:'상세 보기',exact:true}).click();
  await expect(page.getByRole('button',{name:'내 지도에서 보기'})).toBeVisible();
  await page.getByRole('button',{name:'목록으로'}).click();
- await expect(page.getByText('2 / 2',{exact:true})).toBeVisible();await closePrint(page);
- await expect(page.getByRole('heading',{name:'서울 사진첩'})).toBeVisible();
+ await expect(page.getByText('2 / 2',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'사진 앞면 보기'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'부산 사진첩'})).toBeVisible();
  await page.getByRole('button',{name:'여행도감으로'}).click();
  await expect(shelf).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
@@ -712,14 +716,16 @@ test('TC-ALBUM-02 the album keeps its new layout while failed cover work is reco
  const retry=page.getByRole('button',{name:'사진 다시 불러오기'});
  await expect(retry).toBeVisible();await page.unroute('**/functions/v1/photo-url');
  await retry.focus();await page.keyboard.press('Enter');
- await expect.poll(()=>page.getByRole('img',{name:/사진 1$/}).evaluateAll(nodes=>nodes.some(n=>(n as HTMLImageElement).naturalWidth>0))).toBe(true);
+ await expect(page.getByTestId('book-image').locator('svg image')).toHaveCount(1);
  await expect(retry).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'이전 사진'})).toBeDisabled();
+ await expect(page.getByRole('button',{name:'다음 사진'})).toBeDisabled();
 });
 
 test('TC-ALBUM-03 a profile lookup failure preserves an authorized book, its photo and its map marker',async({page})=>{
  await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
  await page.getByRole('button',{name:'서울 사진첩 열기'}).click();
- const details=page.getByRole('button',{name:'나만의 서울 사진 1 확대'});
+ const details=page.getByRole('button',{name:'나만의 서울 사진 1 정보'});
  const photo=page.getByRole('img',{name:'나만의 서울 사진 1'});
  await expect(photo).toBeVisible();
  await page.route('**/rest/v1/public_profiles?**',route=>route.fulfill({status:503,json:{message:'Profile unavailable'}}));
@@ -800,12 +806,12 @@ test('TC-ALBUM-02 large type, swipe and keyboard each turn one page',async()=>{
  const browser=await chromium.launch({args:['--blink-settings=minimumFontSize=28']});
  try{
   const page=await browser.newPage({baseURL:'http://localhost:8086',viewport:{width:320,height:820},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
-  await record(viewer,'두 번째 기록','private',2,'frontend/assets/ui/guide-jeonju.jpg');
+  await record(viewer,'두 번째 기록','private',2,'frontend/assets/ui/guide-jeonju.jpg',{latitude:35.18,longitude:129.0756,place_name:'부산'});
   await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
-  const book=page.getByRole('button',{name:'서울 사진첩 열기'});
-  const label=book.getByText('서울',{exact:true});const height=await label.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect().height;});
+  const book=page.getByRole('button',{name:'부산 사진첩 열기'});
+  const label=book.getByText('부산',{exact:true});const height=await label.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect().height;});
   expect(height).toBeGreaterThan(24);await book.click();
-  await page.getByRole('button',{name:'두 번째 기록 사진 1 확대'}).click();
+  await expect(page.getByTestId('book-image')).toBeVisible();
   await swipeToNextPhoto(page);
   await expect(page.getByText('2 / 2',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'사진 앞면 보기'})).toHaveCount(0);
   await page.getByRole('button',{name:'이전 사진'}).focus();await page.keyboard.press('Enter');
@@ -837,23 +843,23 @@ test('TC-ALBUM-03 account replacement stops the previous book batch',async({page
   await switchAccount(page,author);
   await expect(page.getByRole('checkbox',{name:title})).toHaveCount(0);
   release();await end;
-  await page.getByRole('tab',{name:'도감',exact:true}).click();await expect(page.getByText('함께 보는 서울',{exact:true}).first()).toBeVisible();
+  await page.getByRole('tab',{name:'도감',exact:true}).click();
+  await page.getByRole('button',{name:'서울 사진첩 열기'}).click();await page.getByRole('button',{name:'사진첩 관리'}).click();
+  await expect(page.getByRole('checkbox',{name:'함께 보는 서울',exact:true})).toBeVisible();
   await expect(page.getByText(title,{exact:true})).toHaveCount(0);
   expect(writes).toBe(0);
   expect((await viewer.api.request('/rest/v1/travel_records?title=eq.'+encodeURIComponent(title)))[0].visibility).toBe('public');
  }finally{release();}
 });
 
-for(const source of ['feed','dex'])test('TC-ALBUM-06 reads the second photo and returns to the opening thumbnail '+source,async({page})=>{
+test('TC-ALBUM-06 reads the second feed photo and returns to the opening thumbnail',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});
  const trip=await record(viewer,'두 번째 인화','public',2,'frontend/assets/ui/guide-jeonju.jpg');
  const photos=await viewer.api.request('/rest/v1/photos?select=id&travel_record_id=eq.'+trip.id+'&order=display_order.asc');
- if(source==='feed')await viewer.api.rpc('set_cover_photo',{record_id:trip.id,photo_id:photos[1].id});
+ await viewer.api.rpc('set_cover_photo',{record_id:trip.id,photo_id:photos[1].id});
  await login(page);
- if(source==='feed')await feed(page,trip.id);
- else{await page.getByRole('tab',{name:'도감',exact:true}).click();await page.getByRole('button',{name:'서울 사진첩 열기'}).click();}
- const thumb=page.getByRole('button',{name:source==='feed'?'두 번째 인화 사진 1 확대':'두 번째 인화 사진 2 확대',exact:true});
- if(source==='feed'){
+ await feed(page,trip.id);
+ const thumb=page.getByRole('button',{name:'두 번째 인화 사진 1 확대',exact:true});
   await expect(page.getByRole('button',{name:/^두 번째 인화 사진 \d+ 확대$/})).toHaveCount(1);
   await expect(thumb).toHaveAttribute('id','print-'+photos[1].id);
   const tile=page.getByTestId('feed-record-'+trip.id);
@@ -862,19 +868,16 @@ for(const source of ['feed','dex'])test('TC-ALBUM-06 reads the second photo and 
   const imageBox=(await thumb.boundingBox())!;
   expect((await byline.boundingBox())!.y).toBeGreaterThanOrEqual(imageBox.y+imageBox.height-1);
   await expect(tile.locator('img')).toHaveCount(2);
- }
  await expect(thumb).toBeVisible();await thumb.focus();await page.keyboard.press('Enter');
  const viewerPage=page.getByTestId('photo-reader');
- if(source==='feed'){
   await expect(viewerPage.getByText('1 / 2',{exact:true})).toBeVisible();
   await swipeToNextPhoto(page);
- }
  await expect(viewerPage.getByText('2 / 2',{exact:true})).toBeVisible();
  await expect(viewerPage.getByRole('button',{name:'다음 사진'})).toBeDisabled();
  await expect(viewerPage.getByText('사진으로 남긴 여행 이야기')).toHaveCount(0);
  await viewerPage.getByRole('button',{name:'사진 정보 보기',exact:true}).click();
  await expect(viewerPage.getByText('사진으로 남긴 여행 이야기')).toBeVisible();
- const place=source==='dex'?viewerPage.getByRole('group',{name:'대표 장소'}):viewerPage;
+ const place=viewerPage;
  await expect(place.getByText('서울 시청')).toBeVisible();
  await viewerPage.getByRole('button',{name:'상세 보기',exact:true}).click();
  await page.getByRole('button',{name:'목록으로'}).click();
@@ -882,44 +885,6 @@ for(const source of ['feed','dex'])test('TC-ALBUM-06 reads the second photo and 
  await page.keyboard.press('ArrowLeft');await expect(viewerPage.getByText('1 / 2',{exact:true})).toBeVisible();
  await expect(viewerPage.getByRole('button',{name:'이전 사진'})).toBeDisabled();
  await page.keyboard.press('Escape');await expect(thumb).toBeFocused();
-});
-
-for(const width of [390,1280])test('TC-ALBUM-07 dated postcard and regional photo index '+width,async({page})=>{
- await page.setViewportSize({width,height:860});
- await page.emulateMedia({reducedMotion:'reduce'});
- const trip=await record(viewer,'서울의 세 장','private',3,'frontend/assets/ui/guide-jeonju.jpg');
- await viewer.api.update(trip.id,{start_date:'2026-11-21',end_date:'2026-11-23'});
- await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
- const recent=page.getByTestId('recent-postcard'),regions=page.getByTestId('region-index');
- await expect(recent.getByText('서울 시청',{exact:true}).first()).toBeVisible();
- await expect(recent.getByText('2026.11.21',{exact:true})).toBeVisible();
- const a=(await recent.boundingBox())!,b=(await regions.boundingBox())!;
- if(width===390)expect(b.y).toBeGreaterThanOrEqual(a.y+a.height);
- else expect(b.x).toBeGreaterThanOrEqual(a.x+a.width);
- await page.screenshot({path:test.info().outputPath('archive-index.png')});
- const seoul=regions.getByRole('button',{name:'서울 사진첩 열기'});
- await seoul.click();
- const layout=page.getByTestId('trip-layout-'+trip.id);
- const buttons=layout.getByRole('button',{name:/사진 \d+ 확대$/});
- await expect(buttons).toHaveCount(3);
- const lead=(await buttons.nth(0).boundingBox())!,portrait=(await buttons.nth(1).boundingBox())!;
- expect(lead.width).toBeGreaterThan(portrait.width);expect(portrait.height).toBeGreaterThan(portrait.width);
- await page.screenshot({path:test.info().outputPath('archive-region.png')});
- await buttons.nth(1).click();
- const reader=page.getByTestId('photo-reader');
- await expect(reader.getByText('2 / 3',{exact:true})).toBeVisible();
- await reader.getByRole('button',{name:'사진 3 보기'}).click();
- await expect(reader.getByRole('button',{name:'다음 사진'})).toBeDisabled();
- await reader.getByRole('button',{name:'사진 2 보기'}).click();
- await expect(reader.getByText('2 / 3',{exact:true})).toBeVisible();
- await page.screenshot({path:test.info().outputPath('postcard-front.png')});
- await reader.getByRole('button',{name:'사진 정보 보기'}).click();
- await expect(reader.getByText('서울의 세 장',{exact:true})).toBeVisible();
- await expect(reader.getByRole('group',{name:'대표 장소',exact:true}).getByText('서울 시청',{exact:true})).toBeVisible();
- await expect(reader.getByTestId('postcard-film')).toHaveCount(0);
- await page.screenshot({path:test.info().outputPath('postcard-back.png')});
- await page.keyboard.press('Escape');await expect(buttons.nth(1)).toBeFocused();
- await page.getByRole('button',{name:'여행도감으로'}).click();await expect(seoul).toBeFocused();
 });
 
 test('TC-ALBUM-07 retries only the failed regional cover',async({page})=>{
@@ -933,7 +898,7 @@ test('TC-ALBUM-07 retries only the failed regional cover',async({page})=>{
   return reject&&id===seoulPhoto?route.fulfill({status:503,json:{message:'Unavailable'}}):route.continue();
  });
  await page.getByRole('tab',{name:'도감',exact:true}).click();
- const index=page.getByTestId('region-index'),retry=index.getByRole('button',{name:'대표사진 다시 불러오기'});
+ const index=page.getByTestId('regional-bookshelf'),retry=index.getByRole('button',{name:'대표사진 다시 불러오기'});
  await expect(retry).toBeVisible();
  calls.length=0;reject=false;await retry.click();
  await expect(retry).toHaveCount(0);
@@ -944,7 +909,6 @@ test('TC-ALBUM-07 retries only the failed regional cover',async({page})=>{
 
 test('TC-ALBUM-07 returns from an empty region to its place in the index',async({page})=>{
  await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
- await page.getByRole('button',{name:'모든 지역 보기'}).click();
  const island=page.getByRole('button',{name:'제주 사진첩 열기'});
  const scroll=page.getByTestId('content-scroll');
  await island.scrollIntoViewIfNeeded();
@@ -956,4 +920,59 @@ test('TC-ALBUM-07 returns from an empty region to its place in the index',async(
  await page.getByRole('button',{name:'여행도감으로'}).click();
  await expect(island).toBeFocused();
  await expect.poll(()=>scroll.evaluate(node=>node.scrollTop)).toBeCloseTo(offset,0);
+});
+
+for(const reduced of [false,true])test('TC-ALBUM-08 bound pages turn from the spine '+(reduced?'instantly':'in motion'),async({page})=>{
+ await page.setViewportSize({width:reduced?1280:390,height:844});
+ await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
+ const trip=await record(viewer,'부산의 세 장','private',3,'frontend/assets/ui/guide-jeonju.jpg',{latitude:35.18,longitude:129.0756,place_name:'해운대'});
+ await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
+ const shelf=page.getByTestId('regional-bookshelf');
+ await expect(shelf).toBeVisible();
+ await expect(page.getByRole('button',{name:/^부산의 세 장,/})).toHaveCount(0);
+ const cover=shelf.getByRole('button',{name:'부산 사진첩 열기'});
+ await cover.click();
+ const book=page.getByTestId('open-photo-book');
+ await expect(book.getByText('1 / 3',{exact:true})).toBeVisible();
+ await expect(book.getByRole('button',{name:'이전 사진'})).toBeDisabled();
+ await expect(book.getByTestId('book-image')).toBeVisible();
+ await page.evaluate(()=>{(window as any).turnFrames=0;const observe=()=>{if(document.querySelector('[data-testid="turning-leaf"]'))(window as any).turnFrames++;requestAnimationFrame(observe);};requestAnimationFrame(observe);});
+ await book.getByRole('button',{name:'다음 사진'}).click();await expect(book.getByText('2 / 3',{exact:true})).toBeVisible();
+ const frames=await page.evaluate(()=>(window as any).turnFrames);if(reduced)expect(frames).toBe(0);else expect(frames).toBeGreaterThan(0);
+ await book.getByRole('button',{name:'사진 정보 보기'}).click();
+ await expect(book.getByText('부산의 세 장',{exact:true})).toBeVisible();
+ await expect(book.getByText('해운대',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'여행도감으로'}).click();await cover.click();
+ await expect(book.getByText('2 / 3',{exact:true})).toBeVisible();
+ await book.getByRole('button',{name:'다음 사진'}).click();await expect(book.getByText('3 / 3',{exact:true})).toBeVisible();
+ await expect(book.getByRole('button',{name:'다음 사진'})).toBeDisabled();
+});
+
+
+test('TC-ALBUM-08 shelf tools lead to search, sorting, stamps, drafts and record management',async({page})=>{
+ await login(page);await page.goto('/dex');
+ const shelf=page.getByTestId('regional-bookshelf');
+ await shelf.getByRole('button',{name:'여행 찾기'}).click();
+ await shelf.getByRole('textbox',{name:'여행 검색'}).fill('나만의 서울');
+ await expect(shelf.getByRole('button',{name:/사진첩 열기/})).toHaveCount(1);
+ await shelf.getByRole('button',{name:'필터'}).click();
+ await shelf.getByRole('radio',{name:'지역 내림차순'}).click();
+ await expect(shelf.getByRole('radio',{name:'지역 내림차순'})).toBeChecked();
+ await shelf.getByRole('button',{name:'정렬·검색 초기화'}).click();
+ await shelf.getByRole('button',{name:'임시저장 복구'}).click();
+ await expect(shelf.getByRole('heading',{name:'임시저장'})).toBeVisible();
+ await shelf.getByRole('button',{name:'완료된 여행 보기'}).click();
+ await shelf.getByRole('button',{name:'스탬프 도감'}).click();
+ await expect(page.getByRole('heading',{name:'여행 스탬프',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'여행 기록으로 돌아가기',exact:true}).click();
+ await shelf.getByRole('button',{name:'서울 사진첩 열기'}).click();
+ await page.getByRole('button',{name:'사진첩 관리'}).click();
+ await page.getByRole('button',{name:'공개로 변경'}).click();
+ await expect(page.getByRole('button',{name:'비공개로 변경'})).toBeVisible();
+ await page.getByRole('button',{name:'나만의 서울 삭제'}).click();
+ await expect(page.getByRole('heading',{name:'기록을 삭제할까요?'})).toBeVisible();
+ await page.getByRole('button',{name:'취소',exact:true}).click();
+ await page.getByRole('button',{name:'사진첩 관리'}).click();
+ await page.getByRole('button',{name:'나만의 서울 수정'}).click();
+ await expect(page.getByLabel('여행 이름',{exact:true})).toBeVisible();
 });

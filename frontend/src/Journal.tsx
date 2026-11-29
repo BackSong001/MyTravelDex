@@ -33,6 +33,7 @@ export function Backpack({size = 42}: {size?: number}) {
 export function JournalIcon({name, color, solid=false, size = 26}: {name: string; color?: string; solid?:boolean; size?: number}) {
  const c=useThemeColors();
  const paths:Record<string,string>={
+  stamp:'M3 20h18v-4H3ZM6 16v-3h3l1-3a4 4 0 1 1 4 0l1 3h3v3',
   heart:'M12 21S2 15 2 8.7a5.4 5.4 0 0 1 10-2.5 5.4 5.4 0 0 1 10 2.5C22 15 12 21 12 21Z',
   comment:'M21 11.5a9 9 0 0 1-13.2 8L3 21l1.2-4.7A9 9 0 1 1 21 11.5Z',
   share:'M2 9 22 3l-6 18-4.5-8.5L2 9Zm9.5 3.5L22 3',
@@ -103,20 +104,18 @@ export function Collection({records,covers,onOpen,authors={},heading,emptySearch
 }
 
 const tabLabels={home:'홈',feed:'피드',map:'지도',album:'도감',account:'My'} as const;
-export function JournalNav({tab,onTab,onMapFocus,anchors,rail=false,top=false}: {tab:JournalTab;onTab:(tab:JournalTab)=>void;onCreate:()=>void;onMapFocus?:()=>void;anchors?:import('./TravelGuide').GuideAnchors;rail?:boolean;top?:boolean}){
+export function JournalNav({tab,onTab,onMapFocus,anchors,rail=false}: {tab:JournalTab;onTab:(tab:JournalTab)=>void;onCreate:()=>void;onMapFocus?:()=>void;anchors?:import('./TravelGuide').GuideAnchors;rail?:boolean}){
  const {iconTheme}=usePreferences();
  const c=useThemeColors(),insets=useSafeAreaInsets();
- return <View accessibilityRole="tablist" accessibilityLabel={t("주요 탐색")} style={top
-   ?{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:c.line,backgroundColor:c.paper,paddingHorizontal:32,minHeight:68,gap:8}
-   :rail
+ return <View accessibilityRole="tablist" accessibilityLabel={t("주요 탐색")} style={rail
    ?{position:'absolute',top:0,bottom:0,left:0,width:184,paddingHorizontal:16,paddingTop:30,backgroundColor:c.paper,borderRightWidth:1,borderColor:c.line,gap:6}
    :{flexDirection:'row',justifyContent:'space-evenly',paddingBottom:Math.max(4,insets.bottom),borderTopWidth:1,borderColor:c.line,backgroundColor:c.paper}}>
-   {(rail||top)&&<Text style={{flex:top?1:undefined,fontSize:23,fontWeight:'800',letterSpacing:-1.2,marginBottom:top?0:28,marginLeft:12,color:c.ink}}>{t("여행가봥")}</Text>}
+   {rail&&<Text style={{fontSize:23,fontWeight:'800',letterSpacing:-1.2,marginBottom:28,marginLeft:12,color:c.ink}}>{t("여행가봥")}</Text>}
    {tabIcons.map(id=><Pressable key={id} ref={node=>{if(anchors)anchors[id]=node;}} accessibilityRole="tab" accessibilityLabel={t(tabLabels[id])} accessibilityState={{selected:tab===id}} aria-selected={tab===id} onFocus={id==='map'?onMapFocus:undefined} onPress={()=>onTab(id)}
-    style={{flex:rail||top?undefined:1,minHeight:52,flexDirection:rail?'row':'column',alignItems:'center',justifyContent:rail?'flex-start':'center',paddingHorizontal:rail||top?12:0,paddingVertical:rail?0:5,gap:rail?14:2,borderRadius:10,backgroundColor:rail&&!top&&tab===id?c.warm:c.paper}}>
+    style={{flex:rail?undefined:1,minHeight:52,flexDirection:rail?'row':'column',alignItems:'center',justifyContent:rail?'flex-start':'center',paddingHorizontal:rail?12:0,paddingVertical:rail?0:5,gap:rail?14:2,borderRadius:10,backgroundColor:rail&&tab===id?c.warm:c.paper}}>
      <Image source={iconAssets[iconTheme][id]} accessible={false} resizeMode="contain" style={{width:32,height:32}}/>
-     {!top&&<Text style={{fontSize:rail?16:14,color:c.ink,textAlign:'center',maxWidth:'100%',fontWeight:tab===id?'700':'400'}}>{t(tabLabels[id])}</Text>}
-     {tab===id&&<View testID="nav-selection" style={{position:'absolute',...(top?{bottom:0}:{top:0}),width:18,height:2,borderRadius:1,backgroundColor:rail&&!top?'transparent':c.ink}}/>}
+     <Text style={{fontSize:rail?16:14,color:c.ink,textAlign:'center',maxWidth:'100%',fontWeight:tab===id?'700':'400'}}>{t(tabLabels[id])}</Text>
+     {tab===id&&<View testID="nav-selection" style={{position:'absolute',top:0,width:18,height:2,borderRadius:1,backgroundColor:rail?'transparent':c.ink}}/>}
    </Pressable>)}
  </View>;
 }
