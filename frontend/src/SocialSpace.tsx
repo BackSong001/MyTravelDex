@@ -1,4 +1,4 @@
-import {PrintReader,PrintRow,usePrints,usePrintLayout,type PrintSource,type PrintPosition} from './PhotoWall';
+import {PrintReader,PrintRow,nativeBackdrop,usePrints,usePrintLayout,type PrintSource,type PrintPosition} from './PhotoWall';
 import {bookType,PaperSkeleton} from './AlbumPage';
 import {preferences} from './preferences';
 import {useThemeColors} from './ThemeContext';
@@ -25,14 +25,17 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  const [seed,setSeed]=useState(()=>props.seed.current||(props.seed.current=Crypto.randomUUID()));
  const page=useSocialPage(props.api,mode==='saved'?'social_saved':'social_ranked_feed',mode==='saved'?{}:{mode,seed},props.revision,props.snapshot);
  const scrollY=useRef(0),pull=useRef<{x:number;y:number}|null>(null);
+ const restoreOffset=useRef(props.snapshot.current?.offset??0);
+ function cancelRestore(){restoreOffset.current=0;}
  function refresh(){
   if(page.loading)return;
+  cancelRestore();
   props.snapshot.current=null;
   if(mode==='saved'){void page.load();return;}
   props.seed.current=Crypto.randomUUID();
   setSeed(props.seed.current);
  }
- function startPull(x:number,y:number){pull.current=scrollY.current<=1&&!page.loading?{x,y}:null;}
+ function startPull(x:number,y:number){cancelRestore();pull.current=scrollY.current<=1&&!page.loading?{x,y}:null;}
  function endPull(x:number,y:number){
   const start=pull.current;pull.current=null;
   if(start&&scrollY.current<=1&&y-start.y>=72&&y-start.y>Math.abs(x-start.x)*1.5)refresh();
@@ -44,18 +47,22 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
   onMouseDown:(e:any)=>{if(e.nativeEvent.button===0)startPull(e.nativeEvent.pageX,e.nativeEvent.pageY);},
   onMouseUp:(e:any)=>endPull(e.nativeEvent.pageX,e.nativeEvent.pageY),
   onMouseLeave:()=>{pull.current=null;},
+  onWheel:cancelRestore,
+  onKeyDown:(e:any)=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.nativeEvent.key))cancelRestore();},
  }:{};
  const [now,setNow]=useState(()=>new Date());
  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),60000);return()=>clearInterval(timer);},[]);
  const list=useRef<FlatList>(null);
- useEffect(()=>{if(!page.refreshing&&page.items.length)list.current?.scrollToOffset({offset:props.snapshot.current?.offset??0,animated:false});},[page.refreshing]);
+ function restoreAfterLayout(){
+  if(restoreOffset.current>0&&!page.refreshing&&page.items.length)list.current?.scrollToOffset({offset:restoreOffset.current,animated:false});
+ }
  const source=useRef<PrintSource|undefined>(undefined);
  const [position,setPosition]=useState<PrintPosition|null>(()=>props.snapshot.current?.print??null);
  const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,page.items);
  const covers=useMemo(()=>prints.filter(photo=>photo.index===0),[prints]);
  const {rows,cols}=usePrintLayout(covers);
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
- return <View style={{flex:1,width:'100%',maxWidth:1152,alignSelf:'center',backgroundColor:colors.paper}}>
+ return <View style={{flex:1,width:'100%',maxWidth:1152,alignSelf:'center',backgroundColor:colors.paper,filter:nativeBackdrop&&position&&!overlay?'blur(5px)':undefined}}>
   <View style={{paddingHorizontal:16,paddingTop:8}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
     <Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontSize:26,color:colors.ink}}>{t('피드')}</Text>
@@ -63,7 +70,7 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
    </View>
    <View style={{flexDirection:'row',flexWrap:'wrap',columnGap:12,marginBottom:10}}>
     {([['public',t('발견')],['following',t('팔로잉')],['saved',t('저장됨')]] as const).map(([value,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:mode===value}}
-     onPress={()=>{if(value!=='public'&&!props.owner){props.onLogin();return;}showPrint(null);props.snapshot.current=null;setMode(value);}}
+     onPress={()=>{if(value!=='public'&&!props.owner){props.onLogin();return;}cancelRestore();showPrint(null);props.snapshot.current=null;setMode(value);}}
      style={{justifyContent:'center',paddingHorizontal:6,borderBottomWidth:3,borderColor:mode===value?colors.ink:'transparent'}}>
      <Text style={{fontSize:15,color:colors.ink,fontWeight:mode===value?'700':'400'}}>{label}</Text>
     </Pressable>)}
@@ -73,14 +80,15 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
    <Text style={{flexShrink:1,color:colors.ink,fontSize:16,fontWeight:'600'}}>{t("공개 여행 사진")}</Text>
    <Action label={t("지역 스탬프 보기")} onPress={props.onStamps}/>
   </View>}
-  <FlatList {...webPull} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" contentContainerStyle={{paddingHorizontal:16,paddingTop:8}} data={rows} keyExtractor={r=>r[0].id} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} onScroll={e=>{
+  <FlatList {...webPull} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" contentContainerStyle={{paddingHorizontal:22,paddingTop:16}} data={rows} keyExtractor={r=>r[0].id} initialNumToRender={3} onContentSizeChange={restoreAfterLayout} onScrollBeginDrag={cancelRestore} onScroll={e=>{
    if(!list.current)return;
    const {contentOffset,contentSize,layoutMeasurement}=e.nativeEvent;
    scrollY.current=contentOffset.y;
-   if(!page.refreshing&&props.snapshot.current)props.snapshot.current.offset=contentOffset.y;
+   if(Math.abs(contentOffset.y-restoreOffset.current)<1)cancelRestore();
+   if(!restoreOffset.current&&!page.refreshing&&props.snapshot.current)props.snapshot.current.offset=contentOffset.y;
    const remaining=contentSize.height-contentOffset.y-layoutMeasurement.height;
    if(remaining<=1&&page.cursor&&!page.loading&&!page.error)void page.load(true);
-  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=><PrintRow items={item} api={props.api} cols={cols} feed onOpen={showPrint}/>} ListFooterComponent={<>{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic/></>}/>
+  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=><PrintRow items={item} api={props.api} cols={cols} blurred={Platform.OS!=='web'&&!!position} onOpen={showPrint}/>} ListFooterComponent={<>{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic/></>}/>
   {position&&!overlay&&<PrintReader source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
    actions={record=><FeedActions key={record.id} {...props} now={now} record={record} onOverlay={next=>{source.current=undefined;setOverlay(next);}}/>}/>}
   {overlay&&<SocialOverlay {...props} overlay={overlay} onClose={()=>setOverlay(null)} onOverlay={setOverlay}/>}

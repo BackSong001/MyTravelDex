@@ -2,11 +2,11 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Image,Platform,TextInput,View,useWindowDimensions} from 'react-native';
 import Text from './FontText';
 import Pressable from './Feedback';
-import {Action,IconAction,Notice} from './SocialUI';
+import {IconAction,Notice} from './SocialUI';
 import {PaperSkeleton} from './AlbumPage';
 import PhotoBook from './PhotoBook';
 import type {TravelApi} from './api';
-import {usePrints} from './PhotoWall';
+import {usePrints,type PrintPosition} from './PhotoWall';
 import {JournalIcon} from './Journal';
 import {useThemeColors} from './ThemeContext';
 import {msg,t} from './translate';
@@ -14,15 +14,15 @@ import {journalRegion,journalOrders,type JournalOrder} from './journalRecords';
 import {provinceLabels} from './provinces';
 import type {JournalOperation} from './bulkJournal';
 
-export type ArchivePosition={region:string;photo?:string;back?:boolean};
-type Actions={
+export type ArchivePosition={region:string;anchor?:string;reader?:PrintPosition|null};
+export type ArchiveActions={
  onOpen:(record:any,intent?:'edit'|'delete')=>void;
  onVisibility:(record:any,target:'private'|'public')=>void;
  visibilityBusy:ReadonlySet<string>;
  visibilityErrors:Record<string,{target:'private'|'public';message:string}>;
  onBulk:(ids:string[],op:JournalOperation)=>Promise<{done:string[];failed:string[]}>;
 };
-type Props=Actions&{
+type Props=ArchiveActions&{
  api:TravelApi;records:any[];covers:Record<string,string>;owner?:string;loading:boolean;failed:boolean;
  position:ArchivePosition|null;bookmarks:Map<string,string>;onPosition:(next:ArchivePosition|null)=>void;
  query:string;onQuery:(q:string)=>void;order:JournalOrder;onOrder:(o:JournalOrder)=>void;
@@ -57,9 +57,9 @@ function Volume({name,caption,uri,empty,onPress,retry,loading,label,id}:{name:st
 }
 
 export default function RegionalArchive(props:Props){
- const {api,records,owner,covers,position,onPosition,onOpen,onBulk,loading,drafts,query,onQuery}=props;
+ const {api,records,owner,covers,position,onPosition,onOpen,loading,drafts,query,onQuery}=props;
  const c=useThemeColors(),{width,fontScale}=useWindowDimensions(),region=position?.region;
- const [panel,setPanel]=useState<'search'|'sort'|null>(null),[all,setAll]=useState(true),[manage,setManage]=useState(false);
+ const [panel,setPanel]=useState<'search'|'sort'|null>(null),[all,setAll]=useState(true);
  const {bookmarks}=props,returnFocus=useRef('');
  const completed=useMemo(()=>records.filter(r=>r.status==='complete'&&!drafts),[records,drafts]);
  const {prints,error,retry,loading:reading}=usePrints(api,completed,owner);
@@ -75,18 +75,16 @@ export default function RegionalArchive(props:Props){
  },[prints,completed]);
  const names=Array.from(new Set([...groups.keys(),...(!query&&!props.filtered&&all?Object.values(provinceLabels).map(p=>p.name):[])]));
  const items=region?groups.get(region)??[]:[],photos=region?regionalPhotos.get(region)??[]:[];
- const current=photos.find(p=>p.id===position?.photo)??photos[0];
- const owned=items.filter(r=>!!owner&&r.owner_id===owner);
  const cols=width<=340||fontScale>=1.5?1:width>=1100?4:width>=720?3:2;
  function openRegion(name:string){
-  returnFocus.current='dex-region-'+name;setManage(false);onPosition({region:name,photo:bookmarks.get(name)});
+  returnFocus.current='dex-region-'+name;onPosition({region:name,anchor:bookmarks.get(name)});
  }
  function exit(){
   if(region){
    returnFocus.current='dex-region-'+region;
-   if(current)bookmarks.set(region,current.id);
+   if(position?.anchor)bookmarks.set(region,position.anchor);
   }
-  setManage(false);onPosition(null);
+  onPosition(null);
  }
  useEffect(()=>{
   if(region||!returnFocus.current||Platform.OS!=='web')return;
@@ -94,19 +92,13 @@ export default function RegionalArchive(props:Props){
   const frame=requestAnimationFrame(()=>document.getElementById(id)?.focus({preventScroll:true}));
   return()=>cancelAnimationFrame(frame);
  },[region]);
- if(region&&!drafts)return <View>
-  <View style={{flexDirection:'row',alignItems:'center',gap:9}}>
-   <IconAction icon="back" label={t('여행도감으로')} onPress={exit}/>
-   <Text accessibilityRole="header" accessibilityLabel={msg`${region} 사진첩`} style={{flex:1,fontSize:23,fontWeight:'700'}}>{region}</Text>
-   {!!owned.length&&<IconAction icon={manage?'close':'more'} label={manage?t('관리 닫기'):t('사진첩 관리')} onPress={()=>setManage(!manage)}/>}
-  </View>
-  {!manage&&!!error&&<Notice message={error} retry={retry}/>}
-  {manage?<BookManagement items={owned} covers={covers} onBulk={onBulk} onOpen={onOpen} onVisibility={props.onVisibility} visibilityBusy={props.visibilityBusy} visibilityErrors={props.visibilityErrors}/>:
-   current?<PhotoBook key={region} api={api} pages={photos} photo={current.id} back={!!position?.back} onExit={exit} onDetail={onOpen}
-    onChange={(photo,back)=>{bookmarks.set(region,photo);onPosition({region,photo,back});}}/>:
-   props.failed||error?null:loading||reading?<PaperSkeleton label={t('사진 불러오는 중')} photo/>:
-   <View style={{alignItems:'center',paddingVertical:64,gap:22}}><Text>{t('이 지역에는 아직 여행 기록이 없어요.')}</Text><Tool icon="stamp" label={t('스탬프 도감')} onPress={props.onStamps}/></View>}
- </View>;
+ if(region&&!drafts&&position)return <PhotoBook key={region} api={api} items={items} photos={photos} owner={owner} position={position}
+  onPosition={onPosition} onExit={exit} onOpen={onOpen} onBulk={props.onBulk} onVisibility={props.onVisibility}
+  visibilityBusy={props.visibilityBusy} visibilityErrors={props.visibilityErrors}>
+  {!!error&&<Notice message={error} retry={retry}/>}
+  {!photos.length&&!props.failed&&!error&&(loading||reading?<PaperSkeleton label={t('사진 불러오는 중')} photo/>:
+   <View style={{alignItems:'center',paddingVertical:64,gap:22}}><Text>{t('이 지역에는 아직 여행 기록이 없어요.')}</Text><Tool icon="stamp" label={t('스탬프 도감')} onPress={props.onStamps}/></View>)}
+ </PhotoBook>;
  const flipPanel=(next:'search'|'sort')=>setPanel(old=>old===next?null:next);
  const entries=drafts?records.filter(r=>r.status==='draft').map(r=>({id:r.id,name:r.title||t('제목 없는 여행'),record:r})):
   names.map(name=>({id:name,name,record:groups.get(name)?.[0]}));
@@ -144,45 +136,5 @@ export default function RegionalArchive(props:Props){
       caption={drafts?row.record.start_date:!row.record?t('아직 기록 없음'):reading||error?t('사진'):msg`여행 사진 ${regionalPhotos.get(row.name)?.length??0}장`} uri={covers[row.record?.id]} loading={loading} retry={row.record&&!drafts?()=>props.onRetryCover(row.record):undefined}
       onPress={()=>drafts?onOpen(row.record):openRegion(row.name)}/>}</View>;})}
    </View>)}</View>:<Text style={{color:c.muted,paddingVertical:28}}>{query?t('검색 결과가 없어요'):t('아직 표시할 내용이 없어요.')}</Text>}
- </View>;
-}
-
-function BookManagement({items,covers,onBulk,onOpen,onVisibility,visibilityBusy,visibilityErrors}:{items:any[];covers:Props['covers']}&Actions){
- const c=useThemeColors(),live=useRef(true),locked=useRef(false);
- const [selected,select]=useState<string[]>([]),[pending,confirm]=useState<JournalOperation|null>(null),[working,work]=useState(false),[message,report]=useState('');
- useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
- const targets=items.filter(r=>selected.includes(r.id));
- async function run(){
-  if(!pending||locked.current||!targets.length)return;
-  locked.current=true;work(true);
-  try{
-   const {done,failed}=await onBulk(targets.map(r=>r.id),pending);
-   if(!live.current)return;
-   select(failed);confirm(null);report(failed.length?msg`${done.length}개 완료 · ${failed.length}개를 다시 시도해 주세요.`:msg`${done.length}개 완료`);
-  }catch{if(live.current)report(t('처리 결과를 확인하지 못했어요. 다시 시도해 주세요.'));}
-  finally{locked.current=false;if(live.current)work(false);}
- }
- return <View style={{gap:12}}>
-  <Text style={{fontSize:15,fontWeight:'700',color:c.ink}}>{msg`선택한 내 여행 ${targets.length}건`}</Text>
-  {items.map(r=><View key={r.id}><Pressable disabled={!!pending||working} accessibilityRole="checkbox" aria-checked={selected.includes(r.id)} accessibilityState={{checked:selected.includes(r.id)}} accessibilityLabel={r.title||t('제목 없는 여행')}
-   onPress={()=>{select(ids=>ids.includes(r.id)?ids.filter(id=>id!==r.id):[...ids,r.id]);report('');}}
-   style={{flexDirection:'row',alignItems:'center',gap:12,borderBottomWidth:1,borderColor:c.line}}>
-   <View style={{width:74,aspectRatio:1.22,backgroundColor:c.warm}}>{!!covers[r.id]&&<Image accessible={false} source={{uri:covers[r.id]}} style={{width:'100%',height:'100%'}}/>}</View>
-   <View style={{flex:1,gap:4}}><Text style={{fontWeight:'700'}}>{r.title||t('제목 없는 여행')}</Text><Text style={{color:c.muted,fontSize:13}}>{r.start_date}</Text></View>
-   <Text style={{fontSize:20,color:c.ink}}>{selected.includes(r.id)?'☑':'□'}</Text>
-  </Pressable>
-   {!pending&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:16}}>
-    <Tool icon="write" label={msg`${r.title||t('제목 없는 여행')} 수정`} caption={t('기록 수정')} onPress={()=>onOpen(r,'edit')}/>
-    <Pressable accessibilityRole="button" disabled={working||visibilityBusy.has(r.id)} onPress={()=>onVisibility(r,visibilityErrors[r.id]?.target??(r.visibility==='private'?'public':'private'))} style={{justifyContent:'center'}}><Text>{visibilityErrors[r.id]?t('다시 시도'):r.visibility==='private'?t('공개로 변경'):t('비공개로 변경')}</Text></Pressable>
-    <Tool icon="close" label={msg`${r.title||t('제목 없는 여행')} 삭제`} caption={t('기록 삭제')} onPress={()=>onOpen(r,'delete')}/>
-   </View>}
-   {!!visibilityErrors[r.id]&&<Text accessibilityRole="alert" style={{color:c.error}}>{visibilityErrors[r.id].message}</Text>}
-  </View>)}
-  {pending?<><Text accessibilityRole="header" style={{fontSize:17,fontWeight:'700',color:c.ink}}>{pending==='delete'?msg`선택한 여행 ${targets.length}개를 삭제할까요?`:msg`선택한 여행 ${targets.length}개를 비공개로 바꿀까요?`}</Text>
-   <Text style={{color:c.muted}}>{targets.map(r=>r.title||t('제목 없는 여행')).join(' · ')}</Text>
-   {pending==='delete'&&<Text style={{color:c.error}}>{t('삭제한 여행과 사진은 복구할 수 없어요.')}</Text>}
-   <Action label={pending==='delete'?t('삭제 확인'):t('비공개 확인')} primary disabled={working||!targets.length} onPress={()=>void run()}/><Action label={t('취소')} disabled={working} onPress={()=>confirm(null)}/>
-   </>:<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Action label={t('선택 비공개')} disabled={!targets.length} onPress={()=>confirm('private')}/><Action label={t('선택 삭제')} disabled={!targets.length} onPress={()=>confirm('delete')}/></View>}
-  {!!message&&<Text accessibilityLiveRegion="polite" style={{color:c.ink}}>{message}</Text>}
  </View>;
 }

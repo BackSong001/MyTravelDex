@@ -33,6 +33,8 @@ export function Backpack({size = 42}: {size?: number}) {
 export function JournalIcon({name, color, solid=false, size = 26}: {name: string; color?: string; solid?:boolean; size?: number}) {
  const c=useThemeColors();
  const paths:Record<string,string>={
+  stack:'M3 3h13v12H3ZM8 19h12V8',check:'m4 12 5 5L20 6',select:'M3 3h18v18H3Zm4 9 3 3 7-7',
+  trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   stamp:'M3 20h18v-4H3ZM6 16v-3h3l1-3a4 4 0 1 1 4 0l1 3h3v3',
   heart:'M12 21S2 15 2 8.7a5.4 5.4 0 0 1 10-2.5 5.4 5.4 0 0 1 10 2.5C22 15 12 21 12 21Z',
   comment:'M21 11.5a9 9 0 0 1-13.2 8L3 21l1.2-4.7A9 9 0 1 1 21 11.5Z',

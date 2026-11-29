@@ -34,6 +34,19 @@ async function openPrint(page:Page,id:string){
  await page.getByTestId('feed-record-'+id).getByRole('button',{name:/확대$/}).click();
  return page.getByTestId('photo-reader');
 }
+async function openPrintBack(page:Page,id:string){
+ const reader=await openPrint(page,id);
+ await reader.getByRole('button',{name:'사진 정보 보기'}).click();
+ return reader;
+}
+async function openAlbumPrint(page:Page){
+ await page.getByTestId('album-paper').getByRole('button',{name:/사진 1 확대$/}).first().click();
+ return page.getByTestId('photo-reader');
+}
+async function ownPrintBack(page:Page){
+ const reader=await openAlbumPrint(page);
+ await reader.getByRole('button',{name:'사진 정보 보기'}).click();
+}
 async function closePrint(page:Page){
  await page.getByTestId('photo-reader').getByRole('button',{name:'닫기',exact:true}).click();
  await expect(page.getByTestId('photo-reader')).toHaveCount(0);
@@ -61,12 +74,12 @@ test('TC-SNS-001 five tabs, dashboard, regional stamps and map compose preserve 
 });
 test('discover includes unfollowed authors and card follow updates the following feed',async({page})=>{
  await login(page);await page.getByRole('tab',{name:'피드',exact:true}).click();
- const card=await openPrint(page,publicRecord.id);
+ const card=await openPrintBack(page,publicRecord.id);
  await card.getByRole('button',{name:'팔로우',exact:true}).click();
  await expect(card.getByRole('button',{name:'팔로우 취소'})).toBeVisible();await closePrint(page);
- await page.getByRole('button',{name:'팔로잉',exact:true}).click();await openPrint(page,publicRecord.id);
+ await page.getByRole('button',{name:'팔로잉',exact:true}).click();await openPrintBack(page,publicRecord.id);
  await card.getByRole('button',{name:'팔로우 취소'}).click();await expect(card).toHaveCount(0);
- await page.getByRole('button',{name:'발견',exact:true}).click();await openPrint(page,publicRecord.id);
+ await page.getByRole('button',{name:'발견',exact:true}).click();await openPrintBack(page,publicRecord.id);
  await expect(card.getByRole('button',{name:'팔로우',exact:true})).toBeVisible();await closePrint(page);
  await expect(page.getByTestId('feed-record-'+privateRecord.id)).toHaveCount(0);
 });
@@ -109,8 +122,8 @@ test('pulling the feed from its top requests a new order and keeps trip dates se
  await login(page);
  await page.getByRole('tab',{name:'피드',exact:true}).click();
  const card=page.getByTestId('feed-record-'+publicRecord.id);
- const reader=await openPrint(page,publicRecord.id);await expect(reader.getByText(/작성\s+방금 전/)).toBeVisible();
- await reader.getByRole('button',{name:'사진 정보 보기'}).click();await expect(reader.getByText('2026-11-01 — 2026-11-02')).toBeVisible();await closePrint(page);
+ const reader=await openPrintBack(page,publicRecord.id);await expect(reader.getByText(/작성\s+방금 전/)).toBeVisible();
+ await expect(reader.getByText('2026-11-01 — 2026-11-02')).toBeVisible();await closePrint(page);
  const box=(await page.getByTestId('social-feed').boundingBox())!;
  const before=seeds.at(-1);
  await page.mouse.move(box.x+4,box.y+8);await page.mouse.down();
@@ -210,13 +223,13 @@ test('TC-SNS-002 live public feed, like/save, comments and reply survive refresh
  await expect(tile.getByText(publicRecord.title)).toHaveCount(0);
  await expect(page.getByTestId('feed-record-'+privateRecord.id)).toHaveCount(0);
  await page.screenshot({path:test.info().outputPath('feed-mobile.png')});
- const card=await openPrint(page,publicRecord.id);
+ const card=await openPrintBack(page,publicRecord.id);
  await card.getByRole('button',{name:'좋아요',exact:true}).click();await expect(card.getByRole('button',{name:'좋아요 취소',exact:true})).toBeVisible();await expect(page.getByTestId('social-feed')).toHaveCount(1);await card.getByRole('button',{name:'저장',exact:true}).click();await expect(card.getByRole('button',{name:'저장 취소',exact:true})).toBeVisible();
  await card.getByRole('button',{name:'댓글',exact:true}).click();await page.getByLabel('댓글 내용',{exact:true}).fill('실제 댓글');await page.getByRole('button',{name:'댓글 보내기',exact:true}).click();await expect(page.getByText('실제 댓글',{exact:true})).toBeVisible();await page.getByRole('button',{name:'답글 쓰기',exact:true}).click();await page.getByLabel('댓글 내용',{exact:true}).fill('실제 답글');await page.getByRole('button',{name:'댓글 보내기',exact:true}).click();await expect(page.getByText('실제 답글',{exact:true})).toBeVisible();await page.getByRole('button',{name:'닫기',exact:true}).click();
- await closePrint(page);await page.getByRole('button',{name:'저장됨',exact:true}).click();await expect(page.getByTestId('feed-record-'+publicRecord.id)).toBeVisible();expect((await viewer.api.rpc('social_comments',{record_id:publicRecord.id})).items).toHaveLength(2);await page.reload();await feed(page);await openPrint(page,publicRecord.id);await expect(card.getByRole('button',{name:'좋아요 취소',exact:true})).toBeVisible();await expect(card.getByRole('button',{name:'저장 취소',exact:true})).toBeVisible();
+ await closePrint(page);await page.getByRole('button',{name:'저장됨',exact:true}).click();await expect(page.getByTestId('feed-record-'+publicRecord.id)).toBeVisible();expect((await viewer.api.rpc('social_comments',{record_id:publicRecord.id})).items).toHaveLength(2);await page.reload();await feed(page);await openPrintBack(page,publicRecord.id);await expect(card.getByRole('button',{name:'좋아요 취소',exact:true})).toBeVisible();await expect(card.getByRole('button',{name:'저장 취소',exact:true})).toBeVisible();
 });
 test('TC-SNS-003 profile follow, notifications and blocking invalidate current content',async({page})=>{
- await login(page);await feed(page);await openPrint(page,publicRecord.id);await page.getByRole('button',{name:'소셜 여행자 프로필',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'팔로우',exact:true}).click();await expect(page.getByRole('button',{name:'팔로잉 취소',exact:true})).toBeVisible();
+ await login(page);await feed(page);await openPrintBack(page,publicRecord.id);await page.getByRole('button',{name:'소셜 여행자 프로필',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'팔로우',exact:true}).click();await expect(page.getByRole('button',{name:'팔로잉 취소',exact:true})).toBeVisible();
  expect((await author.api.rpc('social_notifications',{})).items.some((x:any)=>x.kind==='follow')).toBe(true);
  await page.getByRole('dialog').getByRole('button',{name:'신고 및 차단',exact:true}).click();await page.getByRole('button',{name:'이 여행자 차단',exact:true}).click();await expect(page.getByTestId('feed-record-'+publicRecord.id)).toHaveCount(0);
  expect((await viewer.api.rpc('social_feed',{})).items.some((r:any)=>r.owner_id===author.id)).toBe(false);
@@ -259,6 +272,7 @@ test('feed stays visible while likes and periodic visibility checks are pending'
  const card=await openPrint(page,trip.id);
  await card.getByRole('button',{name:'다음 사진'}).click();
  await expect(card.getByText('2 / 2')).toBeVisible();
+ await card.getByRole('button',{name:'사진 정보 보기'}).click();
  const original=await card.elementHandle();
  for(const reason of ['like','timer']){
   let release!:()=>void,pending=false;
@@ -282,12 +296,12 @@ test('TC-SNS-002 concurrent card reactions both refresh the same owner feed',asy
  const other=await record(author,'두 번째 서울','public');await login(page);await feed(page);
  let release!:()=>void;const gate=new Promise<void>(r=>{release=r;});let pending=false;
  await page.route('**/rest/v1/rpc/social_set_reaction',async route=>{if(route.request().postDataJSON().record_id===other.id){pending=true;await gate;}await route.continue();});
- const reader=await openPrint(page,other.id);
+ const reader=await openPrintBack(page,other.id);
  try{
   await reader.getByRole('button',{name:'좋아요',exact:true}).click();await expect.poll(()=>pending).toBe(true);
-  await closePrint(page);await openPrint(page,publicRecord.id);
+  await closePrint(page);await openPrintBack(page,publicRecord.id);
   await reader.getByRole('button',{name:'좋아요',exact:true}).click();await expect(reader.getByRole('button',{name:'좋아요 취소'})).toBeVisible();
-  release();await closePrint(page);await openPrint(page,other.id);await expect(reader.getByRole('button',{name:'좋아요 취소'})).toBeVisible();
+  release();await closePrint(page);await openPrintBack(page,other.id);await expect(reader.getByRole('button',{name:'좋아요 취소'})).toBeVisible();
   expect((await viewer.api.rpc('social_record_item',{record_id:other.id})).liked).toBe(true);
  }finally{release();}
 });
@@ -315,8 +329,10 @@ test('TC-SOCIAL-PHOTO-UI-001 photo paging, My thumbnails and desktop navigation'
  await login(page);await feed(page);
  await page.setViewportSize({width:320,height:844});
  const card=await openPrint(page,trip.id);
+ await card.getByRole('button',{name:'사진 정보 보기'}).click();
  const save=await card.getByRole('button',{name:'저장',exact:true}).boundingBox();
  expect(save!.x+save!.width).toBeLessThanOrEqual(320);
+ await card.getByRole('button',{name:'사진 앞면 보기'}).click();
  await card.getByRole('button',{name:'다음 사진'}).focus();
  await page.keyboard.press('Enter');
  await expect(card.getByText('2 / 2')).toBeVisible();
@@ -360,7 +376,7 @@ test('composer, position picker and journal detail share the map tab presentatio
  await page.getByRole('button',{name:'잠시 접기'}).click();
  await page.getByRole('tab',{name:'도감',exact:true}).click();
  await page.getByRole('button',{name:'서울 사진첩 열기'}).click();
- await page.getByRole('button',{name:'사진 정보 보기'}).click();
+ await ownPrintBack(page);
  await page.getByRole('button',{name:'상세 보기'}).click();
  const detail=page.getByTestId('svg-travel-map');
  await expect(detail.getByTestId('map-location-'+ownRecord.id)).toBeVisible();
@@ -531,6 +547,7 @@ test('guide, device preferences and English journal navigation survive a reload'
  await page.getByRole('button',{name:'Close settings'}).click();
  await page.getByRole('tab',{name:'Journal',exact:true}).click();
  await page.getByRole('button',{name:/Open .* album/}).filter({hasText:'서울'}).click();
+ await page.getByTestId('album-paper').getByRole('button').first().click();
  await page.getByRole('button',{name:'View photo information'}).click();
  await expect(page.getByText('나만의 서울',{exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Your travels at a glance'})).toHaveCount(0);
@@ -539,17 +556,15 @@ test('edit a completed journal entry from its regional book and confirm deletion
  await login(page);
  await page.getByRole('tab',{name:'도감',exact:true}).click();
  await page.getByRole('button',{name:'서울 사진첩 열기'}).click();
- await page.getByRole('button',{name:'사진첩 관리'}).click();
+ await ownPrintBack(page);
  await page.getByRole('button',{name:'나만의 서울 수정',exact:true}).click();
  await expect(page).toHaveURL(new RegExp('/record/'+ownRecord.id+'/edit$'));
  await page.getByRole('textbox',{name:'여행 이름',exact:true}).fill('수정한 여행');
  await page.getByRole('button',{name:'여행 저장',exact:true}).click();
- await page.getByRole('button',{name:'사진첩 관리'}).click();
  await page.getByRole('button',{name:'수정한 여행 삭제',exact:true}).click();
  await expect(page.getByRole('heading',{name:'기록을 삭제할까요?'})).toBeVisible();
  await page.getByRole('button',{name:'취소',exact:true}).click();
  expect((await viewer.api.request('/rest/v1/travel_records?id=eq.'+ownRecord.id))[0].title).toBe('수정한 여행');
- await page.getByRole('button',{name:'사진첩 관리'}).click();
  await page.getByRole('button',{name:'수정한 여행 삭제',exact:true}).click();
  await page.getByRole('button',{name:'삭제 확인',exact:true}).click();
  await expect(page.getByText('이 지역에는 아직 여행 기록이 없어요.')).toBeVisible();
@@ -687,7 +702,7 @@ for(const width of [320,390,1280])test('TC-ALBUM-02 bookshelf, flip, paging and 
  await expect.poll(()=>page.getByRole('button',{name:'부산 사진첩 열기'}).locator('img').evaluateAll(nodes=>nodes.some(n=>(n as HTMLImageElement).naturalWidth>0))).toBe(true);
  await page.screenshot({path:test.info().outputPath('bookshelf.png')});
  await shelf.focus();await page.keyboard.press('Enter');
- await expect(page.getByTestId('open-photo-book')).toBeVisible();
+ await openAlbumPrint(page);
  const next=page.getByRole('button',{name:'다음 사진',exact:true});
  await expect(next).toBeEnabled();await next.click();
  await expect(page.getByText('2 / 2',{exact:true})).toBeVisible();
@@ -702,6 +717,7 @@ for(const width of [320,390,1280])test('TC-ALBUM-02 bookshelf, flip, paging and 
  await expect(page.getByRole('button',{name:'내 지도에서 보기'})).toBeVisible();
  await page.getByRole('button',{name:'목록으로'}).click();
  await expect(page.getByText('2 / 2',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'사진 앞면 보기'})).toBeVisible();
+ await closePrint(page);
  await expect(page.getByRole('heading',{name:'부산 사진첩'})).toBeVisible();
  await page.getByRole('button',{name:'여행도감으로'}).click();
  await expect(shelf).toBeVisible();
@@ -716,7 +732,8 @@ test('TC-ALBUM-02 the album keeps its new layout while failed cover work is reco
  const retry=page.getByRole('button',{name:'사진 다시 불러오기'});
  await expect(retry).toBeVisible();await page.unroute('**/functions/v1/photo-url');
  await retry.focus();await page.keyboard.press('Enter');
- await expect(page.getByTestId('book-image').locator('svg image')).toHaveCount(1);
+ await expect.poll(()=>page.getByTestId('album-paper').locator('img').evaluateAll(nodes=>nodes.some(img=>(img as HTMLImageElement).naturalWidth>0))).toBe(true);
+ await openAlbumPrint(page);
  await expect(retry).toHaveCount(0);
  await expect(page.getByRole('button',{name:'이전 사진'})).toBeDisabled();
  await expect(page.getByRole('button',{name:'다음 사진'})).toBeDisabled();
@@ -725,7 +742,7 @@ test('TC-ALBUM-02 the album keeps its new layout while failed cover work is reco
 test('TC-ALBUM-03 a profile lookup failure preserves an authorized book, its photo and its map marker',async({page})=>{
  await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
  await page.getByRole('button',{name:'서울 사진첩 열기'}).click();
- const details=page.getByRole('button',{name:'나만의 서울 사진 1 정보'});
+ const details=page.getByRole('button',{name:'나만의 서울 사진 1 확대'});
  const photo=page.getByRole('img',{name:'나만의 서울 사진 1'});
  await expect(photo).toBeVisible();
  await page.route('**/rest/v1/public_profiles?**',route=>route.fulfill({status:503,json:{message:'Profile unavailable'}}));
@@ -811,7 +828,7 @@ test('TC-ALBUM-02 large type, swipe and keyboard each turn one page',async()=>{
   const book=page.getByRole('button',{name:'부산 사진첩 열기'});
   const label=book.getByText('부산',{exact:true});const height=await label.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect().height;});
   expect(height).toBeGreaterThan(24);await book.click();
-  await expect(page.getByTestId('book-image')).toBeVisible();
+  await openAlbumPrint(page);
   await swipeToNextPhoto(page);
   await expect(page.getByText('2 / 2',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'사진 앞면 보기'})).toHaveCount(0);
   await page.getByRole('button',{name:'이전 사진'}).focus();await page.keyboard.press('Enter');
@@ -865,8 +882,8 @@ test('TC-ALBUM-06 reads the second feed photo and returns to the opening thumbna
   const tile=page.getByTestId('feed-record-'+trip.id);
   const byline=tile.getByText('나의 일기',{exact:true});
   await expect(byline).toBeVisible();
-  const imageBox=(await thumb.boundingBox())!;
-  expect((await byline.boundingBox())!.y).toBeGreaterThanOrEqual(imageBox.y+imageBox.height-1);
+  const imageBox=(await tile.getByRole('img',{name:'두 번째 인화 사진 1',exact:true}).boundingBox())!,paperBox=(await thumb.boundingBox())!,nameBox=(await byline.boundingBox())!;
+  expect(nameBox.y).toBeGreaterThanOrEqual(imageBox.y+imageBox.height-1);expect(nameBox.y+nameBox.height).toBeLessThanOrEqual(paperBox.y+paperBox.height+1);
   await expect(tile.locator('img')).toHaveCount(2);
  await expect(thumb).toBeVisible();await thumb.focus();await page.keyboard.press('Enter');
  const viewerPage=page.getByTestId('photo-reader');
@@ -922,32 +939,26 @@ test('TC-ALBUM-07 returns from an empty region to its place in the index',async(
  await expect.poll(()=>scroll.evaluate(node=>node.scrollTop)).toBeCloseTo(offset,0);
 });
 
-for(const reduced of [false,true])test('TC-ALBUM-08 bound pages turn from the spine '+(reduced?'instantly':'in motion'),async({page})=>{
+for(const reduced of [false,true])test('TC-ALBUM-09 one cover opens the same trip with bounded photos '+(reduced?'instantly':'in motion'),async({page})=>{
  await page.setViewportSize({width:reduced?1280:390,height:844});
  await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
- const trip=await record(viewer,'부산의 세 장','private',3,'frontend/assets/ui/guide-jeonju.jpg',{latitude:35.18,longitude:129.0756,place_name:'해운대'});
+ await record(viewer,'부산의 세 장','private',3,'frontend/assets/ui/guide-jeonju.jpg',{latitude:35.18,longitude:129.0756,place_name:'해운대'});
  await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
- const shelf=page.getByTestId('regional-bookshelf');
- await expect(shelf).toBeVisible();
- await expect(page.getByRole('button',{name:/^부산의 세 장,/})).toHaveCount(0);
- const cover=shelf.getByRole('button',{name:'부산 사진첩 열기'});
+ const cover=page.getByRole('button',{name:'부산 사진첩 열기'});
  await cover.click();
- const book=page.getByTestId('open-photo-book');
- await expect(book.getByText('1 / 3',{exact:true})).toBeVisible();
- await expect(book.getByRole('button',{name:'이전 사진'})).toBeDisabled();
- await expect(book.getByTestId('book-image')).toBeVisible();
- await page.evaluate(()=>{(window as any).turnFrames=0;const observe=()=>{if(document.querySelector('[data-testid="turning-leaf"]'))(window as any).turnFrames++;requestAnimationFrame(observe);};requestAnimationFrame(observe);});
- await book.getByRole('button',{name:'다음 사진'}).click();await expect(book.getByText('2 / 3',{exact:true})).toBeVisible();
- const frames=await page.evaluate(()=>(window as any).turnFrames);if(reduced)expect(frames).toBe(0);else expect(frames).toBeGreaterThan(0);
- await book.getByRole('button',{name:'사진 정보 보기'}).click();
- await expect(book.getByText('부산의 세 장',{exact:true})).toBeVisible();
- await expect(book.getByText('해운대',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'여행도감으로'}).click();await cover.click();
- await expect(book.getByText('2 / 3',{exact:true})).toBeVisible();
- await book.getByRole('button',{name:'다음 사진'}).click();await expect(book.getByText('3 / 3',{exact:true})).toBeVisible();
- await expect(book.getByRole('button',{name:'다음 사진'})).toBeDisabled();
+ const paper=page.getByTestId('album-paper');await expect(paper.getByRole('button',{name:/확대$/})).toHaveCount(1);
+ const reader=await openAlbumPrint(page);
+ await expect(reader.getByRole('button',{name:'이전 사진'})).toBeDisabled();
+ await reader.getByRole('button',{name:'다음 사진'}).click();
+ await expect(reader.getByText('2 / 3',{exact:true})).toBeVisible();
+ await reader.getByRole('button',{name:'다음 사진'}).click();
+ await expect(reader.getByRole('button',{name:'다음 사진'})).toBeDisabled();
+ await reader.getByRole('button',{name:'사진 정보 보기'}).click();
+ await expect(reader.getByText('부산의 세 장',{exact:true})).toBeVisible();
+ await expect(reader.getByText('해운대',{exact:true})).toBeVisible();
+ await closePrint(page);await expect(paper.getByRole('button',{name:/확대$/})).toBeFocused();
+ await page.getByRole('button',{name:'여행도감으로'}).click();await expect(cover).toBeFocused();
 });
-
 
 test('TC-ALBUM-08 shelf tools lead to search, sorting, stamps, drafts and record management',async({page})=>{
  await login(page);await page.goto('/dex');
@@ -966,13 +977,120 @@ test('TC-ALBUM-08 shelf tools lead to search, sorting, stamps, drafts and record
  await expect(page.getByRole('heading',{name:'여행 스탬프',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'여행 기록으로 돌아가기',exact:true}).click();
  await shelf.getByRole('button',{name:'서울 사진첩 열기'}).click();
- await page.getByRole('button',{name:'사진첩 관리'}).click();
+ await ownPrintBack(page);
  await page.getByRole('button',{name:'공개로 변경'}).click();
  await expect(page.getByRole('button',{name:'비공개로 변경'})).toBeVisible();
  await page.getByRole('button',{name:'나만의 서울 삭제'}).click();
  await expect(page.getByRole('heading',{name:'기록을 삭제할까요?'})).toBeVisible();
  await page.getByRole('button',{name:'취소',exact:true}).click();
- await page.getByRole('button',{name:'사진첩 관리'}).click();
  await page.getByRole('button',{name:'나만의 서울 수정'}).click();
  await expect(page.getByLabel('여행 이름',{exact:true})).toBeVisible();
+});
+
+test('TC-ALBUM-09 regional paper holds three trip covers, opens in place and selects trips by holding',async({page})=>{
+ await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'reduce'});
+ const place={latitude:35.18,longitude:129.0756,place_name:'해운대'};
+ const trips:{id:string}[]=[];for(let i=0;i<4;i++)trips.push(await record(viewer,'부산 인화 '+i,'public',i===0?3:1,'frontend/assets/ui/guide-jeonju.jpg',place));
+ await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();await page.getByRole('button',{name:'부산 사진첩 열기'}).click();
+ const paper=page.getByTestId('album-paper');
+ await expect(paper).toBeVisible();
+ await expect(paper.getByRole('button',{name:/사진 1 확대$/})).toHaveCount(3);
+ const tiles=paper.getByTestId(/^album-record-/);
+ const positions=await tiles.evaluateAll(nodes=>nodes.map(n=>n.querySelector('[role="button"]')!.getBoundingClientRect().left));
+ expect(positions[1]).toBeGreaterThan(positions[0]+20);expect(Math.abs(positions[2]-positions[0])).toBeLessThan(16);
+ await page.getByRole('button',{name:'다음 지면'}).click();await expect(tiles).toHaveCount(1);
+ await page.getByRole('button',{name:'이전 지면'}).click();
+ const stack=page.getByTestId('album-record-'+trips[0].id);
+ if(!await stack.count())await page.getByRole('button',{name:'다음 지면'}).click();
+ await expect(stack.getByText('해운대',{exact:true})).toBeVisible();
+ await expect(stack.getByLabel('사진 3장',{exact:true})).toBeVisible();
+ const created=(await viewer.api.request('/rest/v1/travel_records?id=eq.'+trips[0].id+'&select=created_at'))[0].created_at;
+ const date=new Date(created);await expect(stack.getByText([date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('. '),{exact:true})).toBeVisible();
+ const open=stack.getByRole('button',{name:/확대$/});await open.click();
+ const reader=page.getByTestId('photo-reader');await expect(reader.getByText('1 / 3',{exact:true})).toBeVisible();
+ await expect(reader.getByTestId('photo-scrim')).toHaveCSS('backdrop-filter',/blur/);
+ await expect(page).toHaveURL(/\/dex$/);await expect(paper).toBeAttached();
+ await reader.getByRole('button',{name:'다음 사진'}).click();await expect(reader.getByText('2 / 3',{exact:true})).toBeVisible();
+ await reader.getByRole('button',{name:'사진 정보 보기'}).click();
+ await expect(reader.getByText('부산 인화 0',{exact:true})).toBeVisible();
+ await expect(reader.getByText('사진으로 남긴 여행 이야기',{exact:true})).toBeVisible();
+ await closePrint(page);await expect(open).toBeFocused();
+ const bounds=(await open.boundingBox())!;
+ await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();
+ const check=stack.getByRole('checkbox',{name:'부산 인화 0'});
+ try{await expect(check).toBeChecked();}finally{await page.mouse.up();}
+ await expect(reader).toHaveCount(0);
+ await page.getByRole('button',{name:'선택 삭제'}).click();await page.getByRole('button',{name:'취소',exact:true}).click();
+ await expect(check).toBeChecked();
+ await page.getByRole('button',{name:'선택 비공개'}).click();await page.getByRole('button',{name:'비공개 확인'}).click();
+ await expect.poll(async()=>(await viewer.api.request('/rest/v1/travel_records?id=eq.'+trips[0].id))[0]?.visibility).toBe('private');
+});
+
+test('TC-ALBUM-09 feed keeps its author on the print and social actions on the reverse',async({page})=>{
+ await login(page);await feed(page);
+ const tile=page.getByTestId('feed-record-'+publicRecord.id);
+ await expect(tile.getByText('소셜 여행자',{exact:true})).toBeVisible();
+ const reader=await openPrint(page,publicRecord.id);
+ await expect(reader.getByTestId('photo-scrim')).toHaveCSS('backdrop-filter',/blur/);
+ await expect(page).toHaveURL(/\/feed$/);await expect(tile).toBeAttached();
+ await expect(reader.getByRole('button',{name:'좋아요',exact:true})).toHaveCount(0);
+ const panel=reader.getByTestId('enlarged-print'),flip=reader.locator('#print-info-action');
+ const frame=await panel.boundingBox(),control=await flip.boundingBox();
+ await reader.getByRole('button',{name:'사진 정보 보기'}).click();
+ await expect(reader.getByText(publicRecord.title,{exact:true})).toBeVisible();
+ expect(await panel.boundingBox()).toEqual(frame);expect((await flip.boundingBox())!.y).toBeCloseTo(control!.y,0);
+ await reader.getByRole('button',{name:'좋아요',exact:true}).click();
+ await expect(reader.getByRole('button',{name:'좋아요 취소',exact:true})).toBeVisible();
+ await closePrint(page);await expect(tile.getByRole('button',{name:/확대$/})).toBeFocused();
+});
+
+test('TC-ALBUM-09 a legacy trip keeps every registered print behind one cover',async({page})=>{
+ const trip=await record(viewer,'이전 사진첩','public',12);
+ await login(page);
+ await page.getByRole('tab',{name:'도감',exact:true}).click();
+ await page.getByRole('button',{name:'서울 사진첩 열기'}).click();
+ const tile=page.getByTestId('album-record-'+trip.id);
+ await expect(tile.getByLabel('사진 12장',{exact:true})).toBeVisible();
+ await tile.getByRole('button',{name:/확대$/}).click();
+ const reader=page.getByTestId('photo-reader');await expect(reader.getByText('1 / 12',{exact:true})).toBeVisible();
+ for(let i=1;i<12;i++)await reader.getByRole('button',{name:'다음 사진'}).click();
+ await expect(reader.getByText('12 / 12',{exact:true})).toBeVisible();
+ await expect(reader.getByRole('button',{name:'다음 사진'})).toBeDisabled();
+});
+
+test.describe('touch input',()=>{
+ test.use({hasTouch:true,viewport:{width:390,height:660}});
+
+ test('TC-ALBUM-09 a touch hold selects an owner print and a vertical drag keeps browsing',async({page})=>{
+  await login(page);
+  await page.getByRole('tab',{name:'도감',exact:true}).click();
+  await page.getByRole('button',{name:'서울 사진첩 열기'}).click();
+  const tile=page.getByTestId('album-record-'+ownRecord.id);
+  const button=tile.getByRole('button',{name:/확대$/});
+  const point=async()=>{
+   const box=(await button.boundingBox())!;
+   return {x:Math.round(box.x+box.width/2),y:Math.round(box.y+box.height/2)};
+  };
+  await expect(button).toBeVisible();
+  const touch=await page.context().newCDPSession(page);
+  try{
+   const start=await point();
+   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
+   await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x,y:start.y-45}]});
+   await page.evaluate(()=>new Promise<void>(resolve=>{
+    const until=performance.now()+600;
+    function frame(){if(performance.now()>=until)resolve();else requestAnimationFrame(frame);}
+    frame();
+   }));
+   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   await expect(button).toBeVisible();
+   await expect(page.getByTestId('photo-reader')).toHaveCount(0);
+   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await point()]});
+   const selected=tile.getByRole('checkbox',{name:ownRecord.title});
+   await expect(selected).toBeChecked();
+   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   await expect(selected).toBeChecked();
+   await expect(page.getByTestId('photo-reader')).toHaveCount(0);
+  }finally{await touch.detach();}
+ });
 });

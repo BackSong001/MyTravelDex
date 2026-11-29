@@ -16,9 +16,9 @@ const makeSocialStyles=(c:ThemeColors)=>StyleSheet.create({
  button:{minHeight:48,minWidth:48,paddingHorizontal:14,paddingVertical:12,borderRadius:8,borderWidth:1,borderColor:c.line,justifyContent:'center',alignItems:'center',backgroundColor:c.sheet},error:{padding:16,backgroundColor:c.errorSurface,borderRadius:10,gap:8},grid:{flexDirection:'row',flexWrap:'wrap',gap:2},
 });
 export const useSocialStyles=()=>useThemeStyles(makeSocialStyles);
-export function Action({label,onPress,disabled=false,primary=false,selected=false}:{label:string;onPress:()=>void;disabled?:boolean;primary?:boolean;selected?:boolean}){
+export function Action({label,onPress,disabled=false,primary=false,selected=false,destructive=false}:{label:string;onPress:()=>void;disabled?:boolean;primary?:boolean;selected?:boolean;destructive?:boolean}){
  const socialStyles=useSocialStyles();const c=useThemeColors();
-return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={[socialStyles.button,selected&&{backgroundColor:c.warm},primary&&{backgroundColor:'#255B55',borderColor:'#255B55'},disabled&&{opacity:.5}]}><Text style={{fontSize:14,fontWeight:'600',color:primary?'#FFFFFF':c.ink}}>{label}</Text></Pressable>;}
+return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={[socialStyles.button,selected&&{backgroundColor:c.warm},primary&&{backgroundColor:destructive?'#A64436':'#255B55',borderColor:destructive?'#A64436':'#255B55'},disabled&&{opacity:.5}]}><Text style={{fontSize:14,fontWeight:'600',color:primary?'#FFFFFF':c.ink}}>{label}</Text></Pressable>;}
 export function IconAction({label,icon,onPress,selected,disabled,color}:{label:string;icon:string;onPress:()=>void;selected?:boolean;disabled?:boolean;color?:string}){
  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={{alignItems:'center',justifyContent:'center',opacity:disabled?.4:1}}>
   <JournalIcon name={icon} color={color} solid={selected} size={24}/>
@@ -73,7 +73,7 @@ export function SocialAvatar({author,api,size=40}:{author:any;api:TravelApi;size
  const [url,setUrl]=useState<string|null>(null);useEffect(()=>{let live=true;setUrl(null);if(author?.avatar_id)void api.request('/functions/v1/profile-avatar-url','POST',{owner_id:author.id}).then(r=>{if(live)setUrl(new URL(r.signed_url,api.url).href);}).catch(()=>{});return()=>{live=false;};},[api,author?.id,author?.avatar_id]);
  return <Avatar url={author?.avatar_id?url:author?.avatar_url} size={size}/>;
 }
-export function SocialPhoto({id,api,style,label,frame,fit='cover',onReady,initialUri}:{id?:string;api:TravelApi;style:any;label:string;onReady?:(uri:string,width:number,height:number)=>void;initialUri?:string;fit?:'contain'|'cover';frame?:(image:React.ReactNode)=>React.ReactNode}){
+export function SocialPhoto({id,api,style,label,frame,fit='cover',onReady,initialUri,blurRadius=0}:{id?:string;api:TravelApi;style:any;label:string;blurRadius?:number;onReady?:(uri:string,width:number,height:number)=>void;initialUri?:string;fit?:'contain'|'cover';frame?:(image:React.ReactNode)=>React.ReactNode}){
  const socialStyles=useSocialStyles();const c=useThemeColors();
 
  const [url,setUrl]=useState(initialUri??''),[loaded,setLoaded]=useState(false),[error,setError]=useState(false),[attempt,setAttempt]=useState(0);
@@ -85,7 +85,7 @@ export function SocialPhoto({id,api,style,label,frame,fit='cover',onReady,initia
   if(id)void api.photoUrl(id).then(value=>{if(live)setUrl(value);}).catch(()=>{if(live)setError(true);});
   return ()=>{live=false;};
  },[id,api,attempt,initialUri]);
- const image=url&&!error?<Image source={{uri:url}} accessibilityLabel={label} resizeMode={fit} onLoad={e=>{
+ const image=url&&!error?<Image source={{uri:url}} blurRadius={blurRadius} accessibilityLabel={label} resizeMode={fit} onLoad={e=>{
   setLoaded(true);const source=e.nativeEvent.source;
   if(source?.width&&source.height)onReady?.(url,source.width,source.height);
  }} onError={()=>setError(true)} style={{width:'100%',height:'100%'}}/>:null;

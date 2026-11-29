@@ -1,4 +1,8 @@
 {
+  "사진 {0}장": "{0} photos",
+  "여행 선택": "Select trips",
+  "이전 지면": "Previous album page",
+  "다음 지면": "Next album page",
   "여행 사진 {0}장": "{0} trip photos",
   "{0} 사진 {1} 정보": "Information for {0}, photo {1}",
   "{0} 수정": "Edit {0}",

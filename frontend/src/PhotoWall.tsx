@@ -1,18 +1,24 @@
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Animated,Easing,Image,Modal,PanResponder,Platform,ScrollView,StyleSheet,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import type {TravelApi} from './api';
 import Text from './FontText';
 import Pressable,{useReducedMotion} from './Feedback';
-import {LocationImprint} from './AlbumPage';
+import {JournalIcon} from './Journal';
+import {bookType,LocationImprint} from './AlbumPage';
 import {IconAction,SocialAvatar,SocialPhoto,failure} from './SocialUI';
 import {msg,t} from './translate';
 import {useThemeColors} from './ThemeContext';
 
 export type PrintPosition={record:string;photo:string;origin:string;back:boolean};
 type Rect={x:number;y:number;width:number;height:number};
+function containedRect(bounds:Rect,ratio:number):Rect{
+ const width=Math.min(bounds.width,bounds.height*ratio),height=width/ratio;
+ return {x:bounds.x+(bounds.width-width)/2,y:bounds.y+(bounds.height-height)/2,width,height};
+}
+export const nativeBackdrop=Platform.OS==='android'&&Number(Platform.Version)>=31;
 export type PrintSource=Rect&{id:string;uri:string;ratio:number};
-export type Print={id:string;record:any;index:number};
+export type Print={id:string;record:any;index:number;count:number};
 type PhotoRow={id:string;travel_record_id:string};
 export function usePrints(api:TravelApi,records:any[],owner?:string){
  const [index,setIndex]=useState<{api:TravelApi;groups:Map<string,string[]>}|null>(null);
@@ -35,7 +41,8 @@ export function usePrints(api:TravelApi,records:any[],owner?:string){
    }
    for(const [table,keys] of Object.entries(pending))for(let i=0;i<keys.length&&live;i+=40){
     const batch=keys.slice(i,i+40);
-    const q=new URLSearchParams({travel_record_id:'in.('+batch.join(',')+')',select:'id,travel_record_id,is_cover,display_order',order:'travel_record_id.asc,is_cover.desc,display_order.asc,id.asc',limit:String(batch.length*5)});
+    // 복구된 이전 여행은 서버 계약상 최대 20장을 가진다.
+    const q=new URLSearchParams({travel_record_id:'in.('+batch.join(',')+')',select:'id,travel_record_id,is_cover,display_order',order:'travel_record_id.asc,is_cover.desc,display_order.asc,id.asc',limit:String(batch.length*20)});
     const photos:PhotoRow[]=await api.request('/rest/v1/'+table+'?'+q);
     for(const photo of photos)next.get(photo.travel_record_id)?.ids.push(photo.id);
    }
@@ -46,7 +53,7 @@ export function usePrints(api:TravelApi,records:any[],owner?:string){
  },[api,input,owner,attempt]);
  const prints=useMemo(()=>records.flatMap(record=>{
   const ids=(index?.api===api?index.groups.get(record.id):undefined)??(record.cover_photo_id?[record.cover_photo_id]:[]);
-  return ids.map((id:string,index:number)=>({record,id,index}));
+  return ids.map((id:string,index:number)=>({record,id,index,count:ids.length}));
  }),[records,api,index]);
  const loading=!error&&records.some(record=>index?.api!==api||!index.groups.has(record.id));
  return {prints,error,retry:()=>retry(x=>x+1),loading};
@@ -54,65 +61,93 @@ export function usePrints(api:TravelApi,records:any[],owner?:string){
 
 export function usePrintLayout(prints:Print[]){
  const {width,fontScale}=useWindowDimensions();
- const cols=width<=340||fontScale>=1.5?1:width>=1000?4:width>=680?3:2;
+ const cols=width<=340||fontScale>=1.5?1:width>=680?3:2;
  return useMemo(()=>{
   const rows:Print[][]=[];
-  const rowSize=cols===1?1:cols*2;
-  for(let i=0;i<prints.length;i+=rowSize)rows.push(prints.slice(i,i+rowSize));
+  for(let i=0;i<prints.length;i+=cols)rows.push(prints.slice(i,i+cols));
   return {cols,rows};
  },[cols,prints]);
 }
 type OpenPrint=(position:PrintPosition,source?:PrintSource)=>void;
-function PrintTile({photo,ratio,api,onOpen,feed}:{photo:Print;ratio:number;api:TravelApi;onOpen:OpenPrint;feed:boolean}){
- const colors=useThemeColors();
- const tile=useRef<View>(null),image=useRef<{uri:string;ratio:number}|null>(null);
+
+export function PrintTile({photo,api,onOpen,feed=false,selected,onSelect,onHold,disabled=false,blurred=false}:{
+ photo:Print;api:TravelApi;onOpen:OpenPrint;feed?:boolean;selected?:boolean;
+ onSelect?:()=>void;onHold?:()=>void;disabled?:boolean;blurred?:boolean;
+}){
+ const c=useThemeColors(),tile=useRef<View>(null),image=useRef<{uri:string;ratio:number}|null>(null);
+ const held=useRef(false),selecting=selected!==undefined;
+ const touchStart=useRef<{x:number;y:number}|null>(null);
+ const dragged=useRef(false);
  const [near,setNear]=useState(Platform.OS!=='web'||typeof IntersectionObserver==='undefined');
  useEffect(()=>{
   if(near||!tile.current)return;
   const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setNear(true);observer.disconnect();}},{rootMargin:'360px'});
   observer.observe(tile.current as unknown as Element);return()=>observer.disconnect();
  },[near]);
- const title=photo.record.title||t('제목 없는 여행');
+ const title=photo.record.title||t('제목 없는 여행'),multiple=photo.count>1;
  function open(){
+  if(held.current){held.current=false;return;}
+  if(selecting){onSelect?.();return;}
   const position={record:photo.record.id,photo:photo.id,origin:photo.id,back:false};
   if(Platform.OS==='web'&&tile.current){
    const host=tile.current as unknown as HTMLElement,img=host.querySelector('img');
    if(img?.complete&&img.naturalWidth&&img.naturalHeight){
-    const {x,y,width,height}=host.getBoundingClientRect();
-    onOpen(position,{id:photo.id,uri:img.currentSrc||img.src,ratio:img.naturalWidth/img.naturalHeight,x,y,width,height});return;
+    const bounds=host.getBoundingClientRect(),ratio=img.naturalWidth/img.naturalHeight;
+    onOpen(position,{id:photo.id,uri:img.currentSrc||img.src,ratio,...containedRect(bounds,ratio)});return;
    }
   }
   const asset=image.current;
   if(!tile.current||!asset){onOpen(position);return;}
-  tile.current.measureInWindow((x,y,width,height)=>onOpen(position,{...asset,id:photo.id,x,y,width,height}));
+  tile.current.measureInWindow((x,y,width,height)=>onOpen(position,{...asset,id:photo.id,...containedRect({x,y,width,height},asset.ratio)}));
  }
- const picture=<View ref={tile} collapsable={false} style={{aspectRatio:ratio}}>
-  <Pressable accessibilityRole="button" nativeID={'print-'+photo.id} accessibilityLabel={msg`${title} 사진 ${photo.index+1} 확대`} onPress={open} style={StyleSheet.absoluteFill}/>
-  {near&&<SocialPhoto api={api} id={photo.id} label={msg`${title} 사진 ${photo.index+1}`} style={StyleSheet.absoluteFill}
-   onReady={(uri,width,height)=>{image.current={uri,ratio:width/height};}}/>}
- </View>;
- if(!feed)return picture;
- return <View testID={'feed-record-'+photo.record.id}>
-  {picture}
-  <View style={{flexDirection:'row',alignItems:'center',gap:6,minHeight:32,paddingHorizontal:2,paddingVertical:5}}>
-   <View style={{width:22,height:22,opacity:.8}}>{near&&<SocialAvatar author={photo.record.author} api={api} size={22}/>}</View>
-   <Text style={{flexShrink:1,fontSize:13,lineHeight:20,color:colors.muted}}>{photo.record.author?.display_name||t('여행자')}</Text>
+ return <View testID={feed?'feed-record-'+photo.record.id:undefined} style={{paddingRight:4,paddingBottom:5}}>
+  {multiple&&<View pointerEvents="none" style={[StyleSheet.absoluteFill,{top:5,left:4,borderWidth:1,borderColor:'#CFC9BA',backgroundColor:'#F4F1E7',borderRadius:2}]}/>}
+  <View style={{borderRadius:2,borderWidth:1,borderColor:selected?'#684533':'#D6D1C6',backgroundColor:'#FFFEFA',padding:6,boxShadow:'1px 2px 4px rgba(53,42,24,0.15)'}}>
+   <Pressable nativeID={'print-'+photo.id} accessibilityRole={selecting?'checkbox':'button'} accessibilityState={selecting?{checked:selected}:undefined} aria-checked={selected}
+    accessibilityLabel={selecting?title:msg`${title} 사진 ${photo.index+1} 확대`} disabled={disabled}
+    onPointerDown={e=>{touchStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};dragged.current=false;}}
+    onPointerMove={e=>{const start=touchStart.current;if(start&&Math.hypot(e.nativeEvent.pageX-start.x,e.nativeEvent.pageY-start.y)>10)dragged.current=true;}}
+    onPointerCancel={()=>{dragged.current=true;touchStart.current=null;}} onPointerUp={()=>{touchStart.current=null;}}
+    onPressIn={()=>{held.current=false;}} onLongPress={onHold&&!selecting?()=>{if(!dragged.current){held.current=true;onHold();}}:undefined} onPress={open}
+    style={StyleSheet.absoluteFill}/>
+   <View ref={tile} collapsable={false} pointerEvents="box-none" style={{aspectRatio:1.32,backgroundColor:'#F4F3ED'}}>
+    {near&&<SocialPhoto api={api} id={photo.id} label={msg`${title} 사진 ${photo.index+1}`} fit="contain" blurRadius={blurred&&!nativeBackdrop?5:0}
+     style={[StyleSheet.absoluteFill,{backgroundColor:'#F4F3ED'}]} onReady={(uri,width,height)=>{image.current={uri,ratio:width/height};}}/>}
+   </View>
+   <View pointerEvents="none" style={{flexDirection:'row',alignItems:'center',gap:5,minHeight:feed?29:15,marginTop:2}}>
+    {feed&&<><View style={{width:22,height:22}}>{near&&<SocialAvatar author={photo.record.author} api={api} size={22}/>}</View>
+     <Text style={{flex:1,color:'#443E37',fontSize:13,fontWeight:'600'}}>{photo.record.author?.display_name||t('여행자')}</Text></>}
+    {multiple&&<View accessible accessibilityLabel={msg`사진 ${photo.count}장`} style={{flexDirection:'row',alignItems:'center',marginLeft:'auto',gap:4}}>
+     <JournalIcon name="stack" size={16} color="#735747"/><Text style={{color:'#694A39',fontSize:12}}>{photo.count}</Text></View>}
+   </View>
+   {selecting&&<View pointerEvents="none" style={{position:'absolute',left:6,top:6,width:24,height:24,borderWidth:1,borderColor:'#36554A',backgroundColor:selected?'#294B41':c.sheet,borderRadius:12,alignItems:'center',justifyContent:'center'}}>
+    {selected&&<JournalIcon name="check" size={17} color="#FFF"/>}</View>}
   </View>
  </View>;
 }
-export function PrintRow({items,cols,api,onOpen,feed=false}:{items:Print[];cols:number;api:TravelApi;onOpen:OpenPrint;feed?:boolean}){
- const columns=feed?cols:Math.min(cols,items.length);
- return <View style={{flexDirection:'row',gap:7,marginBottom:7}}>
-  {Array.from({length:columns},(_,col)=><View key={col} style={{flex:1,minWidth:0,gap:7}}>
-   {[items[col],items[col+columns]].map((photo,row)=>photo&&<PrintTile key={photo.id} photo={photo} ratio={cols===1?1.5:((col+row)%2===0?.93:1.25)} api={api} onOpen={onOpen} feed={feed}/>)}
+
+export function PrintRow({items,cols,api,onOpen,blurred}:{items:Print[];cols:number;api:TravelApi;onOpen:OpenPrint;blurred?:boolean}){
+ const {width}=useWindowDimensions(),wide=width>=1100&&cols===3;
+ return <View style={{width:'100%',maxWidth:wide?900:undefined,alignSelf:'center',flexDirection:'row',gap:wide?54:18,marginBottom:wide?32:24}}>
+  {Array.from({length:cols},(_,col)=><View key={col} style={{flex:1,minWidth:0}}>
+   {items[col]&&<PrintTile key={items[col].id} photo={items[col]} api={api} onOpen={onOpen} feed blurred={blurred}/>}
   </View>)}
  </View>;
 }
 
-export function PrintReader({source,prints,position,onChange,onDetail,api,isPublic=false,onUnavailable,actions,disabled=false}:{source?:PrintSource;prints:Print[];position:PrintPosition;onChange:(p:PrintPosition|null)=>void;onDetail:(r:any)=>void;api:TravelApi;isPublic?:boolean;onUnavailable?:()=>void;actions?:(r:any)=>React.ReactNode;disabled?:boolean}){
+// RN Web의 Modal은 body에 portal을 둔다. 열린 사진 뒤의 앱도 키보드·보조기기 탐색에서 제외한다.
+export function usePrintBackdrop(open:boolean){
+ useLayoutEffect(()=>{
+  if(!open||Platform.OS!=='web')return;
+  const root=document.getElementById('root');
+  if(!root||root.inert)return;
+  root.inert=true;return()=>{root.inert=false;};
+ },[open]);
+}
+export function PrintReader({source,prints,position,onChange,onDetail,api,isPublic=false,region,onUnavailable,actions,disabled=false}:{source?:PrintSource;prints:Print[];position:PrintPosition;onChange:(p:PrintPosition|null)=>void;onDetail:(r:any)=>void;api:TravelApi;isPublic?:boolean;region?:string;onUnavailable?:()=>void;actions?:(r:any)=>React.ReactNode;disabled?:boolean}){
  const family=prints.filter(p=>p.record.id===position.record),index=family.findIndex(p=>p.id===position.photo);
- const current=family[index],c=useThemeColors(),reduced=useReducedMotion(),{width,height,fontScale}=useWindowDimensions();
- const wide=width>=900&&fontScale<1.5&&!position.back,stage=useRef<View>(null);
+ const current=family[index],c=useThemeColors(),reduced=useReducedMotion(),{width,height}=useWindowDimensions();
+ const stage=useRef<View>(null);
  const entry=useRef(new Animated.Value(0)).current,started=useRef(false),closing=useRef(false);
  const [target,setTarget]=useState<Rect|null>(null),[animating,setAnimating]=useState(!!source&&!reduced);
  const direction=useRef(0),turn=useRef(new Animated.Value(1)).current;
@@ -120,8 +155,7 @@ export function PrintReader({source,prints,position,onChange,onDetail,api,isPubl
  function measureStage(){
   stage.current?.measureInWindow((x,y,w,h)=>{
    if(!source||!w||!h){setAnimating(false);return;}
-   const scaledWidth=Math.min(w,h*source.ratio),scaledHeight=scaledWidth/source.ratio;
-   setTarget({x:x+(w-scaledWidth)/2,y:y+(h-scaledHeight)/2,width:scaledWidth,height:scaledHeight});
+   setTarget(containedRect({x,y,width:w,height:h},source.ratio));
   });
  }
  useEffect(()=>{
@@ -157,52 +191,61 @@ export function PrintReader({source,prints,position,onChange,onDetail,api,isPubl
   Animated.timing(entry,{toValue:0,duration:210,easing:Easing.inOut(Easing.cubic),useNativeDriver:false})
    .start(({finished})=>{if(finished)done();});
  }
+ usePrintBackdrop(!!current);
  if(!current)return null;
  const record=current.record,title=record.title||t('제목 없는 여행'),back=position.back;
+ const panelWidth=Math.min(548,width-(width<=340?20:48));
+ const photoHeight=Math.max(82,Math.min(height*.54,height*.92-172,(panelWidth-28)/1.26));
  const ink=c.ink;
  const blend=(field:keyof Rect)=>entry.interpolate({inputRange:[0,1],outputRange:[source![field],target![field]]});
  const flying=!!source&&!reduced&&animating;
 
  return <Modal visible transparent animationType="none" onShow={()=>{if(Platform.OS==='web')document.getElementById('print-info-action')?.focus({preventScroll:true});}} onRequestClose={close}>
-  <SafeAreaView testID="photo-reader" style={{flex:1,backgroundColor:flying?'transparent':c.paper}} {...(Platform.OS==='web'?{onKeyDown:(e:any)=>{
+  <SafeAreaView testID="photo-reader" style={{flex:1,alignItems:'center',justifyContent:'center'}} {...(Platform.OS==='web'?{onKeyDown:(e:any)=>{
    if(e.defaultPrevented)return;
    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1);}
   }}:{})}>
-   <View style={{opacity:flying?0:1,width:'100%',maxWidth:1120,alignSelf:'center',flexDirection:'row',alignItems:'center',paddingHorizontal:12}}>
-    <IconAction icon="close" label={t('닫기')} onPress={close}/>
-    <Text accessibilityLiveRegion="polite" style={{flex:1,textAlign:'center',color:c.muted}}>{index+1} / {family.length}</Text>
-    <View style={{width:50}}/>
+   <View testID="photo-scrim" style={[StyleSheet.absoluteFill,{backgroundColor:'rgba(30,30,27,0.39)'},Platform.OS==='web'&&({backdropFilter:'blur(5px)',WebkitBackdropFilter:'blur(5px)'} as any)]}>
+    <Pressable accessible={false} focusable={false} aria-hidden accessibilityElementsHidden onPress={close} style={StyleSheet.absoluteFill}/>
    </View>
-   <ScrollView keyboardShouldPersistTaps="handled" style={{opacity:flying?0:1}} contentContainerStyle={{flexDirection:wide?'row':'column',width:'100%',maxWidth:wide?1140:860,alignSelf:'center',paddingHorizontal:16,paddingTop:wide?48:12,paddingBottom:32,gap:wide?40:4}}>
-    <View style={wide?{flex:2,minWidth:0}:undefined}>
+   <View testID="enlarged-print" style={{width:panelWidth,maxHeight:'94%',opacity:flying?0:1,backgroundColor:c.sheet,borderWidth:1,borderColor:c.line,borderRadius:3,boxShadow:'0px 12px 38px rgba(31,24,17,0.20)'}}>
+    <View style={{flexDirection:'row',alignItems:'center',gap:6,paddingRight:14}}>
+     <IconAction icon="close" label={t('닫기')} onPress={close}/>
+     {!!region&&<Text style={{flexShrink:1,fontWeight:'600'}}>{region}</Text>}
+     {isPublic&&<><SocialAvatar api={api} author={record.author} size={22}/><Text style={{flexShrink:1,fontSize:13,fontWeight:'600'}}>{record.author?.display_name||t('여행자')}</Text></>}
+     <Text accessibilityLiveRegion="polite" style={{marginLeft:'auto',color:c.muted,fontSize:14}}>{index+1} / {family.length}</Text>
+    </View>
+    <ScrollView keyboardShouldPersistTaps="handled" style={{flexGrow:0}} contentContainerStyle={{paddingHorizontal:12,paddingBottom:6}}>
      <View ref={stage} collapsable={false} onLayout={measureStage} testID="print-surface" {...swipe.panHandlers} {...(Platform.OS==='web'?{onWheel:(e:any)=>{if(Math.abs(e.deltaX)>35&&Math.abs(e.deltaX)>Math.abs(e.deltaY)&&Date.now()-wheelAt.current>250){wheelAt.current=Date.now();move(e.deltaX>0?1:-1);}}}:{})}
-      style={{minHeight:Math.min(height*.55,width*1.12,520),justifyContent:'center',...(Platform.OS==='web'?{touchAction:'pan-y' as const}:{})}}>
-      {back?<Animated.View role="group" accessibilityLabel={t('사진 정보')} style={{minHeight:Math.min(height*.55,width*1.12,520),backgroundColor:c.warm,padding:20,gap:13,opacity:turn,transform:[{perspective:900},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:['65deg','0deg']})}]}}>
+      style={{height:photoHeight,justifyContent:'center',...(Platform.OS==='web'?{touchAction:'pan-y' as const}:{})}}>
+      {back?<Animated.View role="group" accessibilityLabel={t('사진 정보')} style={{height:photoHeight,opacity:turn,transform:[{perspective:900},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:['65deg','0deg']})}]}}>
+       <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{flex:1}} contentContainerStyle={{flexGrow:1,padding:width<360?10:18,gap:12}}>
        <Pressable accessible={false} focusable={false} aria-hidden accessibilityElementsHidden onPress={flip} style={StyleSheet.absoluteFill}/>
-       <View pointerEvents="none" style={{width:28,height:2,backgroundColor:'#805C48'}}/>
-       <Text pointerEvents="none" accessibilityRole="header" style={{fontSize:27,lineHeight:36,fontWeight:'700',color:ink}}>{title}</Text>
+       <Text pointerEvents="none" accessibilityRole="header" style={{fontFamily:bookType,fontSize:26,lineHeight:35,fontWeight:'700',color:ink}}>{title}</Text>
        {!!record.content&&<Text pointerEvents="none" style={{fontSize:16,lineHeight:25,color:ink}}>{record.content}</Text>}
-       <View pointerEvents="none" style={{gap:4}}><Text style={{color:c.muted,fontSize:13}}>{t('여행 기간')}</Text><Text style={{fontSize:16}}>{record.start_date}{record.end_date&&record.end_date!==record.start_date?' — '+record.end_date:''}</Text></View>
-       <LocationImprint recordId={record.id} place={record.locations} api={isPublic?api:undefined} onUnavailable={onUnavailable}/>
-      </Animated.View>:<Animated.View style={{transform:[{perspective:900},{translateX:turn.interpolate({inputRange:[0,1],outputRange:[direction.current*50,0]})},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:[direction.current?'0deg':'-65deg','0deg']})}],height:Math.min(height*.55,width*1.12,520),opacity:turn}}>
-       <SocialPhoto key={current.id} api={api} id={current.id} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={StyleSheet.absoluteFill}
+       <View pointerEvents="none" style={{marginTop:8,borderTopWidth:1,borderColor:c.line,paddingTop:12,gap:4}}><Text style={{color:c.muted,fontSize:13}}>{t('여행 기간')}</Text><Text style={{fontSize:16}}>{record.start_date}{record.end_date&&record.end_date!==record.start_date?' — '+record.end_date:''}</Text></View>
+       <LocationImprint postcard={!isPublic} recordId={record.id} place={record.locations} api={isPublic?api:undefined} onUnavailable={onUnavailable}/>
+       {actions?.(record)}
+       </ScrollView>
+      </Animated.View>:<Animated.View style={{transform:[{perspective:900},{translateX:turn.interpolate({inputRange:[0,1],outputRange:[direction.current*50,0]})},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:[direction.current?'0deg':'-65deg','0deg']})}],height:photoHeight,opacity:turn}}>
+       <SocialPhoto key={current.id} api={api} id={current.id} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={[StyleSheet.absoluteFill,{backgroundColor:c.warm}]}
         frame={image=><Pressable accessible={false} focusable={false} onPress={flip} style={{flex:1}}>{image}</Pressable>}/>
       </Animated.View>}
      </View>
      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
       <IconAction icon="back" label={t('이전 사진')} disabled={index===0} onPress={()=>move(-1)}/>
-      <View aria-hidden style={{flexDirection:'row',gap:5}}>{family.map((p,i)=><View key={p.id} style={{width:index===i?12:4,height:4,borderRadius:2,backgroundColor:index===i?ink:c.line}}/>)}</View>
+      <Pressable nativeID="print-info-action" accessibilityRole="button" aria-expanded={back} accessibilityState={{expanded:back}} onPress={flip} style={{flexShrink:1,justifyContent:'center',paddingHorizontal:8}}>
+       <Text style={{fontSize:14,fontWeight:'600',textAlign:'center'}}>{back?t('사진 앞면 보기'):t('사진 정보 보기')}</Text>
+      </Pressable>
       <IconAction icon="next" label={t('다음 사진')} disabled={index===family.length-1} onPress={()=>move(1)}/>
      </View>
-    </View>
-    <View style={wide?{flex:1,minWidth:0,paddingTop:20,gap:12}:undefined}>
-     <Pressable nativeID="print-info-action" accessibilityRole="button" aria-expanded={back} accessibilityState={{expanded:back}} onPress={flip} style={{alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:8}}><Text style={{fontSize:15,fontWeight:'500'}}>{back?t('사진 앞면 보기'):t('사진 정보 보기')}</Text></Pressable>
-    {actions?.(record)}
-    <Pressable accessibilityRole="button" accessibilityLabel={t('상세 보기')} disabled={disabled} onPress={()=>onDetail(record)} style={{alignSelf:'flex-start',justifyContent:'center',paddingHorizontal:8}}><Text style={{fontWeight:'600'}}>{t('상세 보기')}   ›</Text></Pressable>
-    </View>
-   </ScrollView>
+     <View style={{minHeight:51,justifyContent:'center',borderTopWidth:1,borderColor:back?c.line:'transparent'}}>
+      {back&&<Pressable accessibilityRole="button" accessibilityLabel={t('상세 보기')} disabled={disabled} onPress={()=>onDetail(record)} style={{alignSelf:'flex-end',justifyContent:'center',paddingHorizontal:8}}><Text style={{fontWeight:'600'}}>{t('상세 보기')}   ›</Text></Pressable>}
+     </View>
+    </ScrollView>
+   </View>
    {!reduced&&target&&source&&<Animated.View testID={flying?"print-transition":undefined} pointerEvents="none" aria-hidden style={{position:'absolute',opacity:flying?1:0,left:blend('x'),top:blend('y'),width:blend('width'),height:blend('height'),overflow:'hidden'}}>
-    <Image accessible={false} source={{uri:source.uri}} resizeMode="cover" style={StyleSheet.absoluteFill}/>
+    <Image accessible={false} source={{uri:source.uri}} resizeMode="contain" style={StyleSheet.absoluteFill}/>
    </Animated.View>}
   </SafeAreaView>
  </Modal>;

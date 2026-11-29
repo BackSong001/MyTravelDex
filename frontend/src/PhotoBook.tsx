@@ -1,163 +1,111 @@
-import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
-import {Animated,Easing,Image,PanResponder,Platform,StyleSheet,View,useWindowDimensions} from 'react-native';
-import Svg,{ClipPath,Defs,G,Image as SvgImage,LinearGradient,Path,Rect,Stop} from 'react-native-svg';
-import Pressable,{useReducedMotion} from './Feedback';
+import React,{useEffect,useRef,useState} from 'react';
+import {Modal,Platform,ScrollView,StyleSheet,View,useWindowDimensions} from 'react-native';
 import Text from './FontText';
-import {bookType,LocationImprint,PaperSkeleton} from './AlbumPage';
-import {IconAction} from './SocialUI';
-import {JournalIcon} from './Journal';
+import {bookType} from './AlbumPage';
+import {PrintReader,PrintTile,nativeBackdrop,usePrintBackdrop,type Print,type PrintSource} from './PhotoWall';
+import {Action,IconAction} from './SocialUI';
 import {useThemeColors} from './ThemeContext';
 import {msg,t} from './translate';
-import type {Print} from './PhotoWall';
+import type {ArchiveActions,ArchivePosition} from './RegionalArchive';
 import type {TravelApi} from './api';
+import type {JournalOperation} from './bulkJournal';
 
-type Turn={from:string;to:string;step:number};
-type Side='left'|'right';
-type Props={
- api:TravelApi;pages:Print[];photo?:string;back:boolean;
- onChange:(photo:string,back:boolean)=>void;onDetail:(record:any)=>void;onExit:()=>void;
+type Props=ArchiveActions&{
+ api:TravelApi;items:any[];photos:Print[];owner?:string;position:ArchivePosition;
+ onPosition:(p:ArchivePosition)=>void;onExit:()=>void;children:React.ReactNode;
 };
 
-// 양쪽 반장은 같은 사진의 좌표계를 공유한다. 제본선에서 크롭이 다시 시작되지 않는다.
-function Leaf({uri,w,h,side}:{uri?:string;w:number;h:number;side?:Side}){
- const id=useId().replace(/[^a-zA-Z0-9]/g,'');
- const half=w/2,edge=Math.min(13,h*.045),bend=h*.029;
- const shape=`M 0 ${edge} Q 0 0 ${edge} 1 Q ${w*.26} 0 ${half} ${bend} Q ${w*.74} 0 ${w-edge} 1 Q ${w} 0 ${w} ${edge} V ${h-edge} Q ${w} ${h} ${w-edge} ${h-1} Q ${w*.73} ${h} ${half} ${h-bend} Q ${w*.27} ${h} ${edge} ${h-1} Q 0 ${h} 0 ${h-edge} Z`;
- return <Svg accessible={false} width={side?half:w} height={h} viewBox={`${side==='right'?half:0} 0 ${side?half:w} ${h}`}>
-  <Defs>
-   <ClipPath id={'leaf'+id}><Path d={shape}/></ClipPath>
-   <LinearGradient id={'crease'+id} x1="0%" x2="100%" y1="0%" y2="0%">
-    <Stop offset="0" stopColor="#FFF8E9" stopOpacity=".04"/><Stop offset=".43" stopColor="#fff" stopOpacity=".02"/>
-    <Stop offset=".498" stopColor="#34271D" stopOpacity=".23"/><Stop offset=".504" stopColor="#FFFAEE" stopOpacity=".12"/>
-    <Stop offset=".58" stopColor="#fff" stopOpacity="0"/><Stop offset="1" stopColor="#2F2115" stopOpacity=".04"/>
-   </LinearGradient>
-  </Defs>
-  <G clipPath={'url(#leaf'+id+')'}>
-   <Rect width={w} height={h} fill="#ECE7DB"/>
-   {!!uri&&<SvgImage href={{uri}} x={0} y={0} width={w} height={h} preserveAspectRatio="xMidYMid slice"/>}
-   <Rect width={w} height={h} fill={'url(#crease'+id+')'}/>
-  </G>
-  <Path d={shape} fill="none" stroke="#483A2D" strokeWidth=".8"/>
- </Svg>;
-}
-
-function usePageImages(api:TravelApi,prev?:string,id?:string,next?:string){
- const cache=useMemo(()=>new Map<string,Promise<string>>(),[api]);
- const [state,setState]=useState<{api:TravelApi;urls:Record<string,string|null>}>({api,urls:{}});
- const [attempt,repeat]=useState(0);
- useEffect(()=>{
-  let active=true;
-  const wanted=[prev,id,next].filter((key):key is string=>!!key);
-  for(const key of cache.keys())if(!wanted.includes(key))cache.delete(key);
-  setState(s=>({api,urls:Object.fromEntries(Object.entries(s.api===api?s.urls:{}).filter(([key])=>wanted.includes(key)))}));
-  for(const key of wanted){
-   let asset=cache.get(key);
-   if(!asset){
-    asset=api.photoUrl(key).then(async uri=>{await new Promise<void>((ok,fail)=>Image.getSize(uri,()=>ok(),fail));return uri;});
-    cache.set(key,asset);
-   }
-   const publish=(uri:string|null)=>{if(active)setState(s=>({api,urls:{...s.urls,[key]:uri}}));};
-   void asset.then(publish,()=>publish(null));
-  }
-  return()=>{active=false;};
- },[api,cache,prev,id,next,attempt]);
- return {urls:state.api===api?state.urls:{},retry:()=>{if(id){cache.delete(id);repeat(n=>n+1);}}};
-}
-
-export default function PhotoBook({api,pages,photo,back,onChange,onDetail,onExit}:Props){
- const c=useThemeColors(),{height}=useWindowDimensions(),reduced=useReducedMotion();
- const [available,setAvailable]=useState(0);
- const index=Math.max(0,pages.findIndex(p=>p.id===photo)),page=pages[index];
- const {urls,retry}=usePageImages(api,pages[index-1]?.id,page?.id,pages[index+1]?.id);
- const [turn,setTurn]=useState<Turn|null>(null),lock=useRef(false),progress=useRef(new Animated.Value(0)).current;
- const live=useRef({page,api,onChange});live.current={page,api,onChange};
- const ignoreTap=useRef(false),lastWheel=useRef(0);
- useEffect(()=>()=>{progress.stopAnimation();lock.current=false;},[api,page?.id,reduced,progress]);
- useEffect(()=>{setTurn(null);lock.current=false;},[api,page?.id,reduced]);
- function move(step:number){
-  const next=pages[index+step];
-  if(!page||!next||lock.current)return;
-  if(reduced){onChange(next.id,false);return;}
-  lock.current=true;progress.setValue(0);setTurn({from:page.id,to:next.id,step});
-  Animated.timing(progress,{toValue:1,duration:360,easing:Easing.inOut(Easing.cubic),useNativeDriver:Platform.OS!=='web'}).start(({finished})=>{
-   if(finished&&live.current.page?.id===page.id&&live.current.api===api)live.current.onChange(next.id,false);
-   lock.current=false;setTurn(null);
-  });
+export default function PhotoBook({api,items,photos,owner,position,onPosition,onExit,onBulk,onOpen,onVisibility,visibilityBusy,visibilityErrors,children}:Props){
+ const c=useThemeColors(),{width}=useWindowDimensions(),wide=width>=820;
+ const [selecting,setSelecting]=useState(false),[selected,select]=useState<string[]>([]);
+ const [pending,confirm]=useState<JournalOperation|null>(null),[working,work]=useState(false),[message,report]=useState('');
+ const live=useRef(true),locked=useRef(false),source=useRef<PrintSource|undefined>(undefined);
+ useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
+ const covers=photos.filter(p=>p.index===0);
+ const page=Math.floor(Math.max(0,covers.findIndex(p=>p.record.id===position.anchor))/3),pages=Math.ceil(covers.length/3);
+ const targets=items.filter(r=>owner&&r.owner_id===owner&&selected.includes(r.id));
+ function toggle(id:string){
+  if(locked.current||pending)return;
+  setSelecting(true);select(ids=>ids.includes(id)?ids.filter(key=>key!==id):[...ids,id]);report('');
  }
- const moveRef=useRef(move);moveRef.current=move;
- const swipe=useMemo(()=>PanResponder.create({
-  onMoveShouldSetPanResponderCapture:(_,g)=>Math.abs(g.dx)>14&&Math.abs(g.dx)>Math.abs(g.dy)*1.55,
-  onPanResponderGrant:()=>{ignoreTap.current=true;},
-  onPanResponderRelease:(_,g)=>{if(Math.abs(g.dx)>=38)moveRef.current(g.dx<0?1:-1);},
- }),[]);
- const ready=!!page;
- useEffect(()=>{
-  if(!ready||Platform.OS!=='web')return;
-  const frame=requestAnimationFrame(()=>document.getElementById('book-info')?.focus({preventScroll:true}));
-  return()=>cancelAnimationFrame(frame);
- },[ready]);
- if(!page)return null;
- const record=page.record,title=record.title||t('제목 없는 여행');
- const uri=urls[page.id],w=Math.min(676,Math.max(0,available*.72)),h=w/(available>=650?1.55:1.2);
- const sheet=turn?.from===page.id?turn:null;
- const flip=()=>{if(!lock.current)onChange(page.id,!back);};
- const label=back?t('사진 앞면 보기'):t('사진 정보 보기');
- return <View testID="open-photo-book" onLayout={e=>setAvailable(e.nativeEvent.layout.width)} style={{alignItems:'center',paddingTop:Math.min(104,height*.103),paddingBottom:36}}
-  {...(Platform.OS==='web'?{onKeyDown:(e:any)=>{
-   if(e.defaultPrevented)return;
-   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(e.key==='ArrowLeft'?-1:1);}
-   if(e.key==='Escape'){e.preventDefault();if(back)onChange(page.id,false);else onExit();}
-  }}:{})}>
-  {w>0&&<View testID="print-surface" {...swipe.panHandlers} onTouchStart={()=>{ignoreTap.current=false;}}
-   {...(Platform.OS==='web'?{onWheel:(e:any)=>{
-    if(Math.abs(e.deltaX)<=35||Math.abs(e.deltaX)<=Math.abs(e.deltaY)||Date.now()-lastWheel.current<360)return;
-    lastWheel.current=Date.now();move(e.deltaX>0?1:-1);
-   }}:{})}
-   style={{width:'100%',minHeight:h+32,alignItems:'center',justifyContent:'center',...(Platform.OS==='web'?{touchAction:'pan-y' as const}:{})}}>
-   {back&&!sheet?<View role="group" accessibilityLabel={t('사진 정보')} style={{width:'100%',maxWidth:660,padding:24,backgroundColor:c.warm,gap:16,minHeight:h}}>
-    <View style={{width:34,height:2,backgroundColor:'#754331'}}/>
-    <Text accessibilityRole="header" style={{fontSize:26,fontWeight:'700',fontFamily:bookType}}>{title}</Text>
-    {!!record.content&&<Text style={{fontSize:16,lineHeight:25}}>{record.content}</Text>}
-    <Text style={{marginTop:12,color:c.muted}}>{t('여행 기간')}</Text><Text>{record.start_date}{record.end_date!==record.start_date?' — '+record.end_date:''}</Text>
-    <LocationImprint recordId={record.id} place={record.locations} postcard/>
-    <Pressable accessible={false} focusable={false} onPress={()=>{if(!ignoreTap.current)flip();}} style={StyleSheet.absoluteFill}/>
-   </View>:<View style={{width:w,height:h,alignItems:'center',justifyContent:'center'}}>
-    {(['left','right'] as const).map(side=>{
-     return <React.Fragment key={side}>
-      {[2,1].map(depth=><View key={depth} style={{position:'absolute',width:w*(1+.10*depth),height:h*(.94-.05*depth),backgroundColor:depth===2?'#EAE6DC':'#F6F3EC',borderColor:'#80776B',borderWidth:1,borderRadius:10,[side]:-w*(.06+.057*depth)}}/>)}
-     </React.Fragment>;
-    })}
-    {[-1,1].map(dir=>{const neighbor=pages[index+dir],url=neighbor&&urls[neighbor.id];return url&&<Image key={dir} accessible={false} resizeMode="cover" source={{uri:url}} style={{position:'absolute',left:w*.09*dir,width:w,height:h*.94,borderWidth:1,borderColor:'#847767',borderRadius:9}}/>;})}
-    <View accessibilityRole={uri?'image':undefined} accessibilityLabel={uri?msg`${title} 사진 ${page.index+1}`:undefined} testID={uri?'book-image':undefined} style={{width:w,height:h,flexDirection:'row',shadowColor:'#322719',shadowOpacity:.23,shadowRadius:7,shadowOffset:{width:0,height:5}}}>
-     {sheet?(['left','right'] as const).map(side=>{
-      const held=side===(sheet.step>0?'left':'right');
-      return <Leaf key={side} side={side} uri={urls[held?sheet.from:sheet.to]??undefined} w={w} h={h}/>;
-     }):<Leaf uri={uri??undefined} w={w} h={h}/>}
-     {sheet&&<View testID="turning-leaf" pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {[false,true].map(incoming=>{
-       const side:Side=incoming===(sheet.step>0)?'left':'right';
-       const right=side==='right',edgeOn=right?'-90deg':'90deg';
-       const angles=incoming?[edgeOn,edgeOn,'0deg']:['0deg',edgeOn,edgeOn];
-       const rotateY=progress.interpolate({inputRange:[0,.5,1],outputRange:angles});
-       return <Animated.View key={side} style={{position:'absolute',left:right?w/2:0,top:0,width:w/2,height:h,transformOrigin:right?'left center':'right center',transform:[{perspective:w*2},{rotateY}]}}>
-        <Leaf side={side} uri={urls[incoming?sheet.to:sheet.from]??undefined} w={w} h={h}/>
-       </Animated.View>;
-      })}
-     </View>}
-    </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={msg`${title} 사진 ${page.index+1} 정보`} onPressIn={()=>{ignoreTap.current=false;}} onPress={()=>{if(!ignoreTap.current)flip();}} style={StyleSheet.absoluteFill}/>
-    {uri===undefined&&<View pointerEvents="none" style={{position:'absolute',width:'72%'}}><PaperSkeleton label={t('사진 불러오는 중')}/></View>}
-    {uri===null&&<View style={{position:'absolute',padding:8,backgroundColor:c.paper}}><Text accessibilityRole="alert">{t('사진을 불러오지 못했어요.')}</Text><Pressable accessibilityRole="button" onPress={retry} style={{justifyContent:'center'}}><Text>{t('사진 다시 불러오기')}</Text></Pressable></View>}
-   </View>}
-  </View>}
-  <View style={{marginTop:Math.min(72,height*.065),flexDirection:'row',alignItems:'center',gap:14}}>
-   <IconAction icon="back" label={t('이전 사진')} disabled={!index||!!sheet} onPress={()=>move(-1)}/>
-   <Text accessibilityLiveRegion="polite" style={{fontFamily:bookType,fontSize:15,color:c.muted}}>{index+1} / {pages.length}</Text>
-   <IconAction icon="next" label={t('다음 사진')} disabled={index===pages.length-1||!!sheet} onPress={()=>move(1)}/>
+ function cancelSelection(){if(locked.current)return;setSelecting(false);select([]);confirm(null);report('');}
+ async function run(){
+  if(!pending||locked.current||!targets.length)return;
+  locked.current=true;work(true);
+  try{
+   const {done,failed}=await onBulk(targets.map(r=>r.id),pending);
+   if(!live.current)return;
+   select(failed);confirm(null);report(failed.length?msg`${done.length}개 완료 · ${failed.length}개를 다시 시도해 주세요.`:msg`${done.length}개 완료`);
+  }catch{if(live.current){confirm(null);report(t('처리 결과를 확인하지 못했어요. 다시 시도해 주세요.'));}}
+  finally{locked.current=false;if(live.current)work(false);}
+ }
+ function turn(delta:number){
+  const target=covers[(page+delta)*3];if(target)onPosition({...position,anchor:target.record.id});
+ }
+ usePrintBackdrop(!!pending);
+ const reader=position.reader;
+ return <View style={{alignSelf:'center',width:'100%',maxWidth:844,gap:12,filter:nativeBackdrop&&(reader||pending)?'blur(5px)':undefined}}>
+  <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+   <IconAction icon={selecting?'close':'back'} disabled={working} label={t(selecting?'관리 닫기':'여행도감으로')} onPress={selecting?cancelSelection:onExit}/>
+   <Text accessibilityRole="header" accessibilityLabel={selecting?t('여행 선택'):msg`${position.region} 사진첩`} style={{flex:1,fontFamily:bookType,fontSize:wide?32:24,fontWeight:'700'}}>{selecting?t('여행 선택'):position.region}</Text>
+   {!selecting&&items.some(r=>owner&&r.owner_id===owner)&&<IconAction icon="select" label={t('사진첩 관리')} onPress={()=>setSelecting(true)}/>}
   </View>
-  <Pressable nativeID="book-info" accessibilityRole="button" accessibilityLabel={label} accessibilityState={{expanded:back}} onPress={flip} style={{flexDirection:'row',alignItems:'center',gap:8,marginTop:12,paddingHorizontal:12}}>
-   <JournalIcon name={back?'album':'map'} size={18}/><Text style={{fontSize:14}}>{back?t('사진 앞면'):t('사진 정보')}</Text>
-  </Pressable>
-  {back&&<Pressable accessibilityRole="button" onPress={()=>onDetail(record)} style={{justifyContent:'center'}}><Text>{t('상세 보기')}</Text></Pressable>}
+  {children}
+  {!!covers.length&&<View testID="album-paper" style={{backgroundColor:'#FAF8EF',borderRadius:4,borderWidth:1,borderBottomWidth:4,borderColor:'#D4CFBF',paddingHorizontal:wide?'12%':14,paddingVertical:wide?28:20,gap:wide?24:32}}>
+   <View pointerEvents="none" style={{position:'absolute',top:5,bottom:4,left:5,width:1,backgroundColor:'#E4DED1'}}/>
+   {covers.slice(page*3,page*3+3).map((photo,index)=>{
+    const r=photo.record,place=r.locations,placeName=place?.place_name||place?.address||place?.city_name||place?.region_name;
+    const owned=!!owner&&r.owner_id===owner,reverse=index===1;
+    const date=r.created_at?new Date(r.created_at):null;
+    return <View key={r.id} testID={'album-record-'+r.id} style={{flexDirection:reverse?'row-reverse':'row',alignItems:'center',justifyContent:'space-between',minHeight:wide?188:150,columnGap:wide?52:18}}>
+     <View style={{width:wide?'43%':'49%',maxWidth:220}}>
+      <PrintTile photo={photo} api={api} selected={selecting&&owned?selected.includes(r.id):undefined} onSelect={()=>toggle(r.id)}
+       onHold={owned?()=>toggle(r.id):undefined} disabled={working||!!pending||(selecting&&!owned)} blurred={Platform.OS!=='web'&&!!reader}
+       onOpen={(p,img)=>{source.current=img;onPosition({...position,anchor:r.id,reader:p});}}/>
+     </View>
+     <View style={{flex:1,minWidth:0,gap:4}}>
+      {date&&Number.isFinite(date.getTime())&&<><Text style={{fontSize:12,color:'#665F54'}}>{t('작성')}</Text>
+       <Text style={{fontSize:14,color:'#5E584F',fontVariant:['tabular-nums']}}>{[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('. ')}</Text></>}
+      {!!placeName&&<Text style={{fontSize:wide?22:17,color:'#332D26',fontWeight:'700',fontFamily:bookType}}>{placeName}</Text>}
+     </View>
+    </View>;
+   })}
+  </View>}
+  {(pages>1||(!selecting&&pages===1))&&<View style={{flexDirection:'row',justifyContent:'center',alignItems:'center',gap:12}}>
+   <IconAction icon="back" label={t('이전 지면')} disabled={page===0||!!pending||working} onPress={()=>turn(-1)}/>
+   <Text accessibilityLiveRegion="polite" style={{color:c.muted}}>{page+1} / {pages}</Text>
+   <IconAction icon="next" label={t('다음 지면')} disabled={page===pages-1||!!pending||working} onPress={()=>turn(1)}/>
+  </View>}
+  {selecting&&<View style={{gap:6,borderTopWidth:1,borderColor:c.line,paddingTop:4}}>
+   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
+    <Text accessibilityLiveRegion="polite" style={{flex:1,fontSize:17,fontWeight:'700'}}>{msg`선택한 내 여행 ${targets.length}건`}</Text>
+    <IconAction icon="lock" label={t('선택 비공개')} disabled={!targets.length||working} onPress={()=>confirm('private')}/>
+    <IconAction icon="trash" label={t('선택 삭제')} color={c.error} disabled={!targets.length||working} onPress={()=>confirm('delete')}/>
+   </View>
+   {!!message&&<Text accessibilityLiveRegion="polite">{message}</Text>}
+  </View>}
+  {!!pending&&<Modal transparent visible animationType="none" onRequestClose={()=>{if(!locked.current)confirm(null);}}>
+   <View style={{flex:1,alignItems:'center',justifyContent:'center',padding:20}}>
+    <View style={[StyleSheet.absoluteFill,{backgroundColor:'rgba(30,30,27,.40)'},Platform.OS==='web'&&({backdropFilter:'blur(5px)'} as any)]}/>
+    <View style={{maxHeight:'88%',width:'100%',maxWidth:440,backgroundColor:c.sheet,padding:20,gap:16}}>
+     <Text accessibilityRole="header" style={{fontFamily:bookType,fontSize:23,fontWeight:'700'}}>{pending==='delete'?msg`선택한 여행 ${targets.length}개를 삭제할까요?`:msg`선택한 여행 ${targets.length}개를 비공개로 바꿀까요?`}</Text>
+     {pending==='delete'&&<Text style={{color:c.error}}>{t('삭제한 여행과 사진은 복구할 수 없어요.')}</Text>}
+     <ScrollView style={{flexGrow:0,borderTopWidth:1,borderColor:c.line}} contentContainerStyle={{paddingVertical:12,gap:7}}>
+      {targets.map(r=><Text key={r.id} style={{fontWeight:'600'}}>{r.title||t('제목 없는 여행')}</Text>)}
+     </ScrollView>
+     <View style={{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',gap:8}}>
+      <Action label={t('취소')} disabled={working} onPress={()=>confirm(null)}/>
+      <Action primary destructive={pending==='delete'} label={t(pending==='delete'?'삭제 확인':'비공개 확인')} disabled={working||!targets.length} onPress={()=>void run()}/>
+     </View>
+    </View>
+   </View>
+  </Modal>}
+  {reader&&<PrintReader region={position.region} source={source.current} api={api} prints={photos} position={reader} onChange={next=>onPosition({...position,reader:next})} onDetail={onOpen}
+   actions={r=>owner&&r.owner_id===owner?<View style={{flexDirection:'row',gap:8,alignItems:'center',justifyContent:'center',flexWrap:'wrap'}}>
+    <IconAction icon="write" label={msg`${r.title||t('제목 없는 여행')} 수정`} onPress={()=>onOpen(r,'edit')}/>
+    <Action disabled={visibilityBusy.has(r.id)} label={visibilityErrors[r.id]?t('다시 시도'):r.visibility==='private'?t('공개로 변경'):t('비공개로 변경')} onPress={()=>onVisibility(r,visibilityErrors[r.id]?.target??(r.visibility==='private'?'public':'private'))}/>
+    <IconAction icon="trash" color={c.error} label={msg`${r.title||t('제목 없는 여행')} 삭제`} onPress={()=>onOpen(r,'delete')}/>
+    {!!visibilityErrors[r.id]&&<Text accessibilityRole="alert" style={{color:c.error}}>{visibilityErrors[r.id].message}</Text>}
+   </View>:null}/>}
  </View>;
 }

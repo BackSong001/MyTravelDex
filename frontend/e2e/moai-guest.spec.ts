@@ -112,7 +112,7 @@ test('썸네일 서명 응답을 기다리는 동안에도 공개 여행 상세�
   await page.getByRole('tab',{name:'피드',exact:true}).click();
   const card=page.getByTestId('feed-record-'+record.id);
   await expect(card.getByText('사진 불러오는 중',{exact:true})).toBeVisible();
-  await card.getByRole('button',{name:/사진 1 확대$/}).click();await page.getByTestId('photo-reader').getByRole('button',{name:'상세 보기'}).click();
+  await card.getByRole('button',{name:/사진 1 확대$/}).click();await page.getByTestId('photo-reader').getByRole('button',{name:'사진 정보 보기'}).click();await page.getByTestId('photo-reader').getByRole('button',{name:'상세 보기'}).click();
   await expect(page.getByTestId('photo-gallery')).toBeVisible();
   await expect(page.getByText('2023-10-12 — 2023-10-12')).toBeVisible();
  }finally{signing.release();}
