@@ -28,7 +28,9 @@ test('TC-PHOTO-MAP-001 same friend reentry preserves selected feed and owner ser
  await login(page,user.email,user.password);
  for(let i=0;i<2;i++){
   await page.getByRole('button',{name:'친구',exact:true}).click();
-  await page.getByRole('button',{name:/지도 친구 지도 선택/}).click();
+  const toggle=page.getByRole('switch',{name:'지도 친구 지도 표시'});
+  if(!i)await toggle.click();else await expect(toggle).toBeChecked();
+  await page.getByRole('button',{name:'닫기',exact:true}).click();
   await expect(page.getByTestId('map-photo-friend-record')).toBeVisible();
   await expect(page.getByRole('button',{name:'친구',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:/표시 범위/})).toHaveCount(0);
  }

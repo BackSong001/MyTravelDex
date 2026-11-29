@@ -1,4 +1,5 @@
 import {t,msg} from './translate';
+import {friendLimit,friendPalette,type FriendColors} from './mapFriends';
 import {regions} from './regions';
 import {useThemeColors,useThemeStyles,type ThemeColors} from './ThemeContext';
 import Pressable from './Feedback';
@@ -210,12 +211,12 @@ export function ProfileSetupGate({session,onLogout,onRegistered}:{onRegistered:(
  </View></ScrollView></Modal>;
 }
 
-type FriendsProps = Props & {mapOnly?:boolean; selectedOwner?:string;onMap?: (ownerId: string, name?:string) => void; inviteCode?: string; onInviteHandled?: () => void};
+type FriendsProps = Props & {mapOnly?:boolean; mapColors?:FriendColors;onMapAvailable?:(ids:string[])=>void;onColor?:(id:string,color:string)=>void;onMap?: (ownerId: string, name?:string) => void; inviteCode?: string; onInviteHandled?: () => void};
 export function Friends(props: FriendsProps) {
   return <FriendsList key={props.session?.user?.id ?? 'guest'} {...props}/>;
 }
 
-function FriendsList({session, onChanged, onMap, inviteCode, onInviteHandled,mapOnly=false,selectedOwner}: FriendsProps) {
+function FriendsList({session, onChanged, onMap, inviteCode, onInviteHandled,mapOnly=false,mapColors={},onColor,onMapAvailable}: FriendsProps) {
  const c=useThemeColors();
  const s=useThemeStyles(makeStyles);
   const owner = session?.user?.id as string | undefined;
@@ -261,10 +262,15 @@ function FriendsList({session, onChanged, onMap, inviteCode, onInviteHandled,map
         if (!active.current || request !== listRequest.current) return;
         const ids = people.slice(i, i + 20);
         if (!ids.every(id => uuid.test(id))) throw new Error(t('팔로잉 정보를 확인하지 못했습니다.'));
-        profiles.push(...await api.listPages(path('user_directory', {select: authorFields, id: `in.(${ids.join(',')})`,order:'id.asc'})));
+        profiles.push(...await api.listPages(path(mapOnly?'listed_travelers':'user_directory', {select: authorFields, id: `in.(${ids.join(',')})`,order:'id.asc'})));
       }
       if (!active.current || request !== listRequest.current) return;
       setFollows(rows); setConnections(relationships); setAuthors(Object.fromEntries(profiles.map(profile => [profile.id, profile]))); setLoaded(true);
+      if(mapOnly&&onMapAvailable){
+        const permitted=new Set(profiles.map(profile=>profile.id));
+        const related=[...rows.map(row=>row.followee_id),...relationships.filter(row=>row.status==='accepted').map(row=>row.requester_id===owner?row.recipient_id:row.requester_id)];
+        onMapAvailable(related.filter(id=>permitted.has(id)));
+      }
     } catch (error) {if (active.current && request === listRequest.current) setListError(message(error));}
     finally {if (active.current && request === listRequest.current) setLoading(false);}
   }
@@ -373,7 +379,21 @@ function FriendsList({session, onChanged, onMap, inviteCode, onInviteHandled,map
     return <View style={{gap:12}}>
       {(loading||!loaded&&!listError)&&<ActivityIndicator accessibilityLabel={t("친구 목록 불러오는 중")} color={c.sea}/>}
       {!!listError&&<><Notice error>{listError}</Notice><Button label={t("친구 목록 다시 불러오기")} onPress={()=>void loadFollows()} disabled={loading} secondary/></>}
-      {loaded&&!loading&&!listError&&<><View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>{ids.map(id=><Pressable key={id} accessibilityRole="button" accessibilityLabel={msg`${authors[id]?.display_name||t('여행자')} 지도 선택 · ${authors[id]?.user_code||id}`} accessibilityState={{selected:selectedOwner===id}} onPress={()=>onMap?.(id,authors[id]?.display_name||t('여행자'))} style={{width:80,alignItems:'center',gap:6,padding:4}}><View style={{borderRadius:28,padding:3,borderWidth:2,borderColor:selectedOwner===id?c.primary:'transparent'}}><Avatar url={authors[id]?.avatar_url} size={48}/></View><Text numberOfLines={2} style={{textAlign:'center',color:c.ink,fontSize:13}}>{authors[id]?.display_name||t('여행자')}</Text></Pressable>)}</View>{!ids.length&&<Notice>{t("친구나 팔로우한 여행자가 없어요. 친구 관리에서 추가해 주세요.")}</Notice>}<Button label={t("친구 목록 새로고침")} onPress={()=>void loadFollows()} secondary/></>}
+      {loaded&&!loading&&!listError&&<>{ids.filter(id=>authors[id]).map(id=>{
+        const author=authors[id],name=author.display_name||t('여행자'),color=mapColors[id],full=Object.keys(mapColors).length>=friendLimit;
+        return <View key={id} style={{borderTopWidth:1,borderColor:c.line,paddingVertical:4}}>
+         <Pressable accessibilityRole="switch" aria-checked={!!color} accessibilityState={{checked:!!color}} disabled={!color&&full} accessibilityLabel={msg`${name} 지도 표시`} onPress={()=>onMap?.(id,name)}
+          style={{flexDirection:'row',alignItems:'center',gap:10,opacity:!color&&full?.5:1}}>
+          <Avatar url={author.avatar_url} size={32}/><Text style={{flex:1,color:c.ink}}>{name}</Text>
+          <View style={{width:36,height:22,borderRadius:12,padding:3,alignItems:color?'flex-end':'flex-start',backgroundColor:color||c.muted}}><View style={{width:16,height:16,borderRadius:8,backgroundColor:'#FFF'}}/></View>
+         </Pressable>
+         {!!color&&<View style={{flexDirection:'row',flexWrap:'wrap'}}>{friendPalette.map(([value,label])=>{
+          const used=color!==value&&Object.values(mapColors).includes(value);
+          return <Pressable key={value} disabled={used} accessibilityRole="radio" aria-checked={color===value} accessibilityState={{checked:color===value,disabled:used}} accessibilityLabel={name+' · '+t(label)} onPress={()=>onColor?.(id,value)}
+           style={{width:44,alignItems:'center',justifyContent:'center',opacity:used?.25:1}}><View style={{width:24,height:24,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:value}}>{color===value&&<JournalIcon name="check" size={16} color="#FFF"/>}</View></Pressable>;
+         })}</View>}
+        </View>;
+      })}{!ids.length&&<Notice>{t("친구나 팔로우한 여행자가 없어요. 친구 관리에서 추가해 주세요.")}</Notice>}<Button label={t("친구 목록 새로고침")} onPress={()=>void loadFollows()} secondary/></>}
     </View>;
   }
   return <View style={s.container}>

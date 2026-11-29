@@ -16,24 +16,26 @@ export default function TileSurface(props:TileSurfaceProps){
    maplibregl.setWorkerUrl('/vendor/maplibre/maplibre-gl-worker.mjs');
    const instance=new maplibregl.Map({container:host.current!,style:{...live.current.style,layers:live.current.style.layers.map(l=>l.type==='symbol'?{...l,layout:{...l.layout,visibility:live.current.labelsVisible===false?'none':'visible'}}:l)},...live.current.camera,cancelPendingTileRequestsWhileZooming:false,maxZoom:18,interactive:false,attributionControl:false,renderWorldCopies:false});
    map.current=instance;
+   let atlasData=false,announced=false;
+   instance.on('sourcedata',event=>{
+    if(event.sourceId==='world'&&event.sourceDataType==='content')atlasData=true;
+   });
    instance.on('render',()=>{
     painted.current={center:instance.getCenter().toArray(),zoom:instance.getZoom()};
     instance.getCanvas().style.transform='';
+    if(active&&!announced&&atlasData&&instance.isSourceLoaded('world')&&instance.getLayer('world-land')&&instance.getLayer('province-overview')){
+     announced=true;
+     clearTimeout(startup);
+     live.current.onReady?.();
+    }
    });
    const labels=()=>{for(const l of live.current.style.layers)if(l.type==='symbol'&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',live.current.labelsVisible===false?'none':'visible');};
    instance.on('style.load',()=>{labels();for(const [id,f] of Object.entries(live.current.filters??{}))instance.setFilter(id,f);});
    type TileId={x:number;y:number;z:number};
    const missing=new Map<string,Map<string,TileId>>();
    let cancelRetry:(()=>void)|undefined,attempt=0;
-   instance.once('load',()=>{
-    clearTimeout(startup);
-    if(active)live.current.onReady?.();
-   });
    instance.on('idle',()=>{
-    if(active&&!cancelRetry){
-     attempt=0;
-
-    }
+    if(active&&!cancelRetry)attempt=0;
    });
    instance.on('error',event=>{
     if(!active)return;

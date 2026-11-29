@@ -696,3 +696,33 @@ test('TC-ALBUM-04 land follows a new camera before its local outline worker retu
  }finally{await page.evaluate(()=>(window as any).releaseOutline());}
  await expect.poll(()=>page.evaluate(()=>(window as any).renderer.areTilesLoaded())).toBe(true);
 });
+
+test('TC-ALBUM-12 desktop photo focus centers the print at street zoom with rendered neighborhood detail',async({page})=>{
+ await page.setViewportSize({width:1280,height:850});
+ await page.evaluate(()=>(window as any).update({focus:{kind:'photo',latitude:37.5665,longitude:126.978,label:'서울 시청'}}));
+ await expect.poll(()=>page.evaluate(()=>{
+  const map=(window as any).renderer;
+  if(!map?.getLayer('buildings')||Math.abs(map.getZoom()-15)>.001)return false;
+  const center=map.getCenter();
+  return Math.abs(center.lng-126.978)<.00001&&Math.abs(center.lat-37.5665)<.00001&&map.queryRenderedFeatures({layers:['buildings','arterials']}).length>0;
+ }),{timeout:30000}).toBe(true);
+ const pin=page.getByTestId('map-photo-one'),canvas=page.getByTestId('svg-map-canvas');
+ const rect=(await pin.boundingBox())!,frame=(await canvas.boundingBox())!;
+ expect(Math.abs(rect.x+rect.width/2-frame.x-frame.width/2)).toBeLessThan(2);
+ expect(Math.abs(rect.y+rect.height/2-frame.y-frame.height/2)).toBeLessThan(3);
+});
+
+for(const scope of ['detail','picker'] as const)test('TC-ALBUM-13 '+scope+' map renders street detail at the representative location',async({page})=>{
+ await page.evaluate(scope=>{
+  const location={latitude:37.5665,longitude:126.978};
+  return (window as any).update({homeMap:false,fullScreen:scope==='picker',onCoordinate:scope==='picker'?()=>{}:undefined,
+   records:[{id:'selection',status:'complete',locations:location}],focus:scope==='picker'?{...location,label:'서울시청',kind:'place'}:undefined});
+ },scope);
+ await expect.poll(()=>page.evaluate(()=>{
+  const map=(window as any).renderer;
+  if(!map?.getLayer('buildings')||Math.abs(map.getZoom()-15)>.001)return false;
+  const center=map.getCenter();
+  return Math.abs(center.lng-126.978)<.00001&&Math.abs(center.lat-37.5665)<.00001&&map.queryRenderedFeatures({layers:['buildings','arterials']}).length>0;
+ }),{timeout:20000}).toBe(true);
+ await expect(page.getByTestId('map-location-selection')).toBeVisible();
+});

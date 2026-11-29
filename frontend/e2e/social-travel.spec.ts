@@ -440,7 +440,7 @@ test('composer, position picker and journal detail share the map tab presentatio
  await page.getByRole('button',{name:'여행 위치 검색'}).click();
  const picker=page.getByTestId('location-picker');
  await expect(picker.getByTestId('svg-ocean')).toHaveCount(0);
- await expect(picker.getByTestId('map-overview-cover')).toBeAttached();
+ await expect(picker.getByTestId('world-overview')).toBeAttached();
  const canvas=picker.getByTestId('svg-map-canvas');
  await canvas.click({position:{x:140,y:120}});
  await expect(picker.getByTestId('map-location-selection')).toBeAttached();
@@ -458,6 +458,44 @@ test('composer, position picker and journal detail share the map tab presentatio
  await expect(detail.getByTestId('svg-ocean')).toHaveCount(0);
  await detail.getByRole('button',{name:'지도 홈',exact:true}).click();
  await expect(detail.getByTestId('map-region-11')).toBeAttached();
+});
+
+test('TC-ALBUM-13 map waits for its atlas, searches guest regions and focuses signed-in place results',async({page,context})=>{
+ let release!:()=>void;
+ const hold=new Promise<void>(done=>{release=done;});
+ let workerRequests=0,searches=0,tiles=0;
+ await context.route('**/vendor/maplibre/maplibre-gl-worker.mjs',async route=>{
+  workerRequests++;await hold;await route.continue();
+ });
+ page.on('response',r=>{if(r.ok()&&/\/12\/\d+\/\d+\.pbf/.test(new URL(r.url()).pathname))tiles++;});
+ await page.route('**/functions/v1/photon-location',route=>{
+  searches++;
+  expect(route.request().postDataJSON().query).toBe('서울시청');
+  return route.fulfill({json:[{id:'test-seoul',provider:'photon',name:'서울시청',address:'대한민국 서울특별시 중구 세종대로 110',latitude:37.5665,longitude:126.978}]});
+ });
+ try{
+  await page.goto('/map');
+  await expect.poll(()=>workerRequests).toBeGreaterThan(0);
+  await expect(page.getByLabel('지도 준비 중')).toBeVisible();
+  await expect(page.getByTestId('world-overview')).toBeAttached();
+  await expect(page.getByTestId('map-region-11')).toBeAttached();
+ }finally{release();}
+ await expect(page.getByLabel('지도 준비 중')).toHaveCount(0);
+ async function select(query:string,input:string){
+  await page.getByRole('textbox',{name:input}).fill(query);
+  await page.getByRole('button',{name:new RegExp('^'+query)}).first().click();
+  const pin=page.getByTestId('map-destination');
+  await expect(pin).toContainText(query);
+  await expect.poll(()=>pin.locator('circle').evaluate(circle=>{
+   const svg=(circle as SVGCircleElement).ownerSVGElement!;
+   return Math.max(Math.abs(Number(circle.getAttribute('cx'))-svg.viewBox.baseVal.width/2),Math.abs(Number(circle.getAttribute('cy'))-svg.viewBox.baseVal.height/2));
+  })).toBeLessThan(2);
+ }
+ await select('여수시','지역 이름 검색');expect(searches).toBe(0);
+ await login(page);await page.getByRole('tab',{name:'지도',exact:true}).click();
+ await expect(page.getByLabel('지도 준비 중')).toHaveCount(0);tiles=0;
+ await select('서울시청','장소 검색');
+ await expect.poll(()=>tiles,{timeout:15000}).toBeGreaterThan(0);expect(searches).toBe(1);
 });
 
 test('studio appends five images, confirms date and city, then publishes to the public feed',async({page})=>{
@@ -955,9 +993,10 @@ test('TC-ALBUM-06 reads the second feed photo and returns to the opening thumbna
   await expect(thumb).toHaveAttribute('id','print-'+photos[1].id);
   const tile=page.getByTestId('feed-record-'+trip.id);
   const byline=tile.getByText('나의 일기',{exact:true});
+  await expect(byline).toHaveCSS('color','rgb(255, 255, 255)');
   await expect(byline).toBeVisible();
   const imageBox=(await tile.getByRole('img',{name:'두 번째 인화 사진 1',exact:true}).boundingBox())!,paperBox=(await thumb.boundingBox())!,nameBox=(await byline.boundingBox())!;
-  expect(nameBox.y).toBeGreaterThanOrEqual(imageBox.y+imageBox.height-1);expect(nameBox.y+nameBox.height).toBeLessThanOrEqual(paperBox.y+paperBox.height+1);
+  expect(nameBox.y).toBeGreaterThanOrEqual(imageBox.y);expect(nameBox.y).toBeLessThan(imageBox.y+44);expect(nameBox.x).toBeLessThan(imageBox.x+56);expect(nameBox.y+nameBox.height).toBeLessThanOrEqual(paperBox.y+paperBox.height+1);
   await expect(tile.locator('img')).toHaveCount(2);
  await expect(thumb).toBeVisible();await thumb.focus();await page.keyboard.press('Enter');
  const viewerPage=page.getByTestId('photo-reader');
@@ -1097,6 +1136,7 @@ test('TC-ALBUM-09 feed keeps its author on the print and social actions on the r
  await login(page);await feed(page);
  const tile=page.getByTestId('feed-record-'+publicRecord.id);
  await expect(tile.getByText('소셜 여행자',{exact:true})).toBeVisible();
+ await expect(tile.getByRole('img',{name:'소셜 여행자',exact:true})).toBeVisible();
  const reader=await openPrint(page,publicRecord.id);
  await expect(reader.getByTestId('photo-scrim')).toHaveCSS('backdrop-filter',/blur/);
  await expect(page).toHaveURL(/\/feed$/);await expect(tile).toBeAttached();
@@ -1228,4 +1268,149 @@ test('TC-ALBUM-10 opens the album once while records prepare underneath',async({
  await albumTab.click();
  await expect(page.getByTestId('album-record-'+ownRecord.id)).toBeVisible();
  expect(await page.evaluate(()=>(window as any).openingFrames.size)).toBe(1);
+});
+
+for(const surface of ['feed','dex'])test('TC-ALBUM-12 '+surface+' opens a separate map above the second print without navigating',async({page})=>{
+ const user=surface==='feed'?author:viewer;
+ const trip=await record(user,'두 장의 지도 여행',surface==='feed'?'public':'private',2);
+ const review='가나다라마바사 '.repeat(36)+'마지막 문장';
+ await user.api.update(trip.id,{content:review});
+ const photos=await user.api.request('/rest/v1/photos?travel_record_id=eq.'+trip.id+'&select=id&order=display_order.asc');
+ const detailedTiles:string[]=[];
+ page.on('response',r=>{if(r.ok()&&/\/12\/\d+\/\d+\.pbf/.test(new URL(r.url()).pathname))detailedTiles.push(r.url());});
+ await login(page);
+ if(surface==='feed'){await feed(page,trip.id);await openPrint(page,trip.id);}
+ else{await page.getByRole('tab',{name:'도감',exact:true}).click();await page.getByRole('button',{name:'두 장의 지도 여행 사진 1 확대'}).click();}
+ const reader=page.getByTestId('photo-reader');
+ await reader.getByRole('button',{name:'다음 사진'}).click();
+ await reader.getByRole('button',{name:'사진 정보 보기'}).click();
+ await expect(reader.getByText(/마지막 문장/)).toHaveCount(0);
+ if(surface==='feed'){
+  await expect(reader.getByRole('button',{name:'좋아요',exact:true})).toBeInViewport();
+  await expect(reader.getByRole('button',{name:'댓글',exact:true})).toBeInViewport();
+ }
+ await reader.getByRole('button',{name:'더 보기',exact:true}).click();await expect(reader.getByText(/마지막 문장/)).toBeVisible();
+ await reader.getByRole('button',{name:'접기',exact:true}).click();await expect(reader.getByText(/마지막 문장/)).toHaveCount(0);
+ const trigger=reader.getByRole('button',{name:'지도에서 보기',exact:true});
+ const sourceUrl=page.url();
+ await trigger.click();
+ const photoMap=page.getByTestId('photo-location-map');
+ await expect(photoMap).toBeVisible();
+ await expect(page).toHaveURL(sourceUrl);
+ const marker=page.getByTestId('map-photo-'+trip.id);
+ await expect(marker).toBeVisible();await expect(page.locator('[data-testid^="map-photo-"]')).toHaveCount(1);
+ await expect(marker.locator('image')).toHaveAttribute('href',new RegExp(photos[1].id));
+ await expect.poll(()=>detailedTiles.length,{timeout:20000}).toBeGreaterThan(0);
+ if(surface==='feed')await page.keyboard.press('Escape');
+ else await photoMap.getByRole('button',{name:'지도 닫기'}).click();
+ await expect(photoMap).toHaveCount(0);await expect(trigger).toBeFocused();
+ await expect(reader.getByText('2 / 2',{exact:true})).toBeVisible();
+ await trigger.click();await expect(marker).toBeVisible();
+ const box=(await marker.boundingBox())!;await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+ await expect(reader.getByText('2 / 2',{exact:true})).toBeVisible();
+ await expect(reader.getByRole('img',{name:'두 장의 지도 여행 사진 2'})).toBeVisible();
+ await reader.getByRole('button',{name:'이전 사진'}).click();await expect(reader.getByText('1 / 2',{exact:true})).toBeVisible();
+ await reader.getByRole('button',{name:'닫기',exact:true}).click();
+ await expect(page).toHaveURL(sourceUrl);
+});
+
+test('TC-ALBUM-12 opening a feed map preserves the map tab camera and friend layer',async({page})=>{
+ await page.setViewportSize({width:1280,height:850});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await viewer.api.rpc('social_set_follow',{target_id:author.id,enabled:true});
+ await login(page);
+ const mapTab=page.getByRole('tab',{name:'지도',exact:true});
+ await mapTab.click();
+ const friends=page.getByRole('button',{name:'친구',exact:true});
+ await friends.click();
+ const friend=page.getByRole('switch',{name:'소셜 여행자 지도 표시'});
+ const purple=page.getByRole('radio',{name:'소셜 여행자 · 보라색'});
+ await friend.click();await purple.click();
+ await page.getByRole('button',{name:'닫기',exact:true}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ const canvas=page.getByTestId('svg-map-canvas');
+ await canvas.focus();await expect(canvas).toBeFocused();await page.keyboard.press('Enter');
+ await page.getByRole('button',{name:/^부산광역시 · \d+개$/}).click();
+ await expect(page.getByTestId('map-region-name')).toHaveText('부산광역시');
+ const camera=canvas.locator('[data-testid="map-selection"]').locator('..');
+ const transform=await camera.getAttribute('transform');expect(transform).toBeTruthy();
+ await feed(page);const reader=await openPrintBack(page,publicRecord.id);
+ await reader.getByRole('button',{name:'지도에서 보기',exact:true}).click();
+ const window=page.getByTestId('photo-location-map');
+ await expect(window.getByTestId('map-photo-'+publicRecord.id)).toBeVisible();
+ await expect(window.getByRole('button',{name:'친구',exact:true})).toHaveCount(0);
+ await window.getByRole('button',{name:'지도 닫기'}).click();
+ await closePrint(page);await mapTab.click();
+ await expect(page.getByTestId('map-region-name')).toHaveText('부산광역시');
+ await expect(camera).toHaveAttribute('transform',transform!);
+ await friends.click();await expect(friend).toBeChecked();await expect(purple).toBeChecked();
+});
+
+test('TC-ALBUM-12 friends keep distinct selectable colors alongside my photos and GPS respects permission',async({page,context})=>{
+ await viewer.api.request('/rest/v1/friend_requests','POST',{requester_id:viewer.id,recipient_id:author.id});
+ await author.api.request('/rest/v1/friend_requests?requester_id=eq.'+viewer.id+'&recipient_id=eq.'+author.id,'PATCH',{status:'accepted'});
+ await login(page);await page.getByRole('tab',{name:'지도',exact:true}).click();
+ const friends=page.getByRole('button',{name:'친구',exact:true});
+ await friends.click();const toggle=page.getByRole('switch',{name:'소셜 여행자 지도 표시'});
+ await toggle.click();await expect(toggle).toBeChecked();
+ await page.getByRole('radio',{name:'소셜 여행자 · 보라색'}).click();
+ await page.getByRole('button',{name:'닫기',exact:true}).click();
+ const their=page.getByTestId('map-photo-'+publicRecord.id);
+ await expect(their.locator('rect[stroke="#8055A0"]')).toBeAttached();
+ await expect(page.getByTestId('map-photo-'+ownRecord.id)).toBeAttached();
+ await expect(page.getByTestId('map-photo-'+privateRecord.id)).toHaveCount(0);
+ await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:37.5665,longitude:126.978});
+ await page.getByRole('button',{name:'내 위치',exact:true}).click();
+ await expect(page.getByTestId('map-current-location')).toBeVisible();
+ const border=their.locator('rect[stroke="#8055A0"]');
+ await border.scrollIntoViewIfNeeded();
+ const spot=(await border.boundingBox())!;
+ await page.mouse.click(spot.x+spot.width/2,spot.y+spot.height/2);
+ const reader=page.getByTestId('photo-reader');
+ await expect(reader.getByText('소셜 여행자',{exact:true})).toBeVisible();
+ await reader.getByRole('button',{name:'닫기',exact:true}).click();
+ await page.getByRole('button',{name:'지도 홈'}).click();
+ await friends.click();await toggle.click();await page.getByRole('button',{name:'닫기',exact:true}).click();
+ await expect(their).toHaveCount(0);
+ await page.evaluate(()=>{Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition:(_:unknown,fail:Function)=>fail({code:1})}});});
+ await page.getByRole('button',{name:'내 위치',exact:true}).click();await expect(page.getByText('위치 권한을 허용해 주세요.')).toBeVisible();
+ await expect(page.getByTestId('map-current-location')).toHaveCount(0);
+ await page.evaluate(()=>{Reflect.deleteProperty(navigator,'geolocation');});
+ await context.grantPermissions(['geolocation']);await context.setGeolocation({latitude:37.5665,longitude:126.978});
+ await page.getByRole('button',{name:'내 위치',exact:true}).click();
+ await expect(page.getByTestId('map-current-location')).toBeVisible();
+ await expect(page.getByTestId('map-photo-'+ownRecord.id)).toBeVisible();
+});
+
+test('TC-ALBUM-12 six available friends allow five simultaneous layers and free a slot when switched off',async({page})=>{
+ const others:any[]=[];
+ try{
+  for(let i=0;i<6;i++){
+   const person=await account('지도 동행 '+i);others.push(person);
+   await viewer.api.rpc('social_set_follow',{target_id:person.id,enabled:true});
+  }
+  await login(page);await page.getByRole('tab',{name:'지도',exact:true}).click();
+  await page.getByRole('button',{name:'친구',exact:true}).click();
+  const toggle=(i:number)=>page.getByRole('switch',{name:'지도 동행 '+i+' 지도 표시',exact:true});
+  for(let i=0;i<5;i++)await toggle(i).click();
+  await expect(toggle(5)).toBeDisabled();await expect(page.getByRole('heading',{name:'친구 지도 · 5/5'})).toBeVisible();
+  await expect(page.getByRole('radio',{name:'지도 동행 4 · 산호색',exact:true})).toBeDisabled();
+  await toggle(1).click();await toggle(5).click();await expect(toggle(1)).toBeDisabled();await expect(toggle(5)).toBeChecked();
+  await viewer.api.rpc('social_set_follow',{target_id:others[2].id,enabled:false});
+  await page.getByRole('button',{name:'친구 목록 새로고침'}).click();
+  await expect(page.getByRole('heading',{name:'친구 지도 · 4/5'})).toBeVisible();await expect(toggle(2)).toHaveCount(0);
+ }finally{for(const person of others)await admin.request('/auth/v1/admin/users/'+person.id,'DELETE');}
+});
+
+test('TC-ALBUM-12 a guest cannot pin a public photo after the author makes it private',async({page})=>{
+ await page.goto('/feed');const reader=await openPrintBack(page,publicRecord.id);
+ await expect(reader.getByText('서울 시청',{exact:true})).toBeVisible();
+ await author.api.update(publicRecord.id,{visibility:'private'});
+ await reader.getByRole('button',{name:'지도에서 보기',exact:true}).click();
+ const map=page.getByTestId('photo-location-map');
+ await expect(map.getByText('이 사진의 여행 위치를 볼 수 없어요.')).toBeVisible();
+ await expect(page.locator('[data-testid^="map-photo-"]')).toHaveCount(0);
+ await map.getByRole('button',{name:'지도 닫기'}).click();
+ await expect(reader).toHaveCount(0);
+ await expect(page).toHaveURL(/\/feed$/);
 });

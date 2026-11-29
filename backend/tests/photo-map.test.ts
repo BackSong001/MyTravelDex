@@ -19,3 +19,26 @@ test('selected owner is sent to the existing relation-filtered view',async()=>{
  await api.following(undefined,undefined,undefined,'friend-a');
  const url=new URL(requested,'http://unused');expect(url.pathname).toBe('/rest/v1/following_travel_records');expect(url.searchParams.get('owner_id')).toBe('eq.friend-a');
 });
+
+import {friendPalette,recolorFriend,toggleMapFriend,type FriendColors} from '../../frontend/src/mapFriends';
+import {separateOwnerPins} from '../../frontend/src/photoMap';
+
+test('five friends can pick unique colors, disable one and enable another',()=>{
+ let colors:FriendColors={};
+ for(let n=0;n<6;n++)colors=toggleMapFriend(colors,'user'+n);
+ expect(Object.keys(colors)).toHaveLength(5);
+ expect(new Set(Object.values(colors)).size).toBe(5);
+ expect(recolorFriend(colors,'user0',colors.user1)).toBe(colors);
+ colors=recolorFriend(colors,'user0',friendPalette[5][0]);
+ expect(colors.user0).toBe(friendPalette[5][0]);
+ colors=toggleMapFriend(toggleMapFriend(colors,'user1'),'user5');
+ expect(colors.user1).toBeUndefined();expect(colors.user5).toBeTruthy();
+});
+test('a shared spot retains all six independently hittable owner markers and each true anchor',()=>{
+ const records=Array.from({length:6},(_,i)=>({owner_id:String(i),id:String(i)}));
+ const pins=separateOwnerPins([{x:110,y:100,records:[...records,records[1]]}],390,640);
+ expect(pins).toHaveLength(6);expect(pins[1].records).toHaveLength(2);
+ pins.forEach((pin,i)=>{expect([pin.anchorX,pin.anchorY]).toEqual([110,100]);
+  expect(pins.slice(0,i).every(p=>Math.abs(pin.x-p.x)>=55||Math.abs(pin.y-p.y)>=55)).toBe(true);
+ });
+});

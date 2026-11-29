@@ -1,5 +1,9 @@
 # MyTravelDex API 명세서
 
+FR-ALBUM-13의 지도 검색은 기존 인증된 photon-location 검색을 사용한다. 게스트 지역명 조회는 번들 데이터로 처리한다. 검색 결과 이동은 기록이나 좌표를 저장하지 않는다.
+
+FR-ALBUM-12는 기존 travel_records와 photos/public_photos의 RLS, photo-url, following_travel_records를 재사용한다. 사진 지도 창을 열 때마다 기록 소속과 현재 읽기 권한을 확인한 뒤 표시한다. 기기 현재 위치를 DB에 전송하지 않는다.
+
 여행 사진의 이중 저장소 호환과 썸네일 일괄 조회는 [FR-MEDIA-R2-001](R2_PHOTO_STORAGE.md)을 따른다.
 
 여행 사진 압축·확대 화질·백그라운드 갱신과 사진첩·지도 표시의 최신 계약은 [FR-ALBUM-01~11](TRAVEL_ALBUM.md)를 따른다.

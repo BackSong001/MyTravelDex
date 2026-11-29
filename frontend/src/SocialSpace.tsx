@@ -59,10 +59,11 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  const [position,setPosition]=useState<PrintPosition|null>(()=>props.snapshot.current?.print??null);
  const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,page.items);
  const covers=useMemo(()=>prints.filter(photo=>photo.index===0),[prints]);
- const {rows,gap,padding,noteRatio,measure}=usePrintLayout(covers);
+ const {rows,gap,padding,noteRatio,measure,maxWidth}=usePrintLayout(covers,true);
  const {width:screenWidth}=useWindowDimensions(),margin=screenWidth<=340?16:18;
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
- return <View style={{flex:1,width:'100%',maxWidth:978+2*margin,alignSelf:'center',backgroundColor:colors.paper,filter:nativeBackdrop&&position&&!overlay?'blur(5px)':undefined}}>
+ const feedActions=(record:any,quick=false)=><FeedActions key={record.id} {...props} quick={quick} now={now} record={record} onOverlay={next=>{source.current=undefined;setOverlay(next);}}/>;
+ return <View style={{flex:1,width:'100%',maxWidth:maxWidth+2*margin,alignSelf:'center',backgroundColor:colors.paper,filter:nativeBackdrop&&position&&!overlay?'blur(5px)':undefined}}>
   <View style={{paddingHorizontal:16,paddingTop:8}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
     <Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontFamily:bookType,fontSize:30,color:colors.ink}}>{t('피드')}</Text>
@@ -92,12 +93,12 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
    {item.map(cell=><View key={cell.photo.id} style={{width:cell.width}}><PrintTile photo={cell.photo} api={props.api} feed
     ratio={cell.ratio} padding={padding} noteRatio={noteRatio} blurred={Platform.OS!=='web'&&!!position} onOpen={showPrint}/></View>)}
   </View>} ListFooterComponent={<>{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic/></>}/>
-  {position&&!overlay&&<PrintReader source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
-   actions={record=><FeedActions key={record.id} {...props} now={now} record={record} onOverlay={next=>{source.current=undefined;setOverlay(next);}}/>}/>}
+  {position&&!overlay&&<PrintReader canViewMap source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
+   actions={feedActions} quickActions={r=>feedActions(r,true)}/>}
   {overlay&&<SocialOverlay {...props} overlay={overlay} onClose={()=>setOverlay(null)} onOverlay={setOverlay}/>}
  </View>;
 }
-function FeedActions(props:Props&{now:Date;record:any;onOverlay:(v:Overlay)=>void}){
+function FeedActions(props:Props&{quick:boolean;now:Date;record:any;onOverlay:(v:Overlay)=>void}){
  const {record,api}=props,c=useThemeColors(),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const guard=useRef(false),alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  async function reaction(kind:'like'|'save'|'follow'){
@@ -108,17 +109,22 @@ function FeedActions(props:Props&{now:Date;record:any;onOverlay:(v:Overlay)=>voi
    props.onChanged();
   }catch(e){if(alive.current)setError(failure(e));}finally{if(alive.current)setBusy(false);guard.current=false;}
  }
+ if(props.quick)return <View style={{flexShrink:1}}>
+  <View style={{flexDirection:'row',alignItems:'center'}}>
+   <IconAction icon="heart" label={record.liked?t('좋아요 취소'):t('좋아요')} selected={record.liked} disabled={busy} onPress={()=>void reaction('like')}/>{!!record.like_count&&<Text>{record.like_count}</Text>}
+   <IconAction icon="comment" label={t('댓글')} onPress={()=>props.onOverlay({kind:'comments',record})}/>{!!record.comment_count&&<Text>{record.comment_count}</Text>}
+  </View>
+  {!!error&&<Notice message={error}/>}
+ </View>;
  const author=record.author?.display_name||t('여행자');
  return <View style={{paddingHorizontal:4,gap:4}}>
   {!!error&&<Notice message={error}/>}
   <View style={{flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'}}>
-   <Pressable accessibilityRole="button" accessibilityLabel={msg`${author} 프로필`} onPress={()=>props.onOverlay({kind:'profile',id:record.owner_id})} style={{justifyContent:'center'}}><Text style={{fontWeight:'700'}}>{author}</Text></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={msg`${author} 프로필`} onPress={()=>props.onOverlay({kind:'profile',id:record.owner_id})} style={{justifyContent:'center'}}><SocialAvatar api={api} author={record.author} size={26}/></Pressable>
    {record.owner_id!==props.owner&&<ReadingAction label={record.following?t('팔로우 취소'):t('팔로우')} selected={record.following} disabled={busy||(!!props.owner&&record.following===undefined)} onPress={()=>void reaction('follow')}/>}
   </View>
   {!!record.created_at&&<Text style={{fontSize:13,color:c.muted}}>{t('작성')}  {feedTimestamp(record.created_at,props.now,preferences().language)}</Text>}
   <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap'}}>
-   <IconAction icon="heart" label={record.liked?t('좋아요 취소'):t('좋아요')} selected={record.liked} disabled={busy} onPress={()=>void reaction('like')}/>{!!record.like_count&&<Text>{record.like_count}</Text>}
-   <IconAction icon="comment" label={t('댓글')} onPress={()=>props.onOverlay({kind:'comments',record})}/>{!!record.comment_count&&<Text>{record.comment_count}</Text>}
    <IconAction icon="bookmark" label={record.saved?t('저장 취소'):t('저장')} selected={record.saved} disabled={busy} onPress={()=>void reaction('save')}/>
    <RecordShare key={record.id} id={record.id} title={record.title} compact/>
    <IconAction icon="more" label={t('신고 및 차단')} onPress={()=>props.owner?props.onOverlay({kind:'report',id:record.id,target:'record',record}):props.onLogin()}/>
