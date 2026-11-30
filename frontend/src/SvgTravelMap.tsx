@@ -14,7 +14,7 @@ import {districts,regions,regionAt,recordRegion,regionPath,projectedBounds,fitPr
 import {homeMainlands,homeIslands,homeArea,homeAreaAt} from './homeMapAreas';
 import {mapRecords,type TravelMapProps,type MapNavigation} from './provinces';
 import {osmProvinces} from './osmAtlas';
-import {osmMapStyle,osmFilters} from './osmMapStyle';
+import {osmMapStyle,osmFilters,streetZoom} from './osmMapStyle';
 import MapAttribution from './MapAttribution';
 import TileSurface from './TileSurface';
 import {scheduleMapRetry} from './mapRetry';
@@ -131,6 +131,15 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    return records.length?[{provinceCode,islandCode,records,anchor:regionLabelAnchor(feature).point}]:[];
   });
  },[homeMap,onPhotoOpen,focusedPhoto,eastAsiaOverview,national,onCoordinate,fullScreen,indexed]);
+ const photoPoints=useMemo(()=>{
+  if(!measured||onCoordinate||!fullScreen||eastAsiaOverview)return [];
+  return indexed.filter(x=>homeMap&&!!onPhotoOpen||focusedPhoto||!x.region||!national).map(({record,region,island})=>{
+   const [x,y]=base([Number(record.locations.longitude),Number(record.locations.latitude)])!;
+   return {...record,mapArea:island?.properties.code??region?.properties.parentCode??'world',mapProvince:region?.properties.parentCode,mapIsland:island?.properties.code,x,y};
+  });
+ },[indexed,base,measured,onCoordinate,fullScreen,eastAsiaOverview,homeMap,onPhotoOpen,focusedPhoto,national]);
+ // 평행 이동은 핀 사이 거리를 바꾸지 않는다. 같은 배율에서는 군집을 그대로 옮긴다.
+ const coordinateGroups=useMemo(()=>clusterPhotos(photoPoints,photoClusterDistance/ratio,r=>ownerColors?r.mapArea+':'+r.owner_id:r.mapArea),[photoPoints,ratio,ownerColors]);
  const targetPhotoGroups=useMemo<{x:number;y:number;records:any[];provinceCode?:string;islandCode?:string|null;country?:boolean}[]>(()=>{
   if(!measured||onCoordinate||!fullScreen)return [];
   if(countryRecords.length){
@@ -141,9 +150,9 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    const point=p(anchor as [number,number]);
    return point?[{...group,x:point[0],y:point[1]}]:[];
   });
-  const points=indexed.filter(x=>homeMap&&!!onPhotoOpen||focusedPhoto||!x.region||!national).map(({record,region,island})=>{const point=p([Number(record.locations.longitude),Number(record.locations.latitude)])!;return {...record,mapArea:island?.properties.code??region?.properties.parentCode??'world',mapProvince:region?.properties.parentCode,mapIsland:island?.properties.code,x:point[0],y:point[1]};});
-  return [...overview,...clusterPhotos(points,photoClusterDistance,r=>ownerColors?r.mapArea+':'+r.owner_id:r.mapArea!)].filter(g=>g.x>=0&&g.y>=0&&g.x<=size.width&&g.y<=size.height);
- },[countryRecords,overviewGroups,indexed,p,base,size,onCoordinate,fullScreen,national,measured,ownerColors,focusedPhoto,homeMap,onPhotoOpen]);
+  const points=coordinateGroups.map(g=>({...g,x:g.x*ratio+tx,y:g.y*ratio+ty}));
+  return [...overview,...points].filter(g=>g.x>=0&&g.y>=0&&g.x<=size.width&&g.y<=size.height);
+ },[countryRecords,overviewGroups,coordinateGroups,ratio,tx,ty,p,base,size,onCoordinate,fullScreen,measured]);
  const pins=useMemo(()=>ownerColors&&!eastAsiaOverview?separateOwnerPins(targetPhotoGroups,size.width,size.height):targetPhotoGroups,[targetPhotoGroups,ownerColors,size,eastAsiaOverview]);
  const photoGroups=usePhotoGroupMotion(pins,reduced);
  const labels=useMemo(()=>{
@@ -194,20 +203,20 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const midpoint:Point=[size.width/2,size.height/2];
   const from=start.invert!(midpoint)!,to=target.invert!(midpoint)!;
   const startScale=start.scale(),scaleRatio=target.scale()/startScale;
+  if(Math.abs(scaleRatio-1)<1e-10&&Math.hypot(from[0]-to[0],from[1]-to[1])<1e-9){
+   saveCamera(target);onComplete?.();return;
+  }
   const intermediate=geoMercator().translate(midpoint);
-  const duration=homeMap&&Platform.OS==='web'?750:overviewProvince?520:350;
-  // 상세 레이어를 준비한 시간이 전국→시도 전환의 첫 프레임을 건너뛰지 않도록 한다.
-  let begun=overviewProvince?undefined:performance.now();
+  const duration=homeMap?300:overviewProvince?520:350;
+  const begun=performance.now();
   setMoving(true);
   const frame=()=>{
    if(version!==animationVersion.current)return;
-   const now=performance.now();
-   begun??=now;
-   const t=Math.min(1,(now-begun)/duration);
+   const t=Math.min(1,(performance.now()-begun)/duration);
    if(t===1){
     saveCamera(target);animation.current=null;setMoving(false);onComplete?.();return;
    }
-   const progress=overviewProvince?t*t*(3-2*t):1-Math.pow(1-t,3);
+   const progress=overviewProvince&&!homeMap?t*t*(3-2*t):1-Math.pow(1-t,3);
    const center:Point=[from[0]+(to[0]-from[0])*progress,from[1]+(to[1]-from[1])*progress];
    saveCamera(intermediate.center(center).scale(startScale*Math.pow(scaleRatio,progress)));
    animation.current=requestAnimationFrame(frame);
@@ -246,8 +255,9 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const at=next(anchor)!;next.translate([next.translate()[0]+to[0]-at[0],next.translate()[1]+to[1]-at[1]]);saveCamera(next,Math.abs(next.scale()-g.base.scale())>1e-6);g.latest=current.current.p;
  };
  const country=()=>{previousDestination.current=false;onHome?.();stopAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);setSummary([]);const start=live.current.camera;change({...emptyNavigation(),camera:start});fly(base,{onComplete:()=>change({camera:null})});regionList.current?.scrollTo({x:0,y:0,animated:false});};
+ const photoToCenter=(group:typeof photoGroups[number])=>homeMap&&!focusedPhoto&&!group.provinceCode&&group.records.length===1?group.records[0]:undefined;
  const regionForPin=(group:typeof photoGroups[number]):string|undefined=>{
-  if(focusedPhoto||(onPhotoOpen&&(!homeMap||(!national&&!province))))return;
+  if(focusedPhoto||photoToCenter(group)||(onPhotoOpen&&(!homeMap||(!national&&!province))))return;
   const parent=group.provinceCode??group.records[0].mapProvince;
   const targetIsland=group.islandCode??group.records[0].mapIsland??null;
   if(!parent)return;
@@ -296,6 +306,15 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   if(region){setSummary([]);choose(region);return;}
   const target=clusterTarget(group);
   if(target){change({tapZoomCount:tapZoomCount()+1});setSummary([]);fly(target);return;}
+  const record=photoToCenter(group);
+  if(record){
+   const center:Point=[Number(record.locations.longitude),Number(record.locations.latitude)];
+   const previousScale=current.current.p.scale(),scale=Math.max(previousScale,zoomToScale(streetZoom));
+   const count=record.mapProvince===province?tapZoomCount():0;
+   change({province:record.mapProvince??null,island:record.mapIsland??null,selected:null,recordOffset:0,
+    detail:true,fitScale:scale,labelRevealed:true,tapZoomCount:scale>previousScale?Math.min(maxTapZooms,count+1):count});
+   fly(geoMercator().center(center).scale(scale).translate([size.width/2,size.height/2]));
+  }
   if(onPhotoOpen&&group.records.length===1){setSummary([]);onPhotoOpen(group.records[0]);}
   else if(onPhotoGroup)onPhotoGroup(group.records,()=>fitPhotos(group.records));
   else setSummary(group.records.map(r=>r.id));

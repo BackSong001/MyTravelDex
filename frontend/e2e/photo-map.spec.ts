@@ -271,8 +271,8 @@ test('TC-MAP-SIMPLE-001 Gyeonggi has no district outlines at any zoom and caps l
  for(let i=0;i<5;i++){
   await expect(page.locator('[data-testid^="map-district-"]')).toHaveCount(0);
   expect(await page.locator('[data-testid^="map-label-"]').count()).toBeLessThanOrEqual(8);
-  for(const label of await page.locator('[data-testid^="map-label-"]').all())await expect(label).toHaveAttribute('fill','#687178');
-  await page.getByRole('button',{name:'지도 확대',exact:true}).click();
+  for(const label of await page.locator('[data-testid^="map-label-"]').all())await expect(label).toHaveAttribute('fill','#7D868B');
+  await canvas.press('+');
  }
  await page.getByRole('button',{name:'지도 홈',exact:true}).click();
  await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'경기도 · 0개',exact:true}).click();
@@ -283,11 +283,11 @@ test('TC-MAP-SIMPLE-001 Gyeonggi has no district outlines at any zoom and caps l
 test('TC-MAP-HOME-004 both country controls animate and interrupted return never resets a new camera',async({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});await page.evaluate(()=>(window as any).update({homeMap:true}));const canvas=page.getByTestId('svg-map-canvas');
  for(const control of ['지도 홈','대한민국']){
-  await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();await expect.poll(()=>page.evaluate(()=>Math.abs((window as any).navigation.current.camera.scale-(window as any).regionScale('11')))).toBeLessThan(.01);
+  await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();await expect.poll(()=>page.evaluate(()=>Math.abs(((window as any).navigation.current.camera?.scale??0)-(window as any).regionScale('11')))).toBeLessThan(.01);
   const samples=await page.evaluate(control=>new Promise<any[]>(resolve=>{const rows:any[]=[];const start=performance.now();(document.querySelector('[aria-label="'+control+'"]') as HTMLElement).click();const frame=()=>{const v=(window as any).navigation.current;rows.push({time:performance.now()-start,camera:v.camera,province:v.province});if(performance.now()-start<900)requestAnimationFrame(frame);else resolve(rows);};requestAnimationFrame(frame);}),control);
   expect(samples.some(x=>x.time<300&&x.camera!==null)).toBe(true);expect(new Set(samples.filter(x=>x.camera).map(x=>x.camera.scale)).size).toBeGreaterThan(2);expect(samples.every(x=>x.province===null)).toBe(true);expect(samples.at(-1).camera).toBeNull();
  }
- await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();await expect.poll(()=>page.evaluate(()=>Math.abs((window as any).navigation.current.camera.scale-(window as any).regionScale('11')))).toBeLessThan(.01);
+ await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();await expect.poll(()=>page.evaluate(()=>Math.abs(((window as any).navigation.current.camera?.scale??0)-(window as any).regionScale('11')))).toBeLessThan(.01);
  const time=new Date('2026-11-19T00:00:00Z');
  await page.clock.install({time});await page.clock.pauseAt(new Date(time.getTime()+1000));
  await page.getByRole('button',{name:'지도 홈',exact:true}).click();await page.clock.runFor(112);
@@ -300,9 +300,9 @@ test('TC-MAP-HOME-004 both country controls animate and interrupted return never
 for(const target of ['서울 기록 · 1개 지역 확대','해외·지역 미배정'])test('TC-MAP-HOME-004 modal selection cancels country completion: '+target,async({page})=>{
  const time=new Date('2026-11-17T00:00:00Z');await page.clock.install({time});await page.clock.pauseAt(new Date(time.getTime()+1000));
  await page.emulateMedia({reducedMotion:'no-preference'});await page.evaluate(()=>(window as any).update({homeMap:true}));const canvas=page.getByTestId('svg-map-canvas');
- await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();await page.clock.runFor(850);
- await page.getByRole('button',{name:'지도 홈',exact:true}).click();await page.clock.runFor(32);
- await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:target,exact:true}).click();
+ await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).press('Enter');await page.clock.runFor(850);
+ await page.getByRole('button',{name:'지도 홈',exact:true}).press('Enter');await page.clock.runFor(32);
+ await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:target,exact:true}).press('Enter');
  const selected=await page.evaluate(()=>(window as any).navigation.current.camera);expect(selected).not.toBeNull();
  await page.clock.runFor(850);
  const n=await page.evaluate(()=>(window as any).navigation.current);expect(n.camera).not.toBeNull();
@@ -366,7 +366,7 @@ test('TC-MAP-SIMPLE-001 nonhome region selection keeps the original fit',async({
  expect(result.camera.scale).toBeCloseTo(result.scale,8);result.camera.center.forEach((n:number,i:number)=>expect(n).toBeCloseTo(result.center[i],8));
 });
 
-test('overview province tap eases into the fit and settles after 750ms',async({page})=>{
+test('overview province tap moves on the first frame and settles in 300ms',async({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});
  await page.evaluate(()=>(window as any).update({homeMap:true}));
  const canvas=page.getByTestId('svg-map-canvas');
@@ -381,12 +381,11 @@ test('overview province tap eases into the fit and settles after 750ms',async({p
   const n=(window as any).navigation.current;
   return Math.log(n.camera.scale/initial)/Math.log(n.fitScale/initial);
  },start);
- await page.clock.runFor(96);
- const early=await progress();expect(early).toBeGreaterThan(0);expect(early).toBeLessThan(.2);
- await page.clock.runFor(288);
- const later=await progress();expect(later).toBeGreaterThan(.4);expect(later).toBeLessThan(.65);
- await page.clock.runFor(320);expect(await progress()).toBeLessThan(1);
- await page.clock.runFor(96);expect(await progress()).toBeCloseTo(1,8);
+ await page.clock.runFor(32);expect(await progress()).toBeGreaterThan(.1);
+ await page.clock.runFor(64);
+ const early=await progress();expect(early).toBeGreaterThan(.6);expect(early).toBeLessThan(1);
+ await page.clock.runFor(160);expect(await progress()).toBeLessThan(1);
+ await page.clock.runFor(64);expect(await progress()).toBeCloseTo(1,8);
 });
 
 for(const pointer of ['mouse','touch'])test('Yeosu legacy photos fit the merged province then the cluster and open their records with '+pointer,async({page})=>{

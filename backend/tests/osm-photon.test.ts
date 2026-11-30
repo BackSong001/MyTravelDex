@@ -34,7 +34,11 @@ it('renders the original main land and province borders at both zoom ranges',()=
  for(const [id,zoomLimit] of [['province-overview',{maxzoom:8}],['province-tile-backdrop',{minzoom:8}]] as const){
   expect(style.layers.find(l=>l.id===id)).toMatchObject({...zoomLimit,type:'fill',paint:{'fill-outline-color':'#A3AEAE'}});
  }
- expect(style.layers.find(l=>l.id==='province-boundaries')).toMatchObject({'source-layer':'province-line',paint:{'line-width':.85,'line-color':'#A3AEAE'}});
+ expect(style.layers.find(l=>l.id==='province-boundaries')).toMatchObject({'source-layer':'province',paint:{'line-width':.85,'line-color':'#A3AEAE'}});
+ const ids=style.layers.map(l=>l.id);
+ expect(ids.indexOf('tile-sea')).toBeGreaterThan(ids.indexOf('selected-line'));
+ expect(ids.indexOf('domestic-land')).toBeGreaterThan(ids.indexOf('tile-sea'));
+ expect(style.layers.find(l=>l.id==='selected-detail-line')).toMatchObject({'source-layer':'province',paint:{'line-color':'#2563EB','line-width':2}});
  expect(style.layers.find(l=>l.id==='district-boundaries')).toMatchObject({'source-layer':'district-line',paint:{'line-width':.9,'line-color':'#AAB5B4'}});
  expect(style.layers.some(l=>l.id==='korean-land-border'||l.id==='province-overview-boundaries')).toBe(false);
 });

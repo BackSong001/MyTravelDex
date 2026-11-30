@@ -1590,15 +1590,19 @@ for(const width of [390,1280]){
   await expect(pin).toHaveCount(1);
   await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
   const national=await pin.locator('path').first().getAttribute('d');
-  await pin.press('Enter');
+  let release!:()=>void,tileRequests=0;
+  const pending=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('**/boundary-tiles/**/*.pbf',async route=>{tileRequests++;await pending;await route.continue();});
   const sheet=page.getByTestId('map-photo-sheet');
-  await expect(page.getByTestId('map-region-name')).toHaveText('전남광주통합특별시');
-  await expect(sheet).toHaveCount(0);
-  await expect(pin).toHaveAccessibleName(/사진 보기$/);
+  try{
+   await pin.press('Enter');
+   await expect(sheet).toContainText('남도의 세 장');
+   await expect(page.getByTestId('map-region-name')).toHaveText('전남광주통합특별시');
+   await expect.poll(()=>tileRequests).toBeGreaterThan(0);
+   await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
+  }finally{release();}
   const before=await pin.locator('path').first().getAttribute('d');
   expect(before).not.toEqual(national);
-  await pin.press('Enter');
-  await expect(sheet).toContainText('남도의 세 장');
   await sheet.getByRole('button',{name:'사진 펼치기',exact:true}).click();
   await expect(page.locator('#map-photo-stage')).toBeFocused();
   if(width===390){

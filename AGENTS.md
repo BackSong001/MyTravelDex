@@ -1,5 +1,7 @@
 # AGENTS.md
 
+지도 탭의 단일 여행 핀·이동 반응·상세 해안은 [FR-MAP-INTERACTION-02](docs/FIGMA_WORKSPACE.md#fr-map-interaction-02)를 따른다. 전국 윤곽 대조와 지연된 상세 타일의 화면 회귀를 함께 확인한다.
+
 도감 타일의 연월·지역 묶음과 현재 결과에 한정한 본인 기록 일괄 관리는 [FR-ARCHIVE-TILES-02](docs/FIGMA_WORKSPACE.md#fr-archive-tiles-02)를 따른다.
 
 지도 경계는 `main`의 OSM 시도·세계 원본과 배율별 표시를 따른다. 사진 핀의 지역 확대·도감 보기 전환은 [FR-MAP-ARCHIVE-01](docs/FIGMA_WORKSPACE.md)을 따른다.

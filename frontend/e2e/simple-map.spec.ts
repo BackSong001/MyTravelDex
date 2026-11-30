@@ -153,11 +153,13 @@ test('TC-MAP-OFM-001 province fits, other photo navigation and snapshot preserve
   const x=box.x+box.width/2,y=box.y+box.height/2;
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+Math.max(-140,Math.min(140,offset[0])),y+Math.max(-180,Math.min(180,offset[1])),{steps:2});await page.mouse.up();
  }
- await finder();await page.getByRole('button',{name:'부산 기록 · 1개 지역 확대',exact:true}).click();
- await expect(page.getByTestId('photo-summary-list')).toHaveCount(0);
- await expect(page.getByTestId('map-region-name')).toHaveText('부산광역시');
  await finder();await page.getByRole('button',{name:'부산 기록 · 1개 요약',exact:true}).click();
  await expect(page.getByRole('button',{name:'부산 기록 자세히 보기',exact:true})).toBeVisible();
+ await expect(page.getByTestId('map-region-name')).toHaveText('부산광역시');
+ await expect.poll(()=>page.evaluate(()=>{
+  const camera=(window as any).navigation.current.camera;
+  return Math.hypot(camera.center[0]-129.0756,camera.center[1]-35.1796,Math.log2(camera.scale*2*Math.PI/512)-12);
+ })).toBeLessThan(.000001);
  const before=await page.evaluate(()=>(window as any).navigation.current);
  await page.evaluate(()=>(window as any).hide());await expect(page.getByTestId('svg-map-canvas')).toHaveCount(0);await page.evaluate(()=>(window as any).update({}));
  await expect(page.getByRole('button',{name:'부산 기록 자세히 보기',exact:true})).toBeVisible();
@@ -213,6 +215,10 @@ test('TC-MAP-READABILITY-001 remote island photos and geometry share targets, sn
  await expect(page.locator('[data-testid^="map-label-"]')).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>{const a=(window as any).areaBounds(),b=document.querySelector('[data-testid=svg-map-canvas]')!.getBoundingClientRect();return Math.max(-a[0],a[2]-b.width,-a[1],a[3]-b.height);})).toBeLessThan(1);
  await finder();await page.getByRole('button',{name:'섬 기록 · 1개 요약',exact:true}).click();await expect(page.getByRole('button',{name:'섬 기록 자세히 보기',exact:true})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>{
+  const n=(window as any).navigation.current;
+  return Math.abs(n.camera.scale-n.fitScale);
+ })).toBeLessThan(.00001);
  const snapshot=await page.evaluate(()=>(window as any).navigation.current);await page.evaluate(()=>(window as any).hide());await expect(canvas).toHaveCount(0);await page.evaluate(()=>(window as any).update({}));await expect(page.getByRole('button',{name:'섬 기록 자세히 보기',exact:true})).toBeVisible();expect(await page.evaluate(()=>(window as any).navigation.current)).toEqual(snapshot);
  await page.getByRole('button',{name:'닫기',exact:true}).click();await expect(page.getByTestId('photo-summary-list')).toHaveCount(0);await page.getByRole('button',{name:'지도 홈',exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).navigation.current.camera)).toBeNull();expect(await page.evaluate(()=>(window as any).navigation.current.island)).toBeNull();
  await page.evaluate(()=>(window as any).update({records:[{id:'ulleung',title:'섬 기록',status:'complete',locations:{latitude:37.4845,longitude:130.9057}}]}));
@@ -250,7 +256,7 @@ test('TC-MAP-READABILITY-001 selection hides names until user zoom, domestic gly
 });
 test('TC-MAP-READABILITY-001 selection flight hides labels and cancelled navigation restores the same label state',async({page})=>{
  const canvas=page.getByTestId('svg-map-canvas');
- const choose=async(name:string)=>{await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:new RegExp('^'+name+' ·')}).click();};
+ const choose=async(name:string)=>{await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:new RegExp('^'+name+' ·')}).press('Enter');};
  // 전국 최초 화면은 지형을 생성하지 않으므로 상세 선택 후 준비를 기다린다.
  await choose('서울특별시');
  await expect.poll(()=>page.evaluate(()=>!!(window as any).renderer?.getLayer('district-names'))).toBe(true);
@@ -297,7 +303,7 @@ test('foreign record keeps its pin on the simplified world map and Home restores
  await expect(page.getByTestId('map-location-tokyo')).toBeVisible();
  const canvas=page.getByTestId('svg-map-canvas');
  await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return r?.isStyleLoaded()&&Math.abs(r.getCenter().lng-139.6917)<.01;})).toBe(true);
- expect(await page.evaluate(()=>(window as any).renderer.queryRenderedFeatures({layers:['world-land']}).length)).toBeGreaterThan(0);
+ expect(await page.evaluate(()=>(window as any).renderer.queryRenderedFeatures({layers:['world-detail-land']}).length)).toBeGreaterThan(0);
  expect(tiles).toEqual([]);
  await canvas.focus();
  for(let i=0;i<5;i++)await canvas.press('-');
@@ -311,7 +317,7 @@ test('a North Korean peak inside the domestic tile bounds has no terrain label',
  await expect(page.getByTestId('map-location-border')).toBeVisible();
  const canvas=page.getByTestId('svg-map-canvas');await canvas.focus();
  for(let i=0;i<12&&await page.evaluate(()=>(window as any).renderer.getZoom())<14;i++)await canvas.press('+');
- await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return r.getZoom()>=14&&r.isStyleLoaded()&&r.areTilesLoaded()&&r.queryRenderedFeatures({layers:['world-land']}).length>0;})).toBe(true);
+ await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return r.getZoom()>=14&&r.isStyleLoaded()&&r.areTilesLoaded()&&r.queryRenderedFeatures({layers:['world-detail-land']}).length>0;})).toBe(true);
  expect(await page.evaluate(()=>(window as any).renderer.querySourceFeatures('regions',{sourceLayer:'peaks',filter:['==','name','람미봉']}).length)).toBe(0);
 });
 
@@ -540,7 +546,7 @@ test('TC-MAP-OSM-001 one renderer shows OSM terrain and Busan selection, then cl
 
 test('visit history adds no painted region while the active selection remains blue',async({page})=>{
  await page.evaluate(()=>(window as any).update({ownRecords:[{id:'mine',status:'complete',locations:{source:'manual',latitude:37.5665,longitude:126.978}}]}));
- await expect.poll(()=>page.evaluate(()=>{const m=(window as any).renderer;return m?.isStyleLoaded()&&m.getPaintProperty('selected-fill','fill-color');})).toBe('#3B82F6');
+ await expect.poll(()=>page.evaluate(()=>{const m=(window as any).renderer;return m?.isStyleLoaded()&&[m.getPaintProperty('selected-fill','fill-color'),m.getPaintProperty('selected-detail-fill','fill-color'),m.getPaintProperty('selected-detail-fill','fill-opacity')];})).toEqual(['#D1DBEA','#3B82F6',.18]);
  expect(await page.evaluate(()=>(window as any).renderer.getStyle().layers.some((l:any)=>l.id.startsWith('visited')))).toBe(false);
 });
 
@@ -621,6 +627,37 @@ async function frameColorCoverage(page:Page,frames:Buffer[],rgb:number[],point?:
   return values;
  },{images:frames.map(frame=>frame.toString('base64')),rgb,point});
 }
+
+test('TC-MAP-INTERACTION-02 a loaded coastal tile covers its old outline and draws no inland tile seam',async({page})=>{
+ const canvas=page.getByTestId('svg-map-canvas');
+ async function restore(center:[number,number],zoom:number){
+  await page.evaluate(()=>(window as any).hide());await expect(canvas).toHaveCount(0);
+  await page.evaluate(({center,zoom})=>{
+   const w=window as any;
+   w.navigation.current={province:'48',selected:null,detail:true,camera:{center,scale:512*2**zoom/(2*Math.PI)}};
+   return w.update({records:[]});
+  },{center,zoom});
+  await expect.poll(()=>page.evaluate(zoom=>{
+   const m=(window as any).renderer;
+   return m?.loaded()&&Math.abs(m.getZoom()-zoom)<.001&&m.queryRenderedFeatures({layers:['selected-detail-fill']}).length>0;
+  },zoom)).toBe(true);
+ }
+ await restore([128.683,35.025],14.4);
+ const blue=[37,99,235];
+ expect((await frameColorCoverage(page,[await canvas.screenshot()],blue))[0]).toBeGreaterThan(.001);
+ // 전국용 윤곽을 눈에 띄는 색으로 바꿔도 이미 받은 상세 타일을 통과하면 안 된다.
+ await page.evaluate(async()=>{
+  const m=(window as any).renderer;
+  m.setPaintProperty('selected-line','line-color','#FF00FF');m.setPaintProperty('selected-fill','fill-color','#FF00FF');
+  const path=document.querySelector<SVGPathElement>('[data-testid=map-selection]')!;
+  path.style.stroke=path.style.fill='#FF00FF';path.style.fillOpacity='1';
+  await new Promise<void>(done=>{m.once('idle',done);m.triggerRepaint();});
+ });
+ expect((await frameColorCoverage(page,[await canvas.screenshot()],[255,0,255]))[0]).toBe(0);
+ // 경남 내륙의 z11 타일 경계 정중앙이다. 양쪽 모두 같은 시도에 속한다.
+ await restore([128.3203125,35.283],12);
+ expect((await frameColorCoverage(page,[await canvas.screenshot()],blue))[0]).toBe(0);
+});
 
 for(const width of [390,1280])test('TC-ALBUM-04 selected land stays painted through rapid camera changes at '+width,async({page},info)=>{
  await page.setViewportSize({width,height:800});
@@ -711,10 +748,10 @@ test('TC-ALBUM-12 desktop photo focus centers the print at street zoom with rend
   const center=map.getCenter();
   return Math.abs(center.lng-126.978)<.00001&&Math.abs(center.lat-37.5665)<.00001&&map.queryRenderedFeatures({layers:['buildings','arterials']}).length>0;
  }),{timeout:30000}).toBe(true);
- const pin=page.getByTestId('map-photo-one'),canvas=page.getByTestId('svg-map-canvas');
- const rect=(await pin.boundingBox())!,frame=(await canvas.boundingBox())!;
- expect(Math.abs(rect.x+rect.width/2-frame.x-frame.width/2)).toBeLessThan(2);
- expect(Math.abs(rect.y+rect.height/2-frame.y-frame.height/2)).toBeLessThan(3);
+ const tail=(await page.getByTestId('map-pin-tail-one').boundingBox())!;
+ const frame=(await page.getByTestId('svg-map-canvas').boundingBox())!;
+ expect(Math.abs(tail.x+tail.width/2-frame.x-frame.width/2)).toBeLessThan(2);
+ expect(Math.abs(tail.y+tail.height-frame.y-frame.height/2)).toBeLessThan(3);
 });
 
 for(const scope of ['detail','picker'] as const)test('TC-ALBUM-13 '+scope+' map renders street detail at the representative location',async({page})=>{
@@ -756,19 +793,41 @@ test('TC-MAP-ARCHIVE-01 main province outlines are visible nationwide and detail
  await expect(page.getByTestId('map-selection')).toHaveAttribute('stroke','#2563EB');
 });
 
-test('TC-MAP-ARCHIVE-01 a distant island pin fits the island before opening its photo',async({page})=>{
+test('TC-MAP-INTERACTION-02 a single island photo opens immediately and centers on local streets',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});
  const name=await page.evaluate(async()=>{
   const w=window as any,latitude=37.484,longitude=130.905,island=w.islandAt(latitude,longitude);
   await w.update({records:[{id:'island',status:'complete',locations:{latitude,longitude}}],onPhotoOpen:(r:{id:string})=>{w.openedPhoto=r.id;}});
   return island.name;
  });
- const pin=page.getByTestId('map-photo-island');await pin.press('Enter');
- await expect(page.getByTestId('map-region-name')).toHaveText(name);
- const box=(await page.getByTestId('svg-map-canvas').boundingBox())!;
- const [left,top,right,bottom]=await page.evaluate(()=>(window as any).areaBounds());
- expect(Math.min(left,top,box.width-right,box.height-bottom)).toBeGreaterThan(14);
- expect(Math.max((right-left)/box.width,(bottom-top)/box.height)).toBeGreaterThan(.75);
- expect(await page.evaluate(()=>(window as any).openedPhoto)).toBeUndefined();
- await pin.press('Enter');await expect.poll(()=>page.evaluate(()=>(window as any).openedPhoto)).toBe('island');
+ const pin=page.getByTestId('map-photo-island'),canvas=page.getByTestId('svg-map-canvas');
+ let release!:()=>void;
+ const pending=new Promise<void>(resolve=>{release=resolve;});
+ await page.route('**/boundary-tiles/**/*.pbf',async route=>{await pending;await route.fallback();});
+ try{
+  await pin.press('Enter');
+  expect(await page.evaluate(()=>(window as any).openedPhoto)).toBe('island');
+  await expect(page.getByTestId('map-region-name')).toHaveText(name);
+  const camera=()=>page.evaluate(()=>(window as any).navigation.current.camera);
+  const local=await camera();expect(local.center[0]).toBeCloseTo(130.905,6);expect(local.center[1]).toBeCloseTo(37.484,6);
+  expect(Math.log2(local.scale*2*Math.PI/512)).toBeCloseTo(12,6);
+  release();
+  await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return r.loaded()&&r.queryRenderedFeatures({layers:['streets','collectors','arterials']}).length;})).toBeGreaterThan(0);
+  await canvas.press('+');const closer=await camera();
+  await pin.press('Enter');expect((await camera()).scale).toBeCloseTo(closer.scale,6);
+ }finally{release();}
+});
+
+test('TC-MAP-INTERACTION-02 a pin without a province still centers on its saved coordinate',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.evaluate(async()=>{
+  const w=window as any;
+  await w.update({records:[{id:'ferry',status:'complete',locations:{latitude:35.80,longitude:126.05}}],
+   onPhotoOpen:(record:{id:string})=>{w.openedPhoto=record.id;}});
+ });
+ await page.getByTestId('map-photo-ferry').press('Enter');
+ const result=await page.evaluate(()=>({opened:(window as any).openedPhoto,view:(window as any).navigation.current}));
+ expect(result.opened).toBe('ferry');expect(result.view.province).toBeNull();
+ expect(result.view.camera.center[0]).toBeCloseTo(126.05,6);expect(result.view.camera.center[1]).toBeCloseTo(35.80,6);
+ expect(Math.log2(result.view.camera.scale*2*Math.PI/512)).toBeCloseTo(12,6);
 });

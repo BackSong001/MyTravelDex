@@ -2599,3 +2599,14 @@ osm-test의 OSM 단일 MapLibre 지도·본인 방문색과 Photon 검색/역조
 이전 메인의 레이아웃 완료 시점과 현재 지도의 실제 윤곽 렌더 시점을 비교하고, 탭을 오갈 때 재시작하던 MapLibre 워커를 재사용했다. 오류 복구 및 유휴 워커 해제를 확인했다. 도형·타일·사진 핀의 표현과 첫 준비 조건은 유지했다. 390px와 1280px에서 복귀 중앙값은 723→492ms, 828→614ms였다.
 
 변경 파일은 `frontend/src/TileSurface.web.tsx`, `frontend/e2e/static-web.spec.ts`, `frontend/e2e/mascot.spec.ts`, `docs/TRD.md`, `docs/TEST_CASE.md`, `docs/prompts.md`다.
+
+## 2026-11-30 20:31 KST · 지도 이동과 해안선
+
+> [Image #1] 아직 느리니까, 맵을 이동하는 속도를 빠르게 하든 빠르게 바꿔줘. 그리고 사진이 하나라도 클릭하면 거기 세부타일이 보일정도만큼 적당히 확대해줘. 현재 중첩된 사진을 클릭했을때, 확대하는 범위만큼.
+> 그리고 현재 사진을 보면 끝선이 엄청 지저분한데, 선을 두껍게하지말고, 현재 선 굵기와 색을 유지한채로 지도 모형에 딱맞춰서 테두리를 만들어줘. 작은 섬같은 경우에는 안해도되
+>
+> /feedback 실제로 느리더라도 느리지않아보이는 효과를 넣어줘.
+
+지도 탭의 단일 여행 사진은 한 번 눌러 대표 위치의 일반 도로로 확대하며 동시에 요약을 연다. 카메라는 초반이 빠른 300ms 전환을 사용하고, 같은 배율로 이동할 때 사진을 다시 군집화하지 않는다. 상세 타일이 도착한 곳부터 육지와 같은 면으로 테두리를 그려 해안의 이중선을 제거했다. 웹 카메라 측정·해안 픽셀 대조·격리 Local 사진 입력을 확인했다.
+
+변경 파일은 `frontend/src/SvgTravelMap.tsx`, `frontend/src/osmMapStyle.ts`, `frontend/scripts/build-osm-tiles.mjs`, `frontend/src/data/maps/osm-version.json`, `frontend/public/boundary-tiles/osm-*`, `backend/tests/osm-photon.test.ts`, `frontend/e2e/photo-map.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `frontend/e2e/social-travel.spec.ts`, `AGENTS.md`, `docs/FIGMA_WORKSPACE.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/prompts.md`다.

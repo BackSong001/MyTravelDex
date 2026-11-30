@@ -10,6 +10,7 @@ const sea = '#AED9EC';
 const border = '#A3AEAE';
 const detailZoom = 8;
 export const neighborhoodZoom = 10;
+export const streetZoom = 12;
 const inlandWater = '#B7D9E8';
 // 광역 화면에서 이어서 보여줄 본류의 OSM 표기명.
 const mainRivers = ['한강', '북한강', '남한강', '낙동강', '금강', '영산강', '섬진강', '남강'];
@@ -52,6 +53,7 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
     paint:{'line-color':color,'line-width':['interpolate',['exponential',1.25],['zoom'],minzoom,width,18,width*6]},
   });
   const highlight = {'fill-color':'#3B82F6', 'fill-opacity':.18};
+  const foreignLand={type:'fill' as const,source:'world',filter:['all',['==','$type','Polygon'],['!has','level']] as FilterSpecification,paint:{'fill-color':paper}};
   return {
     version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
@@ -61,12 +63,15 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
     },
     layers: [
       {id:'ocean', type:'background', paint:{'background-color':sea,'background-opacity':transparentOcean?0:1}},
-      {id:'world-land', source:'world', type:'fill', filter:['all',['==','$type','Polygon'],['!has','level']], paint:{'fill-color':paper}},
+      {id:'world-land',...foreignLand,maxzoom:detailZoom},
       {id:'province-overview', ...low, type:'fill', filter:['==','level','province'], paint:{'fill-color':paper,'fill-outline-color':border}},
       {id:'province-tile-backdrop',source:'world',minzoom:detailZoom,type:'fill',filter:['==','level','province'],paint:{'fill-color':paper,'fill-outline-color':border}},
       // 종이 위에 파랑 18%를 한 번 합성한 색이다. 뒤의 SVG 선택과 겹쳐도 짙어지지 않는다.
       {id:'selected-fill',source:'world',type:'fill',filter:off,paint:{'fill-color':'#D1DBEA'}},
       {id:'selected-line',source:'world',filter:off,...stroke('#2563EB',2)},
+      // 수신된 타일만 전국용 해안선을 덮는다. 지연된 이웃 타일에는 기존 지형이 남는다.
+      {id:'tile-sea',...high,'source-layer':'surface',type:'fill',paint:{'fill-color':sea,'fill-antialias':false}},
+      {id:'world-detail-land',...foreignLand,minzoom:detailZoom},
       {id:'domestic-land', ...high, type:'fill', 'source-layer':'province', paint:{'fill-color':paper}},
       {id:'parks', ...high, minzoom:10, type:'fill', 'source-layer':'detail', filter:['==','kind','park'], paint:{'fill-color':'#C9DDB6'}},
       riverLine('river',9,'in',2),
@@ -76,16 +81,16 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       {id:'buildings', ...neighborhood, minzoom:14, type:'fill', filter:['==','kind','building'],
         paint:{'fill-color':'#DBD7D0','fill-outline-color':'#CDC8C0','fill-opacity':['interpolate',['linear'],['zoom'],14,.65,16,1]}},
       road('lanes','lane',15,'#FAF9F5',1.2),
-      road('streets','street',12,'#FFFFFF',1.7),
+      road('streets','street',streetZoom,'#FFFFFF',1.7),
       road('collectors','collector',11,'#FFFFFF',2),
       road('arterial-edge','arterial',neighborhoodZoom,'#DCCEA9',1.7),
       road('arterials','arterial',neighborhoodZoom,'#FAE8B4',1.2),
       {id:'railways', ...neighborhood, minzoom:13, type:'line', filter:['==','kind','rail'],
         paint:{'line-color':'#ABA9A7','line-width':1.4,'line-dasharray':[3,2]}},
-      {id:'province-boundaries', ...high, 'source-layer':'province-line', ...stroke(border,.85)},
+      {id:'province-boundaries', ...high, 'source-layer':'province', ...stroke(border,.85)},
       {id:'district-boundaries', ...high, minzoom:8, 'source-layer':'district-line', ...stroke('#AAB5B4',.9)},
       {id:'selected-detail-fill', ...high, 'source-layer':'province', type:'fill', filter:off, paint:highlight},
-      {id:'selected-detail-line', ...high, 'source-layer':'province-line', filter:off, ...stroke('#2563EB',2)},
+      {id:'selected-detail-line', ...high, 'source-layer':'province', filter:off, ...stroke('#2563EB',2)},
       {...name('major-places','detail',10),filter:['==','kind','place']},
       name('district-names','district-labels',9),
       {...name('river-names','detail',14), filter:['all',['==','kind','river'],['!=','name','']], layout:{
