@@ -1,6 +1,6 @@
 # AGENTS.md
 
-시·도 전체 선택의 750ms 이동과 저배율 시군구·지형 표시는 [FR-MAP-REGION-01](docs/FIGMA_WORKSPACE.md#fr-map-region-01)을 따른다. 전국 대기 중 타일 요청과 선택 후 실제 표시를 따로 검사한다.
+시·도 전체 선택은 750ms에 이동하고, 지형·시군구 표시 배율은 `a54640f`를 따른다. [지도 선택 기준](docs/FIGMA_WORKSPACE.md#fr-map-region-01)
 
 웹 시작 시 공개 기본 지도의 준비와 재사용은 [FR-MAP-WARM-01](docs/FIGMA_WORKSPACE.md#fr-map-warm-01)을 따른다. 운영 URL과 로컬 웹은 같은 입력에서 첫 지도 표시와 실제 지형 렌더를 따로 잰다.
 

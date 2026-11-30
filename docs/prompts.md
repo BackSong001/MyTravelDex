@@ -2628,3 +2628,12 @@ osm-test의 OSM 단일 MapLibre 지도·본인 방문색과 Photon 검색/역조
 시·도 선택을 0.75초로 맞추고 국내 상세 단계에서 OSM 시군구 경계와 큰 강·호수·공원을 줌 5부터 표시했다. 실제 8003에서 강원·경북을 한 번 선택해 도 전체와 세부 지형, 전국 복귀를 확인했다. 전국 첫 광역 타일 요청은 0건이었다.
 
 변경 파일은 `frontend/src/SvgTravelMap.tsx`, `frontend/src/TileSurface.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/TileSurface.types.ts`, `frontend/src/webAtlas.ts`, `frontend/src/osmMapStyle.ts`, `frontend/src/data/maps/osm-regional-version.json`, `frontend/public/boundary-tiles/regional-df9954ade84e/`의 XYZ 59개, `scripts/build-osm-regional-overview.py`, `frontend/e2e/map-fixture.ts`, `frontend/e2e/photo-map.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `backend/tests/osm-photon.test.ts`, `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/FIGMA_WORKSPACE.md`, `docs/OSM_TEST.md`, `docs/prompts.md`다.
+
+## 2026-11-30 22:04 KST · 기존 지도 줌 범위 복원
+
+> 으 역시 디자인이 별로야. git 기록에서 지도 줌인 범위만 다시 롤백해줘.
+> 기존 지도 범위로
+
+`a54640f`의 지도 표시 배율과 타일 자료로 복원했다. 강원·경북을 선택하면 도 전체가 보이고 직접 확대하면 시군구 타일을 읽는다. 시·도 이동은 0.75초다.
+
+변경 파일은 `frontend/src/osmMapStyle.ts`, `frontend/src/TileSurface.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/TileSurface.types.ts`, `frontend/src/webAtlas.ts`, `frontend/src/SvgTravelMap.tsx`, `frontend/e2e/map-fixture.ts`, `frontend/e2e/simple-map.spec.ts`, `backend/tests/osm-photon.test.ts`, 삭제한 `frontend/src/data/maps/osm-regional-version.json`, `frontend/public/boundary-tiles/regional-df9954ade84e/`의 59개 XYZ와 `scripts/build-osm-regional-overview.py`, `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/FIGMA_WORKSPACE.md`, `docs/OSM_TEST.md`, `docs/prompts.md`다.

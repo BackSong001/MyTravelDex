@@ -1,14 +1,7 @@
 import React,{useEffect,useLayoutEffect,useRef} from 'react';
 import type * as gl from 'maplibre-gl';
 import {scheduleMapRetry} from './mapRetry';
-import {atlasStyle,layerVisibility,type TileCamera,type TileSurfaceProps} from './TileSurface.types';
-
-function applyVisibility(map:gl.Map,props:TileSurfaceProps){
- for(const layer of props.style.layers){
-  const visibility=layerVisibility(layer,props);
-  if(visibility&&map.getLayer(layer.id)&&map.getLayoutProperty(layer.id,'visibility')!==visibility)map.setLayoutProperty(layer.id,'visibility',visibility);
- }
-}
+import type {TileCamera,TileSurfaceProps} from './TileSurface.types';
 
 export default function TileSurface(props:TileSurfaceProps){
  const host=useRef<HTMLDivElement>(null),map=useRef<gl.Map|null>(null),live=useRef(props);live.current=props;
@@ -25,7 +18,7 @@ export default function TileSurface(props:TileSurfaceProps){
    dispose=()=>detachAtlas(atlas,owner,false);
    map.current=instance;
    const decorate=()=>{
-    applyVisibility(instance,live.current);
+    for(const l of live.current.style.layers)if(l.type==='symbol'&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',live.current.labelsVisible===false?'none':'visible');
     for(const [id,f] of Object.entries(live.current.filters??{}))if(instance.getLayer(id))instance.setFilter(id,f);
    };
    type TileId={x:number;y:number;z:number};
@@ -84,9 +77,11 @@ export default function TileSurface(props:TileSurfaceProps){
   const instance=map.current;
   if(!instance||activeStyle.current===props.style)return;
   activeStyle.current=props.style;painted.current=null;
-  instance.setStyle(atlasStyle(props.style,live.current));
+  void import('./webAtlas').then(({atlasStyle})=>{
+   if(map.current===instance&&activeStyle.current===props.style)instance.setStyle(atlasStyle(props.style,live.current.labelsVisible));
+  });
  },[props.style]);
- useEffect(()=>{if(map.current)applyVisibility(map.current,live.current);},[props.labelsVisible,props.regionalDetail]);
+ useEffect(()=>{const instance=map.current;if(instance)for(const l of props.style.layers)if(l.type==='symbol'&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',props.labelsVisible===false?'none':'visible');},[props.labelsVisible]);
  useEffect(()=>{const m=map.current;for(const [id,f] of Object.entries(props.filters??{}))if(m?.getLayer(id))m.setFilter(id,f);},[props.filters]);
  useLayoutEffect(()=>{
   const instance=map.current;if(!instance)return;
