@@ -19,11 +19,11 @@ test('TC-ADMIN-PERF-001 mobile viewport remains interactive with 4x CPU throttli
  await page.setContent('<div id="root" style="height:700px;display:flex;flex-direction:column"></div>');
  const start=Date.now();await page.addScriptTag({content:bundle});
  const injectionMs=Date.now()-start;
- await expect(page.getByTestId('map-region-11')).toBeVisible({timeout:20000});
+ await expect(page.getByTestId('map-province-borders')).toBeVisible({timeout:20000});
  const readyMs=Date.now()-start,zoom=Date.now();
  await page.getByTestId('svg-map-canvas').press('+');
  await page.getByRole('button',{name:'대한민국',exact:true}).click();
- await expect(page.getByTestId('map-region-11')).toBeVisible();
+ await expect(page.getByTestId('map-province-borders')).toBeVisible();
  const zoomAndHomeMs=Date.now()-zoom;
  await cdp.send('HeapProfiler.collectGarbage');
  const metrics=await cdp.send('Performance.getMetrics');
@@ -68,7 +68,7 @@ test('composer nationwide and selected province use the same sparse labels at ph
  for(const [width,height] of [[320,568],[390,844],[1440,900]]){
   await page.setViewportSize({width,height});await page.locator('#root').evaluate((n,h)=>{(n as HTMLElement).style.height=h+'px';},height-24);
   await expect(page.getByTestId('svg-ocean')).toHaveCount(0);
-  await expect(page.locator('path[data-testid^="map-region-"]')).toHaveCount(16);
+  await expect(page.getByTestId('map-province-borders')).toBeVisible();
   await expect(page.locator('text[data-testid^="map-label-"]')).toHaveCount(0);
   await canvas.press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();
   await expect(page.getByTestId('map-label-11')).toHaveText('서울특별시');
@@ -82,7 +82,7 @@ test('TC-SVG-MAP-001 keyboard, resizing, zoom and correction use SVG coordinates
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  for(const [width,height] of [[320,568],[844,390],[1440,900]]){
   await page.setViewportSize({width,height});await page.locator('#root').evaluate((n,h)=>{(n as HTMLElement).style.height=`${h-24}px`;},height);
-  await expect(page.locator('path[data-testid^="map-region-"]')).toHaveCount(16);
+  await expect(page.getByTestId('map-province-borders')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
  await page.getByTestId('svg-map-canvas').press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).focus();await page.keyboard.press('Enter');await expect(page.getByTestId('map-region-name')).toHaveText('서울특별시');
@@ -130,7 +130,7 @@ test('district handoff, camera and finder scroll survive unmount until owner res
  await canvas.press('Enter');await expect.poll(()=>options.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
  await page.getByRole('button',{name:'닫기',exact:true}).click();
  await page.evaluate(()=>(window as any).update({navigationOwner:'new-owner'}));
- await expect(page.getByTestId('map-region-name')).toHaveText('대한민국');await expect(page.locator('path[data-testid^="map-region-"]')).toHaveCount(16);
+ await expect(page.getByTestId('map-region-name')).toHaveText('대한민국');await expect(page.getByTestId('map-province-borders')).toBeVisible();
 });
 
 test('TC-DRAW-002/003 destination clears prior selection and returns to overview',async({page})=>{

@@ -3,6 +3,7 @@ import {photonLocation} from '../supabase/functions/_shared/photon';
 import {osmMapStyle,osmFilters} from '../../frontend/src/osmMapStyle';
 import audit from '../../frontend/src/data/maps/osm-audit.json';
 import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 
 it('matches every official code to an OSM relation, including the merged province',()=>{
  const names=['korea-sido','korea-sigungu'];
@@ -19,6 +20,32 @@ it('uses packaged world borders and domestic terrain with selection as the only 
  expect(s.layers.map(l=>l.id)).toEqual(expect.arrayContaining(['parks','river','buildings','streets','province-boundaries','selected-fill']));
  for(const id of ['visited-province','visited-district','forest','world-borders','motorway','road-preview-line'])expect(s.layers.some(l=>l.id===id)).toBe(false);
  expect(osmFilters('26')['selected-fill']).toEqual(['==','code','26']);
+});
+it('shares one outlined land surface and draws domestic and inter-Korean borders separately',()=>{
+ const style=osmMapStyle();
+ const source=style.sources.world;
+ if(source.type!=='geojson'||typeof source.data==='string'||source.data.type!=='FeatureCollection')throw Error('Expected bundled atlas');
+ expect(Buffer.byteLength(JSON.stringify(source.data))).toBeLessThan(650_000);
+ const borders=source.data.features.filter(f=>f.properties?.level==='province-boundary');
+ expect(borders).toHaveLength(1);
+ expect(borders[0].geometry.type).toBe('MultiLineString');
+ const provinces=source.data.features.filter(f=>f.properties?.level==='province');
+ expect(new Set(provinces.map(f=>f.properties?.code)).size).toBe(16);
+ const division=source.data.features.find(f=>f.properties?.level==='korean-border');
+ expect(division?.geometry.type).toBe('LineString');
+ expect(style.layers.find(l=>l.id==='world-land')).toMatchObject({paint:{'fill-outline-color':'#91AEB7'}});
+ expect(style.layers.filter(l=>l.type==='line'&&l.source==='world'&&!l.id.startsWith('selected'))).toMatchObject([
+  {filter:['==','level','province-boundary']},
+  {filter:['==','level','korean-border']},
+ ]);
+});
+it('preserves the original OSM province geometries for picking',()=>{
+ const dir='frontend/src/data/maps/';
+ const raw=JSON.parse(readFileSync(dir+'osm-provinces.json','utf8'));
+ const packed=JSON.parse(readFileSync(dir+'light/osm-hit.json','utf8'));
+ expect(packed.map((f:{properties:unknown;outline:string})=>({
+  type:'Feature',properties:f.properties,geometry:JSON.parse(gunzipSync(Buffer.from(f.outline,'base64')).toString()),
+ }))).toEqual(raw);
 });
 const feature={geometry:{type:'Point',coordinates:[126.97,37.55]},properties:{osm_type:'N',osm_id:42,name:'서울역',countrycode:'KR',city:'서울'}};
 it('preserves search identity and the exact pin coordinates on reverse',async()=>{

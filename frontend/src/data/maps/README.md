@@ -1,5 +1,7 @@
 # 2026-11-19 공식 경계 적용 정보
 
+전국과 주변국의 육지 외곽, 시도 사이의 공유 경계, 남북 육상 경계는 `uv run --no-project --with shapely==2.1.2 python scripts/build-map-overview.py /path/to/ne_10m_admin_0_countries.geojson`으로 재생성한다. OSM 시도와 기존 세계 윤곽을 합치고 두 한국의 공통 육상선만 추출한다. 생성기가 [Natural Earth v5.1.2 원본](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson)의 SHA-256을 확인한다. 같은 명령으로 원본 시도별 탭 판정 도형을 무손실 압축한다. 확대 시 기존 국내 PBF가 상세 지형을 공급한다.
+
 현재 경계 기준일은 **2026-11-09**, 코드파일 기준일은 **2026-11-11**, 변동자료 확인 범위는 **11월18일까지 게시된 자료**다. 국토교통부 브이월드 NA21 전국 SIG를 WGS84로 변환해 16개 시도/256개 시군구로 사용한다. PRJ EPSG:5186·CPG949·원본 hash·출처는 manifest와 docs의 source-audit/corrections에 기록했다. 오류 도형과 코드표 명칭을 보정했으며 최신 EMD와 국토지리정보원 비교본이 일치하는 겹침 부분만 정리했다. 514쌍의 남은 겹침은 임의 귀속 없이 보존하고 GPS 다중일치는 미확정으로 처리한다. 전국 무오류 또는 법적 관할 확정 자료라는 의미가 아니다.
 
 `legacy-stamp-sido-20260401.json`은 이전 스탬프 보존용으로 변경하지 않았다. 사용자 DB/사진/좌표는 변경하지 않는다. `legacy-code-crosswalk.json`은 2018 통계 코드의 공간 후보표이며 코드 alias나 자동 DB migration이 아니다. `changes-20260401-20261109.json`에 이전 앱 경계 대비 코드 변경을 기록한다. 10월1일 후보 기록도 별도로 남긴다.

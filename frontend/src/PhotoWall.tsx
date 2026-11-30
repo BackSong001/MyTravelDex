@@ -62,23 +62,33 @@ export function usePrints(api:TravelApi,records:any[],owner?:string){
  return {prints,error,retry:()=>retry(x=>x+1),loading};
 }
 
-export function usePrintLayout(prints:Print[],feed=false){
+export function usePrintLayout(prints:Print[],layout:'album'|'tiles'|'feed'='album'){
  const {width,fontScale}=useWindowDimensions(),wide=width>=900;
  const [measured,measure]=useState(0);
  const [ratios,setRatios]=useState<ReadonlyMap<string,number>>(()=>new Map());
- const gap=wide?22:12,padding=wide?8:5;
+ const feed=layout==='feed',tiles=layout==='tiles';
+ const gap=tiles?6:wide?22:12,padding=tiles?2:wide?8:5;
  const maxWidth=feed?1056:978,goal=feed?(wide?220:170):(wide?190:146);
  const available=Math.max(64,Math.min(maxWidth,measured||width-(width<=340?32:36)));
  const noteRatio=useCallback((id:string,ratio:number)=>{
   if(Number.isFinite(ratio)&&ratio>0)setRatios(previous=>previous.get(id)===ratio?previous:new Map(previous).set(id,ratio));
  },[]);
  const rows=useMemo(()=>{
+  if(tiles){
+   const columns=Math.max(1,Math.min(6,Math.floor((available+gap)/(100*Math.max(1,fontScale)+gap))));
+   const tileWidth=(available-gap*(columns-1))/columns;
+   const grid=[];
+   for(let i=0;i<prints.length;i+=columns){
+    grid.push(prints.slice(i,i+columns).map(photo=>({photo,width:tileWidth,ratio:1})));
+   }
+   return grid;
+  }
   const ratio=(p:Print)=>ratios.get(p.id)??1.45;
   const single=width<=340||fontScale>=1.5,frame=2*(padding+1);
   if(feed||wide||single||!prints.length)return photoRows(prints,ratio,available,goal,gap,frame,single);
   const lead=prints[0],leadWidth=Math.min(available*.91,Math.max(available*.5,ratio(lead)*280+frame));
   return [[{photo:lead,width:leadWidth,ratio:ratio(lead)}],...photoRows(prints.slice(1),ratio,available,goal,gap,frame,false)];
- },[prints,ratios,available,goal,gap,padding,width,fontScale,wide,feed]);
+ },[prints,ratios,available,goal,gap,padding,width,fontScale,wide,feed,tiles]);
  return {rows,gap,padding,noteRatio,measure,maxWidth};
 }
 function PhotoByline({author,api,onImage=false}:{author:any;api:TravelApi;onImage?:boolean}){

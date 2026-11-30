@@ -59,7 +59,7 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  const [position,setPosition]=useState<PrintPosition|null>(()=>props.snapshot.current?.print??null);
  const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,page.items);
  const covers=useMemo(()=>prints.filter(photo=>photo.index===0),[prints]);
- const {rows,gap,padding,noteRatio,measure,maxWidth}=usePrintLayout(covers,true);
+ const {rows,gap,padding,noteRatio,measure,maxWidth}=usePrintLayout(covers,'feed');
  const {width:screenWidth}=useWindowDimensions(),margin=screenWidth<=340?16:18;
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
  const feedActions=(record:any,quick=false)=><FeedActions key={record.id} {...props} quick={quick} now={now} record={record} onOverlay={next=>{setOverlay(next);}}/>;

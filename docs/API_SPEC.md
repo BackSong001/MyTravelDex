@@ -1,5 +1,7 @@
 # MyTravelDex API 명세서
 
+FR-MAP-ARCHIVE-01. 국내외 해안과 남북·시도 육상 경계는 앱에 포함된다. 지도 핀은 이미 조회 권한이 확인된 여행의 대표 위치와 지역을 사용한다. 도감 보기를 바꿔도 기존 기간·지역 조건, 사진 조회, 소유자 공개 상태 변경 및 삭제 RPC를 그대로 사용한다.
+
 FR-FIGMA-WORKSPACE-02는 기존 기록·공개 프로필·사진·작성 API를 재사용한다. 도감 월 필터와 지도 핀 선택은 현재 열람 가능한 데이터로 계산한다. [화면별 계약](FIGMA_WORKSPACE.md)
 
 FR-WORKSPACE-01. 홈은 본인 세션으로 `HEAD /rest/v1/travel_records?owner_id=eq.{owner}&status=eq.draft&select=id&limit=1`에 `Prefer: count=exact`를 보낸다. 기존 RLS가 허용한 행의 개수는 응답 `Content-Range`의 정수 합계로 읽는다. 헤더 누락·잘못된 값과 응답 오류는 재시도 가능한 화면 상태로 전달한다. 게스트는 초안을 요청하지 않는다.

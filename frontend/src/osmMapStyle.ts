@@ -1,14 +1,15 @@
 import type {FilterSpecification, LayerSpecification, StyleSpecification} from 'maplibre-gl';
 import type {FeatureCollection} from 'geojson';
-import world from './data/maps/outline-world.json';
-import provinces from './data/maps/osm-provinces.json';
+import overview from './data/maps/light/osm-overview.json';
 import version from './data/maps/osm-version.json';
 import neighborhoodVersion from './data/maps/osm-neighborhood-version.json';
 import {boundaryTileRoot} from './boundaryTileRoot';
 
 const paper = '#F2EFE7';
 const sea = '#AED9EC';
-const border = '#A3AEAE';
+export const provinceBoundary = {color:'#75868A',width:1.3};
+export const coastlineColor = '#91AEB7';
+export const koreanBorder = {color:'#526970',width:1.65};
 const detailZoom = 8;
 export const neighborhoodZoom = 10;
 const inlandWater = '#B7D9E8';
@@ -16,7 +17,7 @@ const inlandWater = '#B7D9E8';
 const mainRivers = ['한강', '북한강', '남한강', '낙동강', '금강', '영산강', '섬진강', '남강'];
 const atlas = {
   type: 'FeatureCollection',
-  features: [...world.features, ...provinces],
+  features: [...overview.world, ...overview.provinces, overview.borders, overview.division],
 } as FeatureCollection;
 
 export function osmFilters(selection: string | null): Record<string, FilterSpecification> {
@@ -26,7 +27,6 @@ export function osmFilters(selection: string | null): Record<string, FilterSpeci
 
 export function osmMapStyle(transparentOcean=false): StyleSpecification {
   const high = {source: 'regions', minzoom: detailZoom};
-  const low = {source: 'world', maxzoom: detailZoom};
   const off: FilterSpecification = ['==', 'code', ''];
   const stroke = (color: string, width: number) => ({
     type: 'line' as const, layout: {'line-join': 'round' as const, 'line-cap': 'round' as const},
@@ -62,9 +62,8 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
     },
     layers: [
       {id:'ocean', type:'background', paint:{'background-color':sea,'background-opacity':transparentOcean?0:1}},
-      {id:'world-land', source:'world', type:'fill', filter:['all',['==','$type','Polygon'],['!has','level']], paint:{'fill-color':paper}},
-      {id:'province-overview', ...low, type:'fill', filter:['==','level','province'], paint:{'fill-color':paper,'fill-outline-color':border}},
-      {id:'province-tile-backdrop',source:'world',minzoom:detailZoom,type:'fill',filter:['==','level','province'],paint:{'fill-color':paper,'fill-outline-color':border}},
+      {id:'world-land', source:'world', type:'fill', filter:['!has','level'], paint:{'fill-color':paper,'fill-outline-color':coastlineColor}},
+      {id:'province-overview-boundaries',source:'world',filter:['==','level','province-boundary'],...stroke(provinceBoundary.color,provinceBoundary.width)},
       // 종이 위에 파랑 18%를 한 번 합성한 색이다. 뒤의 SVG 선택과 겹쳐도 짙어지지 않는다.
       {id:'selected-fill',source:'world',type:'fill',filter:off,paint:{'fill-color':'#D1DBEA'}},
       {id:'selected-line',source:'world',filter:off,...stroke('#2563EB',2)},
@@ -83,8 +82,9 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       road('arterials','arterial',neighborhoodZoom,'#FAE8B4',1.2),
       {id:'railways', ...neighborhood, minzoom:13, type:'line', filter:['==','kind','rail'],
         paint:{'line-color':'#ABA9A7','line-width':1.4,'line-dasharray':[3,2]}},
-      {id:'province-boundaries', ...high, 'source-layer':'province-line', ...stroke(border,.85)},
       {id:'district-boundaries', ...high, minzoom:8, 'source-layer':'district-line', ...stroke('#AAB5B4',.9)},
+      {id:'province-boundaries', ...high, 'source-layer':'province-line', ...stroke('#9CAAAA',.85)},
+      {id:'korean-land-border',source:'world',filter:['==','level','korean-border'],...stroke(koreanBorder.color,koreanBorder.width)},
       {id:'selected-detail-fill', ...high, 'source-layer':'province', type:'fill', filter:off, paint:highlight},
       {id:'selected-detail-line', ...high, 'source-layer':'province-line', filter:off, ...stroke('#2563EB',2)},
       {...name('major-places','detail',10),filter:['==','kind','place']},

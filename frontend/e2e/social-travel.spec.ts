@@ -537,7 +537,7 @@ test('composer, position picker and journal detail share the map tab presentatio
  await expect(detail.getByRole('button',{name:'지도 확대'})).toHaveCount(0);
  await expect(detail.getByTestId('svg-ocean')).toHaveCount(0);
  await detail.getByRole('button',{name:'지도 홈',exact:true}).click();
- await expect(detail.getByTestId('map-region-11')).toBeAttached();
+ await expect(detail.getByTestId('map-province-borders')).toBeAttached();
 });
 
 test('TC-ALBUM-13 map waits for its atlas, searches guest regions and focuses signed-in place results',async({page,context})=>{
@@ -558,7 +558,7 @@ test('TC-ALBUM-13 map waits for its atlas, searches guest regions and focuses si
   await expect.poll(()=>workerRequests).toBeGreaterThan(0);
   await expect(page.getByLabel('지도 준비 중')).toBeVisible();
   await expect(page.getByTestId('world-overview')).toBeAttached();
-  await expect(page.getByTestId('map-region-11')).toBeAttached();
+  await expect(page.getByTestId('map-province-borders')).toBeAttached();
  }finally{release();}
  await expect(page.getByLabel('지도 준비 중')).toHaveCount(0);
  async function select(query:string,input:string){
@@ -963,7 +963,8 @@ test('TC-ALBUM-03 a profile lookup failure preserves an authorized book, its pho
 test('TC-ALBUM-03 batch reconciles lost private response, retries remaining and confirms deletion',async({page,browser})=>{
  const a=await record(viewer,'첫 번째 공개 여행','public'),b=await record(viewer,'두 번째 공개 여행','public');
  await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
- await filterAlbum(page,'서울');await page.getByRole('button',{name:'사진첩 관리'}).click();
+ await filterAlbum(page,'서울');await page.getByRole('button',{name:'타일 보기',exact:true}).click();
+ await page.getByRole('button',{name:'사진첩 관리'}).click();
  for(const row of [a,b])await page.getByRole('checkbox',{name:row.title}).click();
  const calls=new Map<string,number>();
  await page.route('**/rest/v1/travel_records?**',async route=>{
@@ -1581,15 +1582,22 @@ test('TC-FIGMA-WORKSPACE-02 personal cover, month and sheet return on the real w
 for(const width of [390,1280]){
  test('TC-FIGMA-WORKSPACE-02 map pin, group and retained second photo at '+width+'px',async({page})=>{
   await page.setViewportSize({width,height:width===390?844:900});
+  await page.emulateMedia({reducedMotion:'reduce'});
   const south=await record(viewer,'남도의 세 장','private',3,'frontend/e2e/fixtures/social-thumbnail.jpg',{latitude:34.797,longitude:127.078,place_name:'보성 차밭'});
   await record(viewer,'같은 곳의 다른 여행','private');
   await login(page);await page.getByRole('tab',{name:'지도',exact:true}).click();
   const pin=page.locator('[id="map-pin-'+south.id+'"]');
   await expect(pin).toHaveCount(1);
-  const before=await pin.locator('path').first().getAttribute('d');
   await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
-  await pin.focus();await expect(pin).toBeFocused();await page.keyboard.press('Enter');
+  const national=await pin.locator('path').first().getAttribute('d');
+  await pin.press('Enter');
   const sheet=page.getByTestId('map-photo-sheet');
+  await expect(page.getByTestId('map-region-name')).toHaveText('전남광주통합특별시');
+  await expect(sheet).toHaveCount(0);
+  await expect(pin).toHaveAccessibleName(/사진 보기$/);
+  const before=await pin.locator('path').first().getAttribute('d');
+  expect(before).not.toEqual(national);
+  await pin.press('Enter');
   await expect(sheet).toContainText('남도의 세 장');
   await sheet.getByRole('button',{name:'사진 펼치기',exact:true}).click();
   await expect(page.locator('#map-photo-stage')).toBeFocused();
@@ -1618,15 +1626,53 @@ for(const width of [390,1280]){
   await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);
   await expect(pin).toBeFocused();
   expect(await pin.locator('path').first().getAttribute('d')).toBe(before);
+  await page.getByRole('button',{name:'지도 홈',exact:true}).click();
   const pair=page.locator('[id^="map-pin-"][aria-label*=" · 2 · "]');
-  await pair.focus();await expect(pair).toBeFocused();await page.keyboard.press('Enter');
+  const badge=(await pair.boundingBox())!;
+  await page.mouse.click(badge.x+badge.width/2,badge.y+badge.height/2);
+  await expect(page.getByTestId('map-region-name')).toHaveText('서울특별시');
   const group=page.getByTestId('photo-summary-list');
+  await expect(group).toHaveCount(0);
+  await pair.press('Enter');
   await expect(group.getByRole('button')).toHaveCount(2);
   await group.getByRole('button',{name:/나만의 서울/}).click();
   await expect(sheet).toContainText('나만의 서울');await expect(page.getByTestId('travel-sheet')).toHaveCount(1);
   await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);await expect(group).toHaveCount(0);await expect(pair).toBeFocused();
  });
 }
+
+
+for(const width of [320,390,1280])test('TC-MAP-ARCHIVE-01 switches the same trips into a compact manageable grid at '+width+'px',async({page})=>{
+ await page.setViewportSize({width,height:844});await page.emulateMedia({reducedMotion:'reduce'});
+ for(const title of ['봄 산책','주말 산책','저녁 산책'])await record(viewer,title,'private');
+ await login(page);await page.getByRole('tab',{name:'도감',exact:true}).click();
+ await filterAlbum(page,'서울');
+ const tiles=page.getByRole('button',{name:'타일 보기',exact:true});
+ const album=page.getByRole('button',{name:'사진첩 보기',exact:true});
+ const cards=page.getByTestId('album-paper').locator('[data-testid^="album-record-"]');
+ await expect(cards).toHaveCount(4);
+ const order=()=>cards.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-testid')));
+ const initial=await order();
+ await expect(tiles).toBeVisible();await tiles.press('Enter');await expect(tiles).toHaveAttribute('aria-pressed','true');
+ expect(await order()).toEqual(initial);
+ const pictures=page.getByTestId('album-paper').locator('[data-testid^="print-image-"]');
+ await expect.poll(()=>pictures.evaluateAll(nodes=>{
+  const boxes=nodes.map(node=>node.getBoundingClientRect());
+  return boxes.filter(b=>Math.abs(b.y-boxes[0].y)<1&&Math.abs(b.width-b.height)<1).length;
+ })).toBe(width===320?2:width===390?3:4);
+ const opener=cards.first().getByRole('button',{name:/확대$/});await opener.press('Enter');
+ await expect(page.getByTestId('photo-reader')).toBeVisible();await page.keyboard.press('Escape');await expect(opener).toBeFocused();
+ await page.getByRole('button',{name:'사진첩 관리'}).click();await cards.first().getByRole('checkbox').check();
+ await expect(page.getByRole('button',{name:'선택 삭제'})).toBeEnabled();await page.getByRole('button',{name:'관리 닫기'}).click();
+ await album.click();await expect(album).toHaveAttribute('aria-pressed','true');expect(await order()).toEqual(initial);
+ await tiles.click();await page.reload();await expect(tiles).toHaveAttribute('aria-pressed','true');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await page.getByRole('button',{name:'사진첩 관리'}).click();
+ await page.getByRole('checkbox',{name:'나만의 서울',exact:true}).check();
+ await page.getByRole('button',{name:'나만의 서울 수정',exact:true}).click();
+ await expect(page).toHaveURL(new RegExp('/record/'+ownRecord.id+'/edit$'));
+ await expect(page.getByRole('textbox',{name:'여행 이름',exact:true})).toHaveValue('나만의 서울');
+});
 
 test('TC-FIGMA-WORKSPACE-02 My public preview and photo source sheet keep their viewer scope',async({page})=>{
  const published=await record(viewer,'공개 미리보기 여행','public');

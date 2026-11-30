@@ -2,7 +2,8 @@ import {t,msg} from './translate';
 import React,{useMemo,useRef,useState,useEffect,useLayoutEffect} from 'react';
 import {View,ScrollView,PanResponder,Platform,useWindowDimensions,AccessibilityInfo,findNodeHandle} from 'react-native';
 import Svg,{Path,G,Circle,Line,Rect,Image as SvgImage,Text as SvgText,TSpan} from 'react-native-svg';
-import {geoMercator,type GeoProjection} from 'd3-geo';
+import {geoMercator,geoPath,type GeoProjection} from 'd3-geo';
+import type {LineString,MultiLineString} from 'geojson';
 import Text from './FontText';
 import {MapDrawButton} from './Journal';
 import Pressable,{useReducedMotion} from './Feedback';
@@ -13,9 +14,10 @@ import {useThemeColors} from './ThemeContext';
 import {districts,regions,regionAt,recordRegion,regionPath,projectedBounds,fitProjection,legacyCodes} from './regions';
 import {homeMainlands,homeIslands,homeArea,homeAreaAt} from './homeMapAreas';
 import {mapRecords,type TravelMapProps,type MapNavigation} from './provinces';
-import osmOutlines from './data/maps/osm-provinces.json';
+import overview from './data/maps/light/osm-overview.json';
+import {outlines} from './regionOutlines';
 import type {Region} from './regions';
-import {osmMapStyle,osmFilters} from './osmMapStyle';
+import {osmMapStyle,osmFilters,provinceBoundary,koreanBorder} from './osmMapStyle';
 import MapAttribution from './MapAttribution';
 import TileSurface from './TileSurface';
 import {scheduleMapRetry} from './mapRetry';
@@ -27,7 +29,8 @@ import {detailAfterZoom,atlasCamera,outsideAtlas,scaleToZoom,zoomToScale} from '
 import {usePhotoGroupMotion} from './usePhotoGroupMotion';
 import {regionLabelAnchor,layoutMapLabels} from './mapLabels';
 
-const osmProvinces=osmOutlines as Region[];
+const displayProvinces=overview.provinces as unknown as Region[];
+const osmProvinces=outlines(require('./data/maps/light/osm-hit.json'));
 const webMap=Platform.OS==='web';
 // RN Web은 button 역할의 G를 HTML button으로 바꾸므로 실제 SVG 그룹을 유지한다.
 const PinGroup=(webMap?'g':G) as typeof G;
@@ -42,7 +45,7 @@ const emptyNavigation=():MapNavigation=>({province:null,selected:null,camera:nul
 export default function TravelMap({onCanvasReady,records,covers={},authors={},ownerColors,selectedRecordId,onPhotoOpen,onPhotoGroup,onHome,onSelect,onRegion,onCoordinate,focus,onDraw,fullScreen,navigation,navigationOwner,homeMap=false}:TravelMapProps){
  const [background,setBackground]=useState<'initial'|'ready'|'failed'|'recovering'>('initial');
  const retryAttempt=useRef(0);
- const failed=background==='failed',fallback=failed||background==='recovering',showOutline=background!=='ready';
+ const failed=background==='failed',showOutline=background!=='ready';
  useEffect(()=>{
   if(failed)return scheduleMapRetry(retryAttempt.current++,()=>setBackground('recovering'));
  },[failed]);
@@ -143,24 +146,33 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    const point=p(anchor as [number,number]);
    return point?[{...group,x:point[0],y:point[1]}]:[];
   });
-  const points=indexed.filter(x=>homeMap&&!!onPhotoOpen||focusedPhoto||!x.region||!national).map(({record,region,island})=>{const point=p([Number(record.locations.longitude),Number(record.locations.latitude)])!;return {...record,mapArea:island?.properties.code??region?.properties.parentCode??'world',x:point[0],y:point[1]};});
+  const points=indexed.filter(x=>homeMap&&!!onPhotoOpen||focusedPhoto||!x.region||!national).map(({record,region,island})=>{const point=p([Number(record.locations.longitude),Number(record.locations.latitude)])!;return {...record,mapArea:island?.properties.code??region?.properties.parentCode??'world',mapProvince:region?.properties.parentCode,mapIsland:island?.properties.code,x:point[0],y:point[1]};});
   return [...overview,...clusterPhotos(points,photoClusterDistance,r=>ownerColors?r.mapArea+':'+r.owner_id:r.mapArea!)].filter(g=>g.x>=0&&g.y>=0&&g.x<=size.width&&g.y<=size.height);
  },[countryRecords,overviewGroups,indexed,p,base,size,onCoordinate,fullScreen,national,measured,ownerColors,focusedPhoto,homeMap,onPhotoOpen]);
- const pins=useMemo(()=>ownerColors?separateOwnerPins(targetPhotoGroups,size.width,size.height):targetPhotoGroups,[targetPhotoGroups,ownerColors,size]);
+ const pins=useMemo(()=>ownerColors&&!eastAsiaOverview?separateOwnerPins(targetPhotoGroups,size.width,size.height):targetPhotoGroups,[targetPhotoGroups,ownerColors,size,eastAsiaOverview]);
  const photoGroups=usePhotoGroupMotion(pins,reduced);
  const labels=useMemo(()=>{
   const feature=province&&!island?homeArea(province):undefined;
   return feature?layoutMapLabels([feature],p,size.width,size.height,photoGroups.map(g=>({x:g.x,y:g.y,width:60,height:60})),labelFont,false):[];
  },[province,island,p,size,photoGroups,labelFont]);
  const groupsRef=useRef(photoGroups);groupsRef.current=photoGroups;
- const outlineFeatures=webMap||fallback?osmProvinces:regions;
  const drawOutline=webMap||showOutline;
- const paths=useMemo(()=>(measured&&drawOutline?outlineFeatures:[]).map(f=>({f,...regionPath(f,base),bounds:projectedBounds(f,base)})),[base,drawOutline,outlineFeatures,measured]);
+ const selectedPath=useMemo(()=>{
+  const f=measured&&drawOutline&&displayProvinces.find(r=>r.properties.code===province);
+  return f?regionPath(f,base).d:null;
+ },[base,measured,drawOutline,province]);
+ const borders=useMemo(()=>{
+  if(!measured||!drawOutline)return null;
+  const path=geoPath(base).digits(1);
+  return {inland:path(overview.borders.geometry as MultiLineString)??'',division:path(overview.division.geometry as LineString)??''};
+ },[base,measured,drawOutline]);
+ const landTransform=`translate(${tx},${ty}) scale(${ratio})`;
  const geography=drawOutline&&measured&&<>
-  {(webMap||fallback)&&<WorldOverview base={base} scale={ratio} x={tx} y={ty} width={size.width} height={size.height}/>}
-  <G transform={`translate(${tx},${ty}) scale(${ratio})`}>
-   {paths.filter(({bounds})=>intersects(bounds)).map(({f,d,transform,strokeScale})=><Path key={f.properties.code} testID={`map-region-${f.properties.code}`} d={d} transform={transform} fill="#F2EFE7" stroke="#B2C0C1" strokeWidth={1/(ratio*strokeScale)} fillRule="evenodd"/>)}
-   {province&&paths.filter(({f})=>f.properties.code===province).map(({f,d,transform,strokeScale})=><Path key={f.properties.code} testID="map-selection" pointerEvents="none" d={d} transform={transform} fill="#3B82F6" fillOpacity={.18} stroke="#2563EB" strokeWidth={2/(ratio*strokeScale)} fillRule="evenodd"/>)}
+  <WorldOverview base={base} scale={ratio} x={tx} y={ty} width={size.width} height={size.height}/>
+  <G transform={landTransform}>
+   {borders&&<><Path testID="map-province-borders" d={borders.inland} fill="none" stroke={provinceBoundary.color} strokeWidth={provinceBoundary.width/ratio} strokeLinejoin="round" strokeLinecap="round"/>
+    <Path testID="map-korean-border" d={borders.division} fill="none" stroke={koreanBorder.color} strokeWidth={koreanBorder.width/ratio} strokeLinejoin="round" strokeLinecap="round"/></>}
+   {selectedPath&&<Path testID="map-selection" pointerEvents="none" d={selectedPath} fill="#3B82F6" fillOpacity={.18} stroke="#2563EB" strokeWidth={2/ratio} fillRule="evenodd"/>}
   </G>
  </>;
  // 공통 Mercator 변환으로 제스처마다 경계 경로를 다시 생성하지 않는다.
@@ -243,12 +255,19 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const anchor=g.base.invert!(from),next=geoMercator().center(g.base.center()).scale(scale).translate(g.base.translate());if(!anchor)return;
   const at=next(anchor)!;next.translate([next.translate()[0]+to[0]-at[0],next.translate()[1]+to[1]-at[1]]);saveCamera(next,Math.abs(next.scale()-g.base.scale())>1e-6);g.latest=current.current.p;
  };
- const photoProvince=(group:typeof photoGroups[number])=>group.provinceCode??indexed.find(x=>x.record.id===group.records[0].id)?.region?.properties.parentCode;
- const photoIsland=(group:typeof photoGroups[number])=>group.islandCode??indexed.find(x=>x.record.id===group.records[0].id)?.island?.properties.code??null;
  const country=()=>{previousDestination.current=false;onHome?.();stopAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);setSummary([]);const start=live.current.camera;change({...emptyNavigation(),camera:start});fly(base,{onComplete:()=>change({camera:null})});regionList.current?.scrollTo({x:0,y:0,animated:false});};
- const photoMoves=(group:typeof photoGroups[number])=>{
-  const parent=photoProvince(group);
-  return !!parent&&(parent!==province||((!homeMap||tapZoomCount()<maxTapZooms)&&(national||photoIsland(group)!==(island??null))));
+ const regionForPin=(group:typeof photoGroups[number]):string|undefined=>{
+  if(focusedPhoto||(onPhotoOpen&&(!homeMap||(!national&&!province))))return;
+  const parent=group.provinceCode??group.records[0].mapProvince;
+  const targetIsland=group.islandCode??group.records[0].mapIsland??null;
+  if(!parent)return;
+  if(parent===province){
+   if(!national&&targetIsland===(island??null))return;
+   if(homeMap&&tapZoomCount()>=maxTapZooms)return;
+  }
+  // 전국 대표는 시·도를, 실제 섬 좌표의 핀은 떨어진 섬 자체를 맞춘다.
+  if(homeMap&&group.provinceCode&&(national||parent!==province))return parent;
+  return targetIsland??parent;
  };
  const photoExtent=(records:typeof entries)=>{
   const points=records.map(record=>[Number(record.locations.longitude),Number(record.locations.latitude)] as Point);
@@ -281,23 +300,15 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   return scale>p.scale()*1.01?target.scale(scale):null;
  };
  const activatePhoto=(group:typeof photoGroups[number])=>{
-  if(group.country&&!onPhotoOpen){country();return;}
+  if(group.country){country();return;}
   stopAnimation();setFinder(false);
-  if(onPhotoOpen){
-   if(group.records.length===1){setSummary([]);onPhotoOpen(group.records[0]);}
-   else if(onPhotoGroup)onPhotoGroup(group.records,()=>fitPhotos(group.records));
-   else setSummary(group.records.map(r=>r.id));
-   return;
-  }
-  const parent=photoProvince(group);
-  if(parent&&photoMoves(group)){
-   setSummary([]);
-   choose(homeMap&&(national||parent!==province)?parent:photoIsland(group)??parent);
-   return;
-  }
+  const region=regionForPin(group);
+  if(region){setSummary([]);choose(region);return;}
   const target=clusterTarget(group);
   if(target){change({tapZoomCount:tapZoomCount()+1});setSummary([]);fly(target);return;}
-  setSummary(group.records.map(r=>r.id));
+  if(onPhotoOpen&&group.records.length===1){setSummary([]);onPhotoOpen(group.records[0]);}
+  else if(onPhotoGroup)onPhotoGroup(group.records,()=>fitPhotos(group.records));
+  else setSummary(group.records.map(r=>r.id));
  };
  const handlers=useRef({updateGesture,choose,saveCamera,activatePhoto});handlers.current={updateGesture,choose,saveCamera,activatePhoto};
  const responder=useMemo(()=>PanResponder.create({
@@ -373,7 +384,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const panel=finder&&<>
     <View style={{flexDirection:'row',alignItems:'center',gap:6,padding:6}}>{button(t('지도 확대'),()=>zoom(1.5),false,'＋')}{button(t('지도 축소'),()=>zoom(1/1.5),false,'−')}<Text style={{flex:1,color:c.muted,fontSize:11}}>{onCoordinate?t('지도를 눌러 위치 선택'):t('지역이나 사진을 선택하세요')}</Text></View>
     {!onCoordinate&&<>
-     <ScrollView horizontal style={{height:56,flexGrow:0,flexShrink:0}}>{photoGroups.map(g=><React.Fragment key={g.records[0].id}>{button(g.country&&!onPhotoOpen?msg`전체 여행 · ${g.records.length}개 · 대한민국 전국 보기`:msg`${g.records[0].title||t('여행')} · ${g.records.length}개 ${onPhotoOpen?(g.records.length===1?t('사진 보기'):t('요약')):photoMoves(g)||clusterTarget(g)?t('지역 확대'):t('요약')}`,()=>activatePhoto(g))}</React.Fragment>)}</ScrollView>
+     <ScrollView horizontal style={{height:56,flexGrow:0,flexShrink:0}}>{photoGroups.map(g=><React.Fragment key={g.records[0].id}>{button(g.country?msg`전체 여행 · ${g.records.length}개 · 대한민국 전국 보기`:msg`${g.records[0].title||t('여행')} · ${g.records.length}개 ${regionForPin(g)||clusterTarget(g)?t('지역 확대'):onPhotoOpen&&g.records.length===1?t('사진 보기'):t('요약')}`,()=>activatePhoto(g))}</React.Fragment>)}</ScrollView>
      <View style={{gap:6,padding:6}}>{regionItems}</View>
      <View style={{minHeight:50,paddingHorizontal:6}}>{onRegion&&<Pressable accessibilityRole="button" accessibilityLabel={t("선택한 지역 도감에서 보기")} disabled={!province&&selected!=='other'} onPress={()=>{setFinder(false);if(selected==='other')onRegion('',t('해외·지역 미배정'),'other');else if(province)onRegion(legacyCodes[province],activeName??'',selected??undefined);}}><Text style={{color:province?c.ink:c.muted}}>{t("선택한 지역 도감에서 보기")}</Text></Pressable>}</View>
     </>}
@@ -394,7 +405,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
      const source=covers[record.id],left=g.x-23,top=g.y-49;
      const count=String(g.records.length),badgeWidth=Math.max(20,count.length*8+9);
      return <PinGroup key={record.id} pointerEvents="none" opacity={g.opacity}
-      {...(webMap&&onPhotoOpen?{id:'map-pin-'+record.id,role:'button',tabIndex:0,'aria-label':(record.title||t('여행'))+' · '+g.records.length+' · '+t('사진 보기'),onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();activatePhoto(g);}}} as any:{})} {...(webMap?{'data-testid':'map-photo-'+record.id}:{testID:'map-photo-'+record.id})}
+      {...(webMap&&onPhotoOpen?{id:'map-pin-'+record.id,role:'button',tabIndex:0,'aria-label':(record.title||t('여행'))+' · '+g.records.length+' · '+(g.country?t('대한민국 전국 보기'):regionForPin(g)?t('지역 확대'):g.records.length===1?t('사진 보기'):t('사진 묶음')),onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();activatePhoto(g);}}} as any:{})} {...(webMap?{'data-testid':'map-photo-'+record.id}:{testID:'map-photo-'+record.id})}
       transform={pressedPhoto===record.id&&!reduced?`translate(${g.x},${g.y}) scale(1.04) translate(${-g.x},${-g.y})`:undefined}>
       {'anchorX' in g&&'anchorY' in g&&(g.anchorX!==g.x||g.anchorY!==g.y)&&<Line x1={Number(g.anchorX)} y1={Number(g.anchorY)} x2={g.x} y2={g.y} stroke={color} strokeWidth={2}/>}
       <Path testID={`map-pin-tail-${record.id}`} d={`M${g.x-5},${g.y-13} L${g.x},${g.y} L${g.x+5},${g.y-13}Z`} fill={color}/>

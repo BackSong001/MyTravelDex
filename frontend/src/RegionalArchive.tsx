@@ -100,7 +100,7 @@ export default function RegionalArchive(props:Props){
     </Pressable>)}
    {!loading&&!props.failed&&!records.some(r=>r.status==='draft')&&<Text>{t('아직 표시할 내용이 없어요.')}</Text>}
   </View>:<PhotoBook key={JSON.stringify([region,position?.month??null])} api={api} items={items} photos={prints} owner={owner} position={position??{region:''}} onPosition={onPosition}
-    onOpen={props.onOpen} onBulk={props.onBulk} onVisibility={props.onVisibility} visibilityBusy={props.visibilityBusy} visibilityErrors={props.visibilityErrors} tools={header()} footer={manage=>actions(false,manage)} monthHeader={!!months.length&&<View style={{minWidth:wide?125:0,marginBottom:6}}>
+    onOpen={props.onOpen} onBulk={props.onBulk} onVisibility={props.onVisibility} visibilityBusy={props.visibilityBusy} visibilityErrors={props.visibilityErrors} tools={header()} footer={actions(false)} monthHeader={!!months.length&&<View style={{minWidth:wide?125:0,marginBottom:6}}>
     <Text style={{color:c.focus,fontSize:13}}>{month.slice(0,4)}</Text>
     <View style={{flexDirection:wide?'column':'row',alignItems:wide?'flex-start':'center',flexWrap:'wrap',gap:8}}>
      <Pressable accessibilityRole="button" accessibilityLabel={t('월 필터')} ref={el=>{triggers.current.months=el;}} onPress={()=>openPanel('months')} style={{flexDirection:'row',alignItems:'baseline',gap:5}}>

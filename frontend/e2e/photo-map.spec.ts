@@ -7,9 +7,9 @@ import {readFileSync} from 'node:fs';
 import {nativeImageAssets} from './native-image-assets';
 let bundle='';
 test.beforeAll(async()=>{bundle=(await build({bundle:true,write:false,format:'iife',platform:'browser',plugins:[nativeImageAssets],define:{'process.env.EXPO_PUBLIC_GEOAPIFY_MAP_KEY':'""','process.env.NODE_ENV':'"test"','__DEV__':'false'},alias:{'react-native':path.resolve('frontend/node_modules/react-native-web'),'react-native-svg':path.resolve('frontend/node_modules/react-native-svg/lib/module/ReactNativeSVG.web.js')},resolveExtensions:['.web.tsx','.tsx','.web.ts','.ts','.web.js','.js','.json'],stdin:{resolveDir:path.resolve('frontend'),loader:'tsx',contents:`
-import {Map as Renderer} from 'maplibre-gl';const fire=Renderer.prototype.fire;Renderer.prototype.fire=function(...args){window.renderer=this;return fire.apply(this,args);};import React from 'react';import {resolveLocationRows} from './src/regionalAssets';import {createRoot} from 'react-dom/client';import Map from './src/SvgTravelMap';import {MotionProvider} from './src/Feedback';import Ocean from './src/OceanBackground';import Svg from 'react-native-svg';import {regions,fitProjection} from './src/regions';import {geoMercator} from 'd3-geo';import {homeArea} from './src/homeMapAreas';import {projectedBounds} from './src/regions';import {usePhotoGroupMotion} from './src/usePhotoGroupMotion';
+import {Map as Renderer} from 'maplibre-gl';const fire=Renderer.prototype.fire;Renderer.prototype.fire=function(...args){window.renderer=this;return fire.apply(this,args);};import React from 'react';import {resolveLocationRows} from './src/regionalAssets';import {createRoot} from 'react-dom/client';import Map from './src/SvgTravelMap';import {MotionProvider} from './src/Feedback';import Ocean from './src/OceanBackground';import Svg from 'react-native-svg';import {regions,fitProjection,regionPath} from './src/regions';import overview from './src/data/maps/light/osm-overview.json';import {geoMercator} from 'd3-geo';import {homeArea} from './src/homeMapAreas';import {projectedBounds} from './src/regions';import {usePhotoGroupMotion} from './src/usePhotoGroupMotion';
 function MotionProof({step}){const input=[{x:step===2?240:step?200:50,y:50,records:[{id:'one'}],provinceCode:step?undefined:'11'}];if(step===2)input.push({x:280,y:60,records:[{id:'two'}],provinceCode:undefined});const groups=usePhotoGroupMotion(input,false);return <div data-testid='motion-proof' data-x={groups[0].x} data-opacity={groups[0].opacity}/>;}
-const root=createRoot(document.getElementById('root'));const record={id:'one',owner_id:'me',status:'complete',title:'서울 기록',created_at:'2026-01-03',start_date:'2026-01-01',end_date:'2026-01-02',locations:{latitude:37.5665,longitude:126.978,source:'manual'}};let props={records:[record],ownRecords:[record],fullScreen:true};window.opened=[];window.coordinates=[];window.regions=[];window.navigation={current:null};window.hide=()=>root.render(null);window.update=async(next)=>{props={...props,...next};await resolveLocationRows([...(props.records??[]),...(props.ownRecords??[])]);root.render(<MotionProvider><Map {...props} navigation={window.navigation} onRegion={(...args)=>window.regions.push(args)} onSelect={r=>window.opened.push(r.id)} onCoordinate={props.correction?(lat,lng)=>window.coordinates.push([lat,lng]):undefined}/></MotionProvider>);};window.initialMap=window.update({});window.motionProof=step=>root.render(<MotionProof step={step}/>);window.countryScale=()=>{const box=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;return fitProjection(regions,box.width,box.height).scale();};window.regionScale=code=>{const box=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;return fitProjection([homeArea(code)],box.width,box.height).scale();};window.regionCenter=code=>{const box=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;return fitProjection([homeArea(code)],box.width,box.height).invert([box.width/2,box.height/2]);};window.mainlandMargins=code=>{const b=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;const n=window.navigation.current.camera,p=geoMercator().center(n.center).scale(n.scale).translate([b.width/2,b.height/2]);const [[x,y],[X,Y]]=projectedBounds(homeArea(code),p);return [x,y,b.width-X,b.height-Y];};window.countryPoint=point=>{const box=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;return fitProjection(regions,box.width,box.height)(point);};window.oceanProof=(focus)=>{let p=fitProjection(regions,500,600);p.center(p.invert([250,300])).translate([250,300]).scale(p.scale()*.75);if(focus)p=geoMercator().center(focus).scale(50000).translate([250,300]);window.proofPoint=(lng,lat)=>p([lng,lat]);root.render(<div style={{display:'flex',background:'#D7EFF1'}}>{[1,2].map(n=><Svg key={n} testID={'ocean-proof-'+n} width={500} height={600} viewBox='0 0 500 600'><Ocean base={p} transform='translate(0,0) scale(1)' width={500} height={600}/></Svg>)}</div>);};`}})).outputFiles[0].text;});
+const root=createRoot(document.getElementById('root'));const record={id:'one',owner_id:'me',status:'complete',title:'서울 기록',created_at:'2026-01-03',start_date:'2026-01-01',end_date:'2026-01-02',locations:{latitude:37.5665,longitude:126.978,source:'manual'}};let props={records:[record],ownRecords:[record],fullScreen:true};window.opened=[];window.coordinates=[];window.regions=[];window.navigation={current:null};window.hide=()=>root.render(null);window.update=async(next)=>{props={...props,...next};await resolveLocationRows([...(props.records??[]),...(props.ownRecords??[])]);root.render(<MotionProvider><Map {...props} navigation={window.navigation} onRegion={(...args)=>window.regions.push(args)} onSelect={r=>window.opened.push(r.id)} onCoordinate={props.correction?(lat,lng)=>window.coordinates.push([lat,lng]):undefined}/></MotionProvider>);};window.initialMap=window.update({});window.motionProof=step=>root.render(<MotionProof step={step}/>);window.displayPath=code=>{const b=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;return regionPath(overview.provinces.find(f=>f.properties.code===code),fitProjection(regions,b.width,b.height)).d;};window.countryScale=()=>{const box=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;return fitProjection(regions,box.width,box.height).scale();};window.regionScale=code=>{const box=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;return fitProjection([homeArea(code)],box.width,box.height).scale();};window.regionCenter=code=>{const box=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;return fitProjection([homeArea(code)],box.width,box.height).invert([box.width/2,box.height/2]);};window.mainlandMargins=code=>{const b=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;const n=window.navigation.current.camera,p=geoMercator().center(n.center).scale(n.scale).translate([b.width/2,b.height/2]);const [[x,y],[X,Y]]=projectedBounds(homeArea(code),p);return [x,y,b.width-X,b.height-Y];};window.countryPoint=point=>{const box=document.querySelector('[data-testid=svg-map-canvas] svg').viewBox.baseVal;return fitProjection(regions,box.width,box.height)(point);};window.oceanProof=(focus)=>{let p=fitProjection(regions,500,600);p.center(p.invert([250,300])).translate([250,300]).scale(p.scale()*.75);if(focus)p=geoMercator().center(focus).scale(50000).translate([250,300]);window.proofPoint=(lng,lat)=>p([lng,lat]);root.render(<div style={{display:'flex',background:'#D7EFF1'}}>{[1,2].map(n=><Svg key={n} testID={'ocean-proof-'+n} width={500} height={600} viewBox='0 0 500 600'><Ocean base={p} transform='translate(0,0) scale(1)' width={500} height={600}/></Svg>)}</div>);};`}})).outputFiles[0].text;});
 test.beforeEach(async({page})=>{await openMapFixture(page,bundle);await page.evaluate(()=>(window as any).initialMap);});
 
 async function tools(page:Page){
@@ -24,7 +24,7 @@ test('TC-PHOTO-MAP-001 country photo opens current summary and region zoom keeps
  await openSummary(page);
  await expect(page.getByRole('button',{name:'서울 기록 자세히 보기'})).toBeVisible();
  await page.getByRole('button',{name:'닫기',exact:true}).click();
- const outline=await page.getByTestId('map-region-11').getAttribute('d');
+ const outline=await page.evaluate(()=>(window as any).displayPath('11'));
  await chooseSeoul(page);
  await expect(page.getByTestId('map-selection')).toHaveAttribute('d',outline!);
  await expect.poll(()=>page.locator('path[data-testid^="map-district-"]').count()).toBe(0);
@@ -90,7 +90,7 @@ test('TC-SVG-MAP-001 keyboard, resizing, zoom and correction use SVG coordinates
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  for(const [width,height] of [[320,568],[844,390],[1440,900]]){
   await page.setViewportSize({width,height});await page.locator('#root').evaluate((n,h)=>{(n as HTMLElement).style.height=`${h-24}px`;},height);
-  await expect(page.locator('path[data-testid^="map-region-"]')).toHaveCount(16);
+  await expect(page.getByTestId('map-province-borders')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
  await tools(page);await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).focus();await page.keyboard.press('Enter');await expect(page.getByTestId('map-region-name')).toHaveText('서울특별시');
@@ -152,7 +152,7 @@ test('TC-MAP-HOME-002 home uses the canvas, fixed labels, regional zoom limit an
  await expect(page.getByRole('button',{name:'지역 찾기',exact:true})).toHaveCount(0);
  await expect(page.locator('[data-testid^="map-label-"]')).toHaveCount(0);
  const canvas=page.getByTestId('svg-map-canvas');expect((await canvas.boundingBox())!.height).toBeGreaterThan(600);
- const scale=()=>page.locator('path[data-testid^="map-region-"]').first().locator('..').getAttribute('transform').then(v=>Number(v!.match(/scale\(([^)]+)/)![1]));
+ const scale=()=>page.getByTestId('map-province-borders').locator('..').getAttribute('transform').then(v=>Number(v!.match(/scale\(([^)]+)/)![1]));
  for(let i=0;i<15;i++)await canvas.press('-');
  const minScale=await scale();expect(minScale).toBeLessThan(1);
  await canvas.press('-');expect(await scale()).toBeCloseTo(minScale,6);
@@ -198,10 +198,17 @@ test('TC-MAP-HOME-002 resize, wheel and pan share the home camera limits',async(
   await page.setViewportSize({width,height});await page.locator('#root').evaluate((n,h)=>{(n as HTMLElement).style.height=(h-24)+'px';},height);
   await page.getByRole('button',{name:'대한민국',exact:true}).click();
   const host=page.getByTestId('svg-map-canvas');await expect.poll(()=>host.evaluate(n=>n.clientWidth)).toBe(width);
+  const box=(await host.boundingBox())!,fit=await page.evaluate(()=>(window as any).countryScale());
+  const unit=geoMercator().scale(1),nw=unit([72,55])!,se=unit([155,14])!;
+  const atlasMinimum=Math.max(box.width/(se[0]-nw[0]),box.height/(se[1]-nw[1]));
   await host.hover();await page.mouse.wheel(0,3000);
-  await expect.poll(()=>page.locator('path[data-testid^="map-region-"]').first().locator('..').getAttribute('transform')).toMatch(/scale\(1\)/);
-  const box=(await host.boundingBox())!;await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+2000,box.y+box.height/2+2000,{steps:5});await page.mouse.up();
-  const center=await page.evaluate(()=>(window as any).navigation.current.camera.center);expect(center[0]).toBeGreaterThanOrEqual(124-1e-9);expect(center[0]).toBeLessThanOrEqual(132+1e-9);expect(center[1]).toBeGreaterThanOrEqual(32-1e-9);expect(center[1]).toBeLessThanOrEqual(40+1e-9);
+  const camera=()=>page.evaluate(()=>(window as any).navigation.current.camera);
+  await expect.poll(async()=>(await camera())?.scale).toBeCloseTo(Math.max(atlasMinimum,fit/1.25),6);
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+2000,box.y+box.height/2+2000,{steps:5});await page.mouse.up();
+  const after=await camera(),p=geoMercator().center(after.center).scale(after.scale).translate([box.width/2,box.height/2]);
+  const [west,north]=p.invert!([0,0])!,[east,south]=p.invert!([box.width,box.height])!;
+  expect(west).toBeGreaterThanOrEqual(72-1e-6);expect(east).toBeLessThanOrEqual(155+1e-6);
+  expect(south).toBeGreaterThanOrEqual(14-1e-6);expect(north).toBeLessThanOrEqual(55+1e-6);
  }
 });
 
@@ -385,7 +392,10 @@ test('overview province tap eases into the fit and settles after 750ms',async({p
 for(const pointer of ['mouse','touch'])test('Yeosu legacy photos fit the merged province then the cluster and open their records with '+pointer,async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});
  const records=['a','b'].map((id,i)=>({id,title:id,status:'complete',locations:{source:'manual',latitude:34.7604+i*.002,longitude:127.6622,boundary_date:'2018-01-01',district_code:'46130'}}));
- await page.evaluate(records=>(window as any).update({homeMap:true,records}),records);
+ await page.evaluate(({records,pointer})=>{
+  const w=window as any;
+  return w.update({homeMap:true,records,onPhotoOpen:pointer==='touch'?(r:{id:string})=>{w.openedPhoto=r.id;}:undefined});
+ },{records,pointer});
  const marker=page.getByTestId('map-photo-a');
  const cdp=await page.context().newCDPSession(page);
  const tap=async()=>{
@@ -408,7 +418,9 @@ for(const pointer of ['mouse','touch'])test('Yeosu legacy photos fit the merged 
  const distance=Math.hypot(firstBox.x-secondBox.x,firstBox.y-secondBox.y);
  expect(distance).toBeGreaterThan(80);
  expect(distance).toBeLessThan(92);
- await tap();await expect(page.getByRole('button',{name:'a 자세히 보기'})).toBeVisible();
+ await tap();
+ if(pointer==='touch')await expect.poll(()=>page.evaluate(()=>(window as any).openedPhoto)).toBe('a');
+ else await expect(page.getByRole('button',{name:'a 자세히 보기'})).toBeVisible();
 });
 
 test('an inseparable Yeosu photo cluster opens both records at the selected region scale',async({page})=>{
