@@ -27,7 +27,7 @@ npx vitest run -c vitest.sns.config.ts backend/tests/feedback.test.ts
 FEEDBACK_WEB_URL=http://localhost:8086 npx playwright test -c playwright.sns.config.ts feedback.spec.ts
 ```
 
-일반 웹 시험은 처리 결과를 격리 DB에 주입한다. 실제 모델까지 검사하려면 지정한 공개 소스의 한국어 시험 아카이브에서 정확한 파일명 `10449970185079774245.wav`를 추출한다. 같은 이름의 TSV 행 세 번째 열이 표시용 정답 전사다. WAV는 한국어 화자의 실제 녹음이며 16 kHz 모노 179,520샘플, 11.22초다. 음원은 저장소에 넣지 않는다. [Google FLEURS 데이터 카드](https://huggingface.co/datasets/google/fleurs) · [한국어 시험 음성](https://huggingface.co/datasets/google/fleurs/resolve/main/data/ko_kr/audio/test.tar.gz) · [정답 TSV](https://huggingface.co/datasets/google/fleurs/resolve/main/data/ko_kr/test.tsv)
+일반 웹 시험은 처리 결과를 격리 DB에 주입한다. 실제 모델까지 검사하려면 지정한 공개 소스의 한국어 시험 아카이브에서 정확한 파일명 `10449970185079774245.wav`를 추출한다. 같은 이름의 TSV 행 세 번째 열이 표시용 정답 전사다. WAV는 한국어 화자의 실제 녹음이며 16 kHz 모노 179,520샘플, 11.22초다. 확인한 원본 WAV의 SHA-256은 `15e1f29935b24e29739bfcebdf927ddfc7ec5fd2a48c022a0696f0086f4d4973`이다. 음원은 저장소에 넣지 않는다. [Google FLEURS 데이터 카드](https://huggingface.co/datasets/google/fleurs) · [한국어 시험 음성](https://huggingface.co/datasets/google/fleurs/resolve/main/data/ko_kr/audio/test.tar.gz) · [정답 TSV](https://huggingface.co/datasets/google/fleurs/resolve/main/data/ko_kr/test.tsv)
 
 ```bash
 ffmpeg -v error -i 10449970185079774245.wav -af 'adelay=500,apad=pad_dur=3' -ar 48000 -ac 1 -c:a pcm_s16le test-mic.wav
