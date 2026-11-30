@@ -20,6 +20,8 @@ FR-ALBUM-12는 기존 travel_records와 photos/public_photos의 RLS, photo-url, 
 
 여행 사진의 이중 저장소 호환과 썸네일 일괄 조회는 [FR-MEDIA-R2-001](R2_PHOTO_STORAGE.md)을 따른다.
 
+FR-MEDIA-R2-002. 기존 POST photo-upload와 profile-avatar는 공용 한도를 넘으면 HTTP 507과 PHOTO_STORAGE_FULL 코드를 반환한다. profile-avatar-url의 signed_url은 기존 상대 경로 또는 비공개 R2 절대 서명 URL이다. 프로필 공개 권한과 300초 만료를 적용한다. [사진 저장 계약](R2_PHOTO_STORAGE.md)
+
 여행 사진 압축·확대 화질·백그라운드 갱신과 사진첩·지도 표시의 최신 계약은 [FR-ALBUM-01~11](TRAVEL_ALBUM.md)를 따른다.
 
 ## MOAI 첫 여행 체험 (2026-11-28)

@@ -2582,6 +2582,22 @@ osm-test의 OSM 단일 MapLibre 지도·본인 방문색과 Photon 검색/역조
 
 변경 파일: `AGENTS.md`, `backend/supabase/functions/_shared/photon.ts`, `backend/tests/osm-photon.test.ts`, `backend/tests/photon.local.test.mjs`, `docs/API_SPEC.md`, `docs/OSM_TEST.md`, `docs/PRD.md`, `docs/REQUIREMENT.md`, `docs/TEST_CASE.md`, `docs/TRD.md`, `docs/prompts.md`, `frontend/e2e/photo-map.spec.ts`, `frontend/e2e/photon-autocomplete.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `frontend/screens/AppWorkspace.tsx`, `frontend/src/LocationPicker.tsx`, `frontend/src/SvgTravelMap.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/osmMapStyle.ts`, `frontend/src/regionalAssets.ts`
 
+## 2026-11-30 16:51 KST
+
+사용자 요청
+
+```text
+현재 여행가봥에 등록된 유저랑 사진을 모두 삭제할거야.
+초기화하고 다시 할거거든? CloudFlare 랑 supabase storage의 사진을 모두 없애고, db에서 유저 정보도 없애줘. 그리고 이제 최신 사진은 cloudflare s3에 쌓이도록하고, 용량이 9GB이상이 되면 일단 사진업로드가 안되게 막아.
+운영db에 바로 적용되게해줘
+```
+
+추가 확인에서 선택한 범위는 “여행 사진과 프로필 사진 모두”다.
+
+운영에서 기존 계정 12개·여행 기록 47개·등록 사진 119장과 두 저장소의 사진을 초기화했다. 비공개 R2에 여행·프로필 사진을 실제 저장하고 읽었고, 시험 자료까지 지운 후 계정·파일·예약 바이트 모두 0을 확인했다. 두 업로드 경로에 공용 9,000,000,000바이트 제한을 적용했다.
+
+변경 파일은 `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/R2_PHOTO_STORAGE.md`, `docs/prompts.md`, `backend/supabase/migrations/20261130073214_r2_photo_capacity.sql`, `backend/supabase/functions/_shared/r2.ts`, `backend/supabase/functions/_shared/r2-photo.ts`, `backend/supabase/functions/photo-upload/index.ts`, `backend/supabase/functions/profile-avatar/index.ts`, `backend/supabase/functions/profile-avatar-url/index.ts`, `backend/tests/r2-media.test.ts`다.
+
 ## 2026-11-30 16:59 KST · 도감 타일 관리
 
 > 도감에서 타일로 보면 전체적으로 다 보여줘서, 한번에 확인하고, 한번에 설정이나 삭제를 할 수 있었으면 좋겠어. 아니면 이러한 설정은 my에서 하는게 나을까? 너가 판단해서 구현해줘.

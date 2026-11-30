@@ -1,5 +1,6 @@
 // R2 엔드포인트와 키는 서버 설정에서만 정한다. 클라이언트가 호스트를 지정하지 않는다.
-export const isR2Path = (path: string) => /\/(original|thumbnail)\.r2\.(webp|jpg)$/.test(path);
+export const isR2Path = (path: string) => /\/(original|thumbnail)\.r2\.(webp|jpg)$/.test(path) ||
+  /^avatars\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.r2\.jpg$/.test(path);
 
 export async function r2Request(path: string, method: string, init: RequestInit = {}, presign = false) {
   const account = Deno.env.get('R2_ACCOUNT_ID'), bucket = Deno.env.get('R2_BUCKET');

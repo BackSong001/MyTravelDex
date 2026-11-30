@@ -1,5 +1,6 @@
 import { corsHeaders, reply } from '../_shared/http.ts';
 import { r2Fetch, r2Request } from '../_shared/r2.ts';
+import { photoDigest, photoStorageFull, writeR2Photo } from '../_shared/r2-photo.ts';
 
 const base = Deno.env.get('SUPABASE_URL')!, key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const headers = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
@@ -78,10 +79,7 @@ Deno.serve(async (req) => {
         ? tag(0) !== 'RIFF' || tag(8) !== 'WEBP'
         : bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255
     ) return reply({ error: 'Invalid image type' }, 400);
-    const digest = Array.from(
-      new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-      (b) => b.toString(16).padStart(2, '0'),
-    ).join('');
+    const digest = await photoDigest(bytes);
     const reserve = await fetch(base + '/rest/v1/rpc/travel_r2_reserve', {
       method: 'POST',
       headers,
@@ -95,25 +93,15 @@ Deno.serve(async (req) => {
       }),
     });
     if (!reserve.ok) {
+      if (reserve.status === 507) return photoStorageFull();
       return reply(
         { error: 'Upload reservation failed' },
         reserve.status === 404 ? 404 : reserve.status < 500 ? 409 : 503,
       );
     }
     const path = await reserve.json();
-    const stored = await r2Fetch(path, 'PUT', {
-      body: bytes,
-      headers: { 'If-None-Match': '*', 'Content-Type': mime, 'x-amz-meta-sha256': digest },
-    });
-    if (stored.status === 412) {
-      const head = await r2Fetch(path, 'HEAD');
-      if (
-        !head.ok || head.headers.get('x-amz-meta-sha256') !== digest ||
-        Number(head.headers.get('content-length')) !== size
-      ) {
-        return reply({ error: 'Stored file conflict' }, 409);
-      }
-    } else if (!stored.ok) return reply({ error: 'Upload unavailable' }, 503);
+    const failure = await writeR2Photo(path, bytes, mime, digest);
+    if (failure) return failure;
     const verified = await fetch(base + '/rest/v1/rpc/travel_r2_verify', {
       method: 'POST',
       headers,
