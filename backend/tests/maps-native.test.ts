@@ -15,7 +15,7 @@ import TravelMap from '../../frontend/src/TravelMap';
 const record=(id:string,latitude:number,longitude:number)=>({id,owner_id:id,status:'complete',locations:{source:'exif',...location(latitude,longitude)}});
 test('Native composer background uses the same overview and controls as the map tab',()=>{
  const html=renderToStaticMarkup(React.createElement(TravelMap,{fullScreen:true,records:[record('me',37.5665,126.978)]}));
- expect(html).toContain('testID="map-province-borders"');expect(html).toContain('testID="map-korean-border"');
+ expect(html).toContain('testID="map-region-11"');expect(html).toContain('testID="map-region-51"');
  expect(html).toContain('testID="map-overview-cover"');expect(html).toContain('지도 홈');expect(html).toContain('map-photo-me');
  expect(html).not.toMatch(/svg-ocean|ocean-texture|map-region-options|파스텔 방문|지도 확대|NaN|Infinity/);
 });

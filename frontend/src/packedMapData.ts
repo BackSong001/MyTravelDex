@@ -1,6 +1,6 @@
 import {gunzipSync} from 'fflate';
 import type {Polygon,MultiPolygon} from 'geojson';
-type PackedGeometry={type:string;layout:number[][];bounds?:number[];data:string};
+type PackedGeometry={type:string;layout:number[][];bounds?:number[];scale?:number;data:string};
 export const packedBounds=new WeakMap<object,number[]>();
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const decodeTable=new Int16Array(128).fill(-1);
@@ -16,13 +16,21 @@ export function decodeMapBase64(value:string){
 }
 export function unpackGeometry(g:PackedGeometry):Polygon|MultiPolygon{
  const source=gunzipSync(decodeMapBase64(g.data)),count=g.layout.flat().reduce((a,b)=>a+b,0)*2;
- if(source.length!==count*8)throw Error('Invalid map coordinate length');
+ const {scale}=g, stride=scale?4:8;
+ if(source.length!==count*stride)throw Error('Invalid map coordinate length');
  const bytes=new Uint8Array(source.length);
- for(let b=0;b<8;b++)for(let i=0;i<count;i++)bytes[i*8+b]=source[b*count+i];
+ for(let b=0;b<stride;b++)for(let i=0;i<count;i++)bytes[i*stride+b]=source[b*count+i];
  const view=new DataView(bytes.buffer);let offset=0;
- const coordinates=g.layout.map(p=>p.map(n=>Array.from({length:n},()=>{
-  const point=[view.getFloat64(offset,true),view.getFloat64(offset+8,true)];offset+=16;return point;
- })));
+ const coordinates=g.layout.map(poly=>poly.map(length=>{
+  let x=0,y=0;
+  return Array.from({length},()=>{
+   const start=offset;offset+=2*stride;
+   if(!scale)return [view.getFloat64(start,true),view.getFloat64(start+stride,true)];
+   const dx=view.getUint32(start,true),dy=view.getUint32(start+stride,true);
+   x+=(dx>>>1)^-(dx&1);y+=(dy>>>1)^-(dy&1);
+   return [x/scale,y/scale];
+  });
+ }));
  if(g.type!=='Polygon'&&g.type!=='MultiPolygon')throw Error('Invalid map geometry type');
  return g.type==='Polygon'?{type:g.type,coordinates:coordinates[0]}:{type:g.type,coordinates};
 }

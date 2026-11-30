@@ -537,7 +537,7 @@ test('composer, position picker and journal detail share the map tab presentatio
  await expect(detail.getByRole('button',{name:'지도 확대'})).toHaveCount(0);
  await expect(detail.getByTestId('svg-ocean')).toHaveCount(0);
  await detail.getByRole('button',{name:'지도 홈',exact:true}).click();
- await expect(detail.getByTestId('map-province-borders')).toBeAttached();
+ await expect(detail.getByTestId('map-region-11')).toBeAttached();
 });
 
 test('TC-ALBUM-13 map waits for its atlas, searches guest regions and focuses signed-in place results',async({page,context})=>{
@@ -558,7 +558,7 @@ test('TC-ALBUM-13 map waits for its atlas, searches guest regions and focuses si
   await expect.poll(()=>workerRequests).toBeGreaterThan(0);
   await expect(page.getByLabel('지도 준비 중')).toBeVisible();
   await expect(page.getByTestId('world-overview')).toBeAttached();
-  await expect(page.getByTestId('map-province-borders')).toBeAttached();
+  await expect(page.getByTestId('map-region-11')).toBeAttached();
  }finally{release();}
  await expect(page.getByLabel('지도 준비 중')).toHaveCount(0);
  async function select(query:string,input:string){

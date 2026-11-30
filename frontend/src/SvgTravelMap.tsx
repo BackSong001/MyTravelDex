@@ -2,8 +2,7 @@ import {t,msg} from './translate';
 import React,{useMemo,useRef,useState,useEffect,useLayoutEffect} from 'react';
 import {View,ScrollView,PanResponder,Platform,useWindowDimensions,AccessibilityInfo,findNodeHandle} from 'react-native';
 import Svg,{Path,G,Circle,Line,Rect,Image as SvgImage,Text as SvgText,TSpan} from 'react-native-svg';
-import {geoMercator,geoPath,type GeoProjection} from 'd3-geo';
-import type {LineString,MultiLineString} from 'geojson';
+import {geoMercator,type GeoProjection} from 'd3-geo';
 import Text from './FontText';
 import {MapDrawButton} from './Journal';
 import Pressable,{useReducedMotion} from './Feedback';
@@ -14,10 +13,8 @@ import {useThemeColors} from './ThemeContext';
 import {districts,regions,regionAt,recordRegion,regionPath,projectedBounds,fitProjection,legacyCodes} from './regions';
 import {homeMainlands,homeIslands,homeArea,homeAreaAt} from './homeMapAreas';
 import {mapRecords,type TravelMapProps,type MapNavigation} from './provinces';
-import overview from './data/maps/light/osm-overview.json';
-import {outlines} from './regionOutlines';
-import type {Region} from './regions';
-import {osmMapStyle,osmFilters,provinceBoundary,koreanBorder} from './osmMapStyle';
+import {osmProvinces} from './osmAtlas';
+import {osmMapStyle,osmFilters} from './osmMapStyle';
 import MapAttribution from './MapAttribution';
 import TileSurface from './TileSurface';
 import {scheduleMapRetry} from './mapRetry';
@@ -29,8 +26,6 @@ import {detailAfterZoom,atlasCamera,outsideAtlas,scaleToZoom,zoomToScale} from '
 import {usePhotoGroupMotion} from './usePhotoGroupMotion';
 import {regionLabelAnchor,layoutMapLabels} from './mapLabels';
 
-const displayProvinces=overview.provinces as unknown as Region[];
-const osmProvinces=outlines(require('./data/maps/light/osm-hit.json'));
 const webMap=Platform.OS==='web';
 // RN Web은 button 역할의 G를 HTML button으로 바꾸므로 실제 SVG 그룹을 유지한다.
 const PinGroup=(webMap?'g':G) as typeof G;
@@ -45,7 +40,7 @@ const emptyNavigation=():MapNavigation=>({province:null,selected:null,camera:nul
 export default function TravelMap({onCanvasReady,records,covers={},authors={},ownerColors,selectedRecordId,onPhotoOpen,onPhotoGroup,onHome,onSelect,onRegion,onCoordinate,focus,onDraw,fullScreen,navigation,navigationOwner,homeMap=false}:TravelMapProps){
  const [background,setBackground]=useState<'initial'|'ready'|'failed'|'recovering'>('initial');
  const retryAttempt=useRef(0);
- const failed=background==='failed',showOutline=background!=='ready';
+ const failed=background==='failed',fallback=failed||background==='recovering',showOutline=background!=='ready';
  useEffect(()=>{
   if(failed)return scheduleMapRetry(retryAttempt.current++,()=>setBackground('recovering'));
  },[failed]);
@@ -156,23 +151,18 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   return feature?layoutMapLabels([feature],p,size.width,size.height,photoGroups.map(g=>({x:g.x,y:g.y,width:60,height:60})),labelFont,false):[];
  },[province,island,p,size,photoGroups,labelFont]);
  const groupsRef=useRef(photoGroups);groupsRef.current=photoGroups;
+ const outlineFeatures=webMap||fallback?osmProvinces:regions;
  const drawOutline=webMap||showOutline;
- const selectedPath=useMemo(()=>{
-  const f=measured&&drawOutline&&displayProvinces.find(r=>r.properties.code===province);
-  return f?regionPath(f,base).d:null;
- },[base,measured,drawOutline,province]);
- const borders=useMemo(()=>{
-  if(!measured||!drawOutline)return null;
-  const path=geoPath(base).digits(1);
-  return {inland:path(overview.borders.geometry as MultiLineString)??'',division:path(overview.division.geometry as LineString)??''};
- },[base,measured,drawOutline]);
- const landTransform=`translate(${tx},${ty}) scale(${ratio})`;
+ const paths=useMemo(()=>(measured&&drawOutline?outlineFeatures:[]).map(f=>({f,...regionPath(f,base),bounds:projectedBounds(f,base)})),[base,drawOutline,outlineFeatures,measured]);
+ // 같은 배율로 이동할 때는 보이는 시도의 기존 SVG 요소를 재사용한다.
+ const provincePaths=useMemo(()=>paths.map(({f,d,transform,strokeScale,bounds})=>({bounds,element:(
+  <Path key={f.properties.code} testID={`map-region-${f.properties.code}`} d={d} transform={transform} fill="#F2EFE7" stroke="#B2C0C1" strokeWidth={1/(ratio*strokeScale)} fillRule="evenodd"/>
+ )})),[paths,ratio]);
  const geography=drawOutline&&measured&&<>
-  <WorldOverview base={base} scale={ratio} x={tx} y={ty} width={size.width} height={size.height}/>
-  <G transform={landTransform}>
-   {borders&&<><Path testID="map-province-borders" d={borders.inland} fill="none" stroke={provinceBoundary.color} strokeWidth={provinceBoundary.width/ratio} strokeLinejoin="round" strokeLinecap="round"/>
-    <Path testID="map-korean-border" d={borders.division} fill="none" stroke={koreanBorder.color} strokeWidth={koreanBorder.width/ratio} strokeLinejoin="round" strokeLinecap="round"/></>}
-   {selectedPath&&<Path testID="map-selection" pointerEvents="none" d={selectedPath} fill="#3B82F6" fillOpacity={.18} stroke="#2563EB" strokeWidth={2/ratio} fillRule="evenodd"/>}
+  {(webMap||fallback)&&<WorldOverview base={base} scale={ratio} x={tx} y={ty} width={size.width} height={size.height}/>}
+  <G transform={`translate(${tx},${ty}) scale(${ratio})`}>
+   {provincePaths.filter(({bounds})=>intersects(bounds)).map(({element})=>element)}
+   {province&&paths.filter(({f})=>f.properties.code===province).map(({f,d,transform,strokeScale})=><Path key={f.properties.code} testID="map-selection" pointerEvents="none" d={d} transform={transform} fill="#3B82F6" fillOpacity={.18} stroke="#2563EB" strokeWidth={2/(ratio*strokeScale)} fillRule="evenodd"/>)}
   </G>
  </>;
  // 공통 Mercator 변환으로 제스처마다 경계 경로를 다시 생성하지 않는다.

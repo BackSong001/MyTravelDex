@@ -28,5 +28,15 @@
     "sourceBytes": 5882683,
     "packedBytes": 2081362,
     "sourceSha256": "76b47436a96ee9837fb22d792d4c98260133cae747a446207647304873375535"
+  },
+  "outline-world": {
+    "sourceBytes": 1382131,
+    "packedBytes": 425788,
+    "sourceSha256": "33eb36a1c03694edd16a5decd527d27931cc7b7ec5faab1e0ad7f4811e4dddd0"
+  },
+  "osm-provinces": {
+    "sourceBytes": 776419,
+    "packedBytes": 174777,
+    "sourceSha256": "6ff972c2583e4d8e8faf4b45b489e6acc6c26f4b9aeddbd4f6f9477ec87dfca4"
   }
 }

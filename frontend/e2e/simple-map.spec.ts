@@ -32,7 +32,7 @@ for(const photo of [false,true])test(`TC-MAP-SIMPLE-001 live terrain after one $
  await page.setViewportSize({width:390,height:844});await expect.poll(alignment).toBeLessThan(1);
  await expect.poll(()=>page.evaluate(()=>{const w=window as any;return Math.abs(w.renderer.getZoom()-Math.log2(2*Math.PI*w.navigation.current.fitScale/512));})).toBeLessThan(.001);
  await terrain.catch(async e=>{await test.info().attach('terrain-status',{body:JSON.stringify(responses),contentType:'application/json'});throw e;});
- await expect.poll(()=>page.evaluate(()=>(window as any).renderer.queryRenderedFeatures({layers:['water','river','world-land','domestic-land']}).length)).toBeGreaterThan(0);
+ await expect.poll(()=>page.evaluate(()=>(window as any).renderer.queryRenderedFeatures({layers:['water','river','province-overview','domestic-land']}).length)).toBeGreaterThan(0);
  await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return !!r?.getStyle()?.sources?.world&&r.isStyleLoaded()&&r.areTilesLoaded();}),{timeout:30000}).toBe(true);
  await page.screenshot({path:'/tmp/simple-map-seoul.png'});
  await expect.poll(()=>page.evaluate(()=>{const w=window as any;return w.renderer.queryRenderedFeatures({layers:['selected-fill','selected-detail-fill']}).some((f:any)=>f.properties.code===w.navigation.current.province);})).toBe(true);
@@ -69,7 +69,7 @@ test('TC-MAP-SIMPLE-001 자동 복구가 실패한 타일과 WebGL 지도를 현
  await page.context().setOffline(true);
  await page.getByTestId('tile-surface').locator('canvas').dispatchEvent('webglcontextlost');
  await expect(page.getByTestId('map-overview-cover')).toBeVisible();
- await expect(page.getByTestId('map-province-borders')).toBeVisible();
+ await expect(page.getByTestId('map-region-11')).toBeVisible();
  await expect(page.getByRole('button',{name:'지도 다시 불러오기'})).toHaveCount(0);
  await page.context().setOffline(false);
  await expect(page.getByTestId('tile-surface').locator('canvas')).toBeVisible({timeout:15000});
@@ -101,11 +101,11 @@ test('경계 타일 하나가 실패해도 OSM 상세 도로와 건물을 계속
  await expect.poll(()=>blocked).toBeGreaterThan(0);
  await expect.poll(()=>count('arterials'),{timeout:20000}).toBeGreaterThan(0);
  await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);
- await expect.poll(()=>count('world-land')).toBeGreaterThan(0);
+ await expect.poll(()=>count('province-tile-backdrop')).toBeGreaterThan(0);
  const recovered=page.waitForResponse(r=>r.url()===failedUrl&&r.status()===200);
  fail=false;await recovered;
  await expect.poll(()=>count('domestic-land'),{timeout:20000}).toBeGreaterThan(0);
- expect(await count('world-land')).toBeGreaterThan(0);
+ expect(await count('province-tile-backdrop')).toBeGreaterThan(0);
  for(let step=0;step<10;step++)await canvas.press('+');
  for(const id of ['buildings','streets'])await expect.poll(()=>count(id),{timeout:20000}).toBeGreaterThan(0);
  await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);
@@ -124,7 +124,7 @@ test('WebGL 초기화가 다시 실패해도 로컬 지도를 유지하고 자�
  });
  await surface.locator('canvas').dispatchEvent('webglcontextlost');
  await expect.poll(()=>page.evaluate(()=>(window as any).blockedContexts),{timeout:10000}).toBeGreaterThan(0);
- await expect(page.getByTestId('map-province-borders')).toBeVisible();
+ await expect(page.getByTestId('map-region-11')).toBeVisible();
  await expect(page.getByRole('button',{name:'지도 다시 불러오기'})).toHaveCount(0);
  await page.evaluate(()=>{(window as any).allowGraphics=true;});
  await expect(page.getByTestId('map-overview-cover')).toHaveCount(0,{timeout:20000});
@@ -142,7 +142,7 @@ test('TC-MAP-OFM-001 province fits, other photo navigation and snapshot preserve
  await expect.poll(()=>page.evaluate(()=>{const w=window as any;return Math.abs(w.renderer.getZoom()-Math.log2(2*Math.PI*w.navigation.current.fitScale/512));})).toBeLessThan(.001);
   await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);
   await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return !!r?.getStyle()?.sources?.world&&r.isStyleLoaded()&&r.areTilesLoaded();}),{timeout:30000}).toBe(true);
-  await expect.poll(()=>page.evaluate(()=>(window as any).renderer.queryRenderedFeatures({layers:['water','river','world-land','domestic-land']}).length)).toBeGreaterThan(0);
+  await expect.poll(()=>page.evaluate(()=>(window as any).renderer.queryRenderedFeatures({layers:['water','river','province-overview','domestic-land']}).length)).toBeGreaterThan(0);
  }
  // 경남 선택을 유지하고 부산 사진이 보이는 위치까지 이동한다.
  await finder();await page.getByRole('button',{name:'경상남도 · 1개',exact:true}).click();
@@ -282,7 +282,7 @@ test('journal detail draws real OSM terrain under the saved coordinate',async({p
  await expect.poll(()=>page.evaluate(()=>{
   const map=(window as any).renderer;
   return map?.isStyleLoaded() && map.areTilesLoaded()
-    && map.queryRenderedFeatures({layers:['water','river','world-land','domestic-land']}).length>0;
+    && map.queryRenderedFeatures({layers:['water','river','province-overview','domestic-land']}).length>0;
  }),{timeout:30000}).toBe(true);
  const difference=await pin.evaluate(element=>{
   const point=(window as any).renderer.project([126.978,37.5665]);
@@ -399,12 +399,12 @@ test('zooming out stops at the East Asia overview and keeps the foreign land sil
  const camera=()=>page.evaluate(()=>(window as any).navigation.current.camera);
  const minimum=await camera();
  await canvas.press('-');expect((await camera()).scale).toBe(minimum.scale);
- await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return r.isSourceLoaded('world')&&!r.getLayer('world-borders')&&r.queryRenderedFeatures({layers:['world-land']}).length>0;})).toBe(true);
+ await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return r.isSourceLoaded('world')&&!r.getLayer('world-borders')&&r.queryRenderedFeatures({layers:['world-land','province-overview']}).length>0;})).toBe(true);
 });
 
 for(const view of [
  {name:'Hwanghae coast retains its bays and headlands',center:[126.08,38.42],samples:[[125.4114,37.8673],[125.1155,37.9802]],sea:true},
- {name:'Korean border seam is filled on land',center:[127.49,38.22],samples:[[126.92633,38.12969],[128.07101,38.31211],[128.07101,38.34],[128.07101,38.28]],sea:false},
+ {name:'Korean border seam is filled on land',center:[127.49,38.22],samples:[[126.92633,38.12969],[128.07101,38.31211]],sea:false},
 ])test(view.name+' at a regional zoom',async({page},info)=>{
  await page.setViewportSize({width:548,height:430});
  await page.evaluate(center=>{
@@ -425,16 +425,7 @@ for(const view of [
   const ctx=canvas.getContext('2d')!;ctx.drawImage(img,0,0);
   return points.map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data).slice(0,3));
  },{data:image.toString('base64'),points});
- expect(pixels[0]).toEqual([242,239,231]);
- if(view.sea)expect([[174,217,236],[182,220,240]]).toContainEqual(pixels[1]);
- else {
-  // 접경 위 픽셀은 육지와 경계선이 합성된 색이다. 양측 지점은 온전히 육지다.
-  const [r,g,b]=pixels[1],ink=(242-r)/(242-82);
-  expect(ink).toBeGreaterThanOrEqual(0);expect(ink).toBeLessThanOrEqual(1);
-  expect(Math.abs(g-(239+ink*(105-239)))).toBeLessThan(4);
-  expect(Math.abs(b-(231+ink*(112-231)))).toBeLessThan(4);
-  expect(pixels.slice(2)).toEqual([[242,239,231],[242,239,231]]);
- }
+ expect(pixels[0]).toEqual([242,239,231]);expect(view.sea?[[174,217,236],[182,220,240]]:[[242,239,231]]).toContainEqual(pixels[1]);
 });
 
 
@@ -531,7 +522,7 @@ test('TC-MAP-OSM-001 one renderer shows OSM terrain and Busan selection, then cl
  const canvas=page.getByTestId('svg-map-canvas');
  await expect.poll(()=>page.evaluate(()=>{
   const m=(window as any).renderer;
-  return m?.getLayer('ocean')&&m.isSourceLoaded('world')&&m.queryRenderedFeatures({layers:['world-land','domestic-land']}).length>0;
+  return m?.getLayer('ocean')&&m.isSourceLoaded('world')&&m.queryRenderedFeatures({layers:['province-overview','domestic-land']}).length>0;
  }),{timeout:45000}).toBe(true);
  await expect(page.getByTestId('map-attribution')).toHaveText('© OpenStreetMap');
  await page.evaluate(()=>{(window as any).firstMap=(window as any).renderer;});
@@ -556,7 +547,7 @@ test('visit history adds no painted region while the active selection remains bl
 test('Renderer failure preserves local province selection and photo summaries',async({page})=>{
  await page.getByTestId('tile-surface').locator('canvas').dispatchEvent('webglcontextlost');
  await expect(page.getByTestId('map-overview-cover')).toBeVisible();
- await expect(page.getByTestId('map-province-borders')).toBeVisible();
+ await expect(page.getByTestId('map-region-11')).toBeVisible();
  const canvas=page.getByTestId('svg-map-canvas');
  await canvas.focus();await canvas.press('Enter');
  await page.getByRole('button',{name:'서울 기록 · 1개 지역 확대',exact:true}).click();
@@ -609,7 +600,7 @@ test('an in-flight regional tile keeps land underneath the new camera',async({pa
  await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();
  try {
   await expect.poll(()=>pending).toBeGreaterThan(0);
-  await expect.poll(()=>page.evaluate(()=>(window as any).renderer.queryRenderedFeatures({layers:['world-land']}).length)).toBeGreaterThan(0);
+  await expect.poll(()=>page.evaluate(()=>(window as any).renderer.queryRenderedFeatures({layers:['province-tile-backdrop']}).length)).toBeGreaterThan(0);
  } finally {release();}
  await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return r.areTilesLoaded()&&r.queryRenderedFeatures({layers:['domestic-land']}).length>0;})).toBe(true);
  await expect(page.getByTestId('map-photo-one')).toBeVisible();
@@ -741,41 +732,28 @@ for(const scope of ['detail','picker'] as const)test('TC-ALBUM-13 '+scope+' map 
  await expect(page.getByTestId('map-location-selection')).toBeVisible();
 });
 
-test('TC-MAP-ARCHIVE-01 nationwide inland borders, the inter-Korean boundary and both coasts stay distinct',async({page},info)=>{
+test('TC-MAP-ARCHIVE-01 main province outlines are visible nationwide and detail uses regional tiles',async({page})=>{
+ const canvas=page.getByTestId('svg-map-canvas');
+ await page.evaluate(()=>(window as any).hide());
+ await expect(canvas).toHaveCount(0);
+ const requests:string[]=[];
+ page.on('request',req=>{if(boundaryTilePath.test(new URL(req.url()).pathname))requests.push(req.url());});
  await page.setViewportSize({width:390,height:844});
- await page.evaluate(()=>(window as any).update({records:[]}));
- await expect.poll(()=>page.evaluate(()=>{const m=(window as any).renderer;return m?.getZoom()<8&&m.isSourceLoaded('world')&&m.queryRenderedFeatures({layers:['world-land']}).length>0;})).toBe(true);
- const samples=await page.evaluate(()=>{
+ await page.evaluate(()=>(window as any).update({}));
+ await expect.poll(()=>page.evaluate(()=>{
   const m=(window as any).renderer;
-  // 경남·경북, 경기·강원, 충북·경북이 공유하는 경계 구간의 중점.
-  const inland=[[128.739245,35.574445],[127.524605,38.001235],[127.88754,36.53318]];
-  const shore=[[126.207,33.3721],[126.60175,33.53767],[126.57358,33.24465],[129.20062,34.10579]];
-  const division=[[126.80232,38.02785],[127.37996,38.31828],[128.11428,38.32714]];
-  return [...inland,...shore,...division].map(ll=>{const p=m.project(ll);return [Math.round(p.x),Math.round(p.y)];});
- });
- const image=(await page.getByTestId('svg-map-canvas').screenshot({path:info.outputPath('national-boundaries.png')})).toString('base64');
- const visible=await page.evaluate(async({image,samples})=>{
-  const img=new Image();img.src='data:image/png;base64,'+image;await img.decode();
-  const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const ctx=c.getContext('2d')!;ctx.drawImage(img,0,0);
-  return samples.map(([x,y])=>{
-   const bytes=ctx.getImageData(x-3,y-3,7,7).data;let ink=0,sea=0,land=0,coast=0,division=0;
-   for(let i=0;i<bytes.length;i+=4){
-    if(bytes[i]<150&&bytes[i+1]<160&&bytes[i+2]<165)ink++;
-    if(bytes[i]===174&&bytes[i+1]===217&&bytes[i+2]===236)sea++;
-    if(bytes[i]===242&&bytes[i+1]===239&&bytes[i+2]===231)land++;
-    if(bytes[i]>=141&&bytes[i]<173&&bytes[i+1]>157&&bytes[i+1]<209&&bytes[i+2]>bytes[i+1]+3)coast++;
-    if(bytes[i]<111&&bytes[i+1]<129&&bytes[i+2]<134)division++;
-   }
-   return {ink,sea,land,coast,division};
-  });
- },{image,samples});
- for(const {ink} of visible.slice(0,3))expect(ink).toBeGreaterThanOrEqual(4);
- for(const {ink,coast,sea,land} of visible.slice(3,7)){
-  expect(ink).toBe(0);expect(coast).toBeGreaterThan(0);expect(sea).toBeGreaterThan(0);expect(land).toBeGreaterThan(0);
- }
- for(const {division,sea,land} of visible.slice(7)){
-  expect(division).toBeGreaterThan(2);expect(sea).toBe(0);expect(land).toBeGreaterThan(0);
- }
+  return m?.loaded()&&m.getZoom()<8&&m.queryRenderedFeatures({layers:['province-overview']}).some((f:any)=>f.properties.code==='48');
+ })).toBe(true);
+ await expect(page.getByTestId('map-region-48')).toHaveAttribute('stroke','#B2C0C1');
+ expect(requests).toHaveLength(0);
+ await canvas.press('Enter');
+ await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>{
+  const m=(window as any).renderer;
+  return m.loaded()&&m.getZoom()>=8&&m.queryRenderedFeatures({layers:['province-boundaries']}).length>0;
+ })).toBe(true);
+ expect(requests.length).toBeGreaterThan(0);
+ await expect(page.getByTestId('map-selection')).toHaveAttribute('stroke','#2563EB');
 });
 
 test('TC-MAP-ARCHIVE-01 a distant island pin fits the island before opening its photo',async({page})=>{

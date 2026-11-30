@@ -23,7 +23,7 @@ export default function TileSurface(props:TileSurfaceProps){
    instance.on('render',()=>{
     painted.current={center:instance.getCenter().toArray(),zoom:instance.getZoom()};
     instance.getCanvas().style.transform='';
-    if(active&&!announced&&atlasData&&instance.isSourceLoaded('world')&&instance.getLayer('world-land')){
+    if(active&&!announced&&atlasData&&instance.isSourceLoaded('world')&&instance.getLayer('world-land')&&instance.getLayer('province-overview')){
      announced=true;
      clearTimeout(startup);
      live.current.onReady?.();

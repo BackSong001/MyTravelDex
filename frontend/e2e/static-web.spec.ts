@@ -25,11 +25,11 @@ test('TC-ADMIN-PERF-002 exported mobile home paints before any terrain initializ
  const start=Date.now();await page.goto(origin);await expect(page.getByRole('button',{name:'대한민국 지도 둘러보기',exact:true})).toBeVisible({timeout:20000});
  const shellReadyMs=Date.now()-start,mapStart=Date.now();
  await page.getByRole('button',{name:'대한민국 지도 둘러보기',exact:true}).click();
- await expect(page.getByTestId('map-province-borders')).toBeVisible({timeout:20000});
+ await expect(page.getByTestId('map-region-11')).toBeVisible({timeout:20000});
  const mapReadyMs=Date.now()-mapStart;
  await expect(page.getByTestId('tile-surface').locator('canvas')).toBeVisible();
  await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
- await expect(page.getByTestId('map-korean-border')).toBeVisible();
+ await expect(page.getByTestId('map-region-51')).toBeVisible();
  expect(terrain).toEqual([]);
  await cdp.send('HeapProfiler.collectGarbage');const metrics=await cdp.send('Performance.getMetrics');
  await mkdir('artifacts/admin-boundaries',{recursive:true});
