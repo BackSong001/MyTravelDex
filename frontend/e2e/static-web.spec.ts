@@ -75,8 +75,12 @@ test('TC-MOAI-003 exported guest entry, reload and first-record login use the re
  }
  for(const missing of ['/explore/missing.js','/record/missing.png','/assets/no-such-font.woff2'])expect((await request.get(origin+missing)).status()).toBe(404);
  await page.goto(origin+'/explore/random');
+ await expect(page.getByRole('button',{name:/^추첨 권역/})).toHaveAccessibleName(/전국 랜덤/);
+ await page.getByRole('button',{name:/^추첨 권역/}).click();
  await expect(page.getByRole('radio',{name:'강원권'})).toBeVisible();
  await page.reload();
+ await expect(page.getByRole('button',{name:/^추첨 권역/})).toHaveAccessibleName(/전국 랜덤/);
+ await page.getByRole('button',{name:/^추첨 권역/}).click();
  await expect(page.getByRole('radio',{name:'강원권'})).toBeVisible();
  await page.goto(origin+'/record/new');
  await expect(page.getByRole('button',{name:'Google 로그인',exact:true})).toBeVisible();

@@ -1,10 +1,10 @@
+import TravelSheet from './TravelSheet';
 import {PaperSkeleton} from './AlbumPage';
 import {useThemeStyles,useThemeColors,type ThemeColors} from './ThemeContext';
 import {t} from './translate';
 import {recordShareUrl} from './recordShareUrl';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,KeyboardAvoidingView,Modal,Platform,Share,StyleSheet,TextInput,View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {ActivityIndicator,KeyboardAvoidingView,Platform,Share,StyleSheet,TextInput,View} from 'react-native';
 import Text from './FontText';
 import Pressable from './Feedback';
 import Avatar from './Avatar';
@@ -19,7 +19,7 @@ const makeSocialStyles=(c:ThemeColors)=>StyleSheet.create({
 export const useSocialStyles=()=>useThemeStyles(makeSocialStyles);
 export function Action({label,accessibilityLabel=label,onPress,disabled=false,primary=false,selected=false,destructive=false}:{label:string;accessibilityLabel?:string;onPress:()=>void;disabled?:boolean;primary?:boolean;selected?:boolean;destructive?:boolean}){
  const socialStyles=useSocialStyles();const c=useThemeColors();
-return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={[socialStyles.button,selected&&{backgroundColor:c.warm},primary&&{backgroundColor:destructive?'#A64436':'#255B55',borderColor:destructive?'#A64436':'#255B55'},disabled&&{opacity:.5}]}><Text style={{fontSize:14,fontWeight:'600',color:primary?'#FFFFFF':c.ink}}>{label}</Text></Pressable>;}
+return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={[socialStyles.button,selected&&{backgroundColor:c.warm},primary&&{backgroundColor:destructive?'#A64436':'#202720',borderColor:destructive?'#A64436':'#202720'},disabled&&{opacity:.5}]}><Text style={{fontSize:14,fontWeight:'600',color:primary?'#FFFFFF':c.ink}}>{label}</Text></Pressable>;}
 export function IconAction({label,icon,onPress,selected,disabled,color}:{label:string;icon:string;onPress:()=>void;selected?:boolean;disabled?:boolean;color?:string}){
  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress} style={{alignItems:'center',justifyContent:'center',opacity:disabled?.4:1}}>
   <JournalIcon name={icon} color={color} solid={selected} size={24}/>
@@ -30,9 +30,7 @@ export function Notice({message,retry,retryLabel=t('다시 불러오기')}:{mess
  const socialStyles=useSocialStyles();
 return <View style={socialStyles.error}><Text accessibilityRole="alert" style={socialStyles.text}>{message}</Text>{retry&&<Action label={retryLabel} onPress={retry}/>}</View>;}
 export function SocialModal({title,children,onClose}:{title:string;children:React.ReactNode;onClose:()=>void}){
- const socialStyles=useSocialStyles();const c=useThemeColors();
-
- return <Modal visible animationType="none" onRequestClose={onClose}><SafeAreaView style={{flex:1,backgroundColor:c.sheet}}><KeyboardAvoidingView style={{flex:1}} enabled={Platform.OS!=='web'} behavior={Platform.OS==='ios'?'padding':'height'}><View style={[socialStyles.row,{padding:12,borderBottomWidth:1,borderColor:c.line,width:'100%',maxWidth:720,alignSelf:'center'}]}><Text accessibilityRole="header" style={[socialStyles.heading,{flex:1}]}>{title}</Text><IconAction label={t("닫기")} icon="close" onPress={onClose}/></View><View style={{flex:1,width:'100%',maxWidth:720,alignSelf:'center'}}>{children}</View></KeyboardAvoidingView></SafeAreaView></Modal>;
+ return <TravelSheet title={title} onClose={onClose}><KeyboardAvoidingView style={{flex:1,minHeight:0}} enabled={Platform.OS!=='web'} behavior={Platform.OS==='ios'?'padding':'height'}>{children}</KeyboardAvoidingView></TravelSheet>;
 }
 export function ReadingAction({label,caption=label,selected,disabled,onPress}:{label:string;caption?:string;selected?:boolean;disabled?:boolean;onPress:()=>void}){
  const c=useThemeColors();
@@ -44,11 +42,10 @@ export function ReadingAction({label,caption=label,selected,disabled,onPress}:{l
 
 export function RecordShare({id,title,compact=false}:{id:string;title?:string|null;compact?:boolean}){
  const colors=useThemeColors(),styles=useSocialStyles();
- const [feedback,setFeedback]=useState<'copied'|'manual'|null>(null);
+ const [feedback,setFeedback]=useState<'options'|'copied'|'manual'|null>(null);
 
  async function share(){
   const url=recordShareUrl(id);
-  setFeedback(null);
   try{
    if(Platform.OS!=='web'){
     await Share.share(Platform.OS==='ios'?{url}:{message:url});return;
@@ -61,13 +58,16 @@ export function RecordShare({id,title,compact=false}:{id:string;title?:string|nu
   }
  }
  return <>
-  {compact?<IconAction icon="share" label={t('공유')} onPress={()=>void share()}/>:<Action label={t('공개 기록 공유')} onPress={()=>void share()}/>}
-  {feedback==='copied'&&<Text accessibilityLiveRegion="polite" style={[styles.muted,{alignSelf:'center'}]}>{t('공유 링크를 복사했어요.')}</Text>}
-  {feedback==='manual'&&<SocialModal title={t('공개 기록 공유')} onClose={()=>setFeedback(null)}>
-   <View style={{padding:20,gap:12}}><Text accessibilityLiveRegion="polite" style={styles.heading}>{t('링크를 선택해 복사하세요.')}</Text>
-   <Text style={styles.text}>{t('로그인 없이 이 공개 여행 기록을 볼 수 있어요.')}</Text>
-   <TextInput accessibilityLabel={t('공유 링크')} readOnly selectTextOnFocus value={recordShareUrl(id)} style={{color:colors.ink,padding:12,minHeight:48,borderColor:colors.line,borderWidth:1,borderRadius:8}}/>
-   </View></SocialModal>}
+  {compact?<IconAction icon="share" label={t('공유')} onPress={()=>setFeedback('options')}/>:<Action label={t('공개 기록 공유')} onPress={()=>setFeedback('options')}/>}
+  {feedback&&<SocialModal title={t('공개 기록 공유')} onClose={()=>setFeedback(null)}>
+   <View style={{padding:20,gap:12}}>
+    <Text style={styles.text}>{t('로그인 없이 이 공개 여행 기록을 볼 수 있어요.')}</Text>
+    <TextInput accessibilityLabel={t('공유 링크')} readOnly selectTextOnFocus value={recordShareUrl(id)} style={{color:colors.ink,padding:12,minHeight:48,borderColor:colors.line,borderWidth:1,borderRadius:8}}/>
+    <Action label={t(Platform.OS==='web'&&typeof navigator.share!=='function'?'링크 복사':'공유하기')} onPress={()=>void share()}/>
+    {feedback==='copied'&&<Text accessibilityLiveRegion="polite">{t('공유 링크를 복사했어요.')}</Text>}
+    {feedback==='manual'&&<Text accessibilityLiveRegion="polite">{t('링크를 선택해 복사하세요.')}</Text>}
+   </View>
+  </SocialModal>}
  </>;
 }
 type SocialAvatarProps={author:any;api:TravelApi;size?:number};

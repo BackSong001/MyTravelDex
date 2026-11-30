@@ -22,7 +22,11 @@ for(const photo of [false,true])test(`TC-MAP-SIMPLE-001 live terrain after one $
  await page.getByRole('button',{name:photo?'서울 기록 · 1개 지역 확대':'서울특별시 · 1개',exact:true}).click();
  await expect(page.getByTestId('tile-surface').locator('canvas')).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer,n=(window as any).navigation.current.camera;return n?Math.abs(r.getZoom()-Math.log2(2*Math.PI*n.scale/512)):100;})).toBeLessThan(.001);
- const alignment=()=>page.evaluate(()=>{const marker=document.querySelector('[data-testid="map-photo-one"] rect');if(!marker)return Infinity;const point=(window as any).renderer.project([126.978,37.5665]);return Math.hypot(Number(marker.getAttribute('x'))+27-point.x,Number(marker.getAttribute('y'))+24-point.y);});
+ const alignment=()=>page.evaluate(()=>{
+  const tail=document.querySelector<SVGGraphicsElement>('[data-testid="map-pin-tail-one"]');if(!tail)return Infinity;
+  const bounds=tail.getBBox(),point=(window as any).renderer.project([126.978,37.5665]);
+  return Math.hypot(bounds.x+bounds.width/2-point.x,bounds.y+bounds.height-point.y);
+ });
  await expect.poll(alignment).toBeLessThan(1);
  await page.setViewportSize({width:430,height:844});await expect.poll(alignment).toBeLessThan(1);
  await page.setViewportSize({width:390,height:844});await expect.poll(alignment).toBeLessThan(1);

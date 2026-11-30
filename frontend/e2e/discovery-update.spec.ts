@@ -13,6 +13,7 @@ test('TC-DISCOVERY-001: guest destination draw uses real region candidates and t
  const nav=await page.getByRole('tablist',{name:'주요 탐색'}).boundingBox();
  expect(rect!.y+rect!.height).toBeLessThanOrEqual(nav!.y);
  await entry.click();await expect(page.getByRole('heading',{name:'어디로 가봥?',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:/^추첨 권역/}).click();
  await expect(page.getByRole('radio',{name:'미방문 지역'})).toBeDisabled();
  await page.getByRole('radio',{name:'제주권'}).click();
  await page.getByRole('button',{name:'여행지 뽑기',exact:true}).click();

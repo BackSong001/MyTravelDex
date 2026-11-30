@@ -12,12 +12,12 @@ import Text from './FontText';
 import Avatar from './Avatar';
 import {feedTimestamp} from './feedTimestamp';
 import PhotoCrop,{imageSize} from './PhotoCrop';
-import {JournalIcon} from './Journal';
+import {BrandMark,JournalIcon} from './Journal';
 import Pressable from './Feedback';
-import type {TravelApi} from './api';
+import {TravelApi} from './api';
 import {Action,IconAction,Notice,PageTail,ReadingAction,RecordShare,SocialAvatar,SocialModal,SocialPhoto,failure,useSocialStyles,useSocialPage,type PageSnapshot} from './SocialUI';
 type Props={googlePhoto?:string|null;api:TravelApi;owner?:string;disabled?:boolean;revision:number;onChanged:(discardFeed?:boolean)=>void;onLogin:()=>void;onOpen:(record:any)=>void};
-type Overlay={kind:'comments'|'profile'|'report'|'search'|'notifications'|'people';id?:string;record?:any;target?:'record'|'comment'|'profile';people?:string};
+export type Overlay={kind:'comments'|'profile'|'report'|'search'|'notifications'|'people';id?:string;record?:any;target?:'record'|'comment'|'profile';people?:string};
 export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.MutableRefObject<string>;snapshot:React.MutableRefObject<PageSnapshot|null>}){
  const colors=useThemeColors();
 
@@ -62,17 +62,17 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  const {rows,gap,padding,noteRatio,measure,maxWidth}=usePrintLayout(covers,true);
  const {width:screenWidth}=useWindowDimensions(),margin=screenWidth<=340?16:18;
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
- const feedActions=(record:any,quick=false)=><FeedActions key={record.id} {...props} quick={quick} now={now} record={record} onOverlay={next=>{source.current=undefined;setOverlay(next);}}/>;
+ const feedActions=(record:any,quick=false)=><FeedActions key={record.id} {...props} quick={quick} now={now} record={record} onOverlay={next=>{setOverlay(next);}}/>;
  return <View style={{flex:1,width:'100%',maxWidth:maxWidth+2*margin,alignSelf:'center',backgroundColor:colors.paper,filter:nativeBackdrop&&position&&!overlay?'blur(5px)':undefined}}>
   <View style={{paddingHorizontal:16,paddingTop:8}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
-    <Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontFamily:bookType,fontSize:30,color:colors.ink}}>{t('피드')}</Text>
+    <BrandMark/><Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontSize:21,color:colors.ink}}>{t('사진 피드')}</Text>
     <IconAction icon="search" label={t('여행자 찾기')} onPress={()=>props.owner?setOverlay({kind:'search'}):props.onLogin()}/><IconAction icon="bell" label={t('알림')} onPress={()=>props.owner?setOverlay({kind:'notifications'}):props.onLogin()}/>
    </View>
    <View style={{flexDirection:'row',flexWrap:'wrap',columnGap:12,marginBottom:10}}>
     {([['public',t('발견')],['following',t('팔로잉')],['saved',t('저장됨')]] as const).map(([value,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:mode===value}}
      onPress={()=>{if(value!=='public'&&!props.owner){props.onLogin();return;}cancelRestore();showPrint(null);props.snapshot.current=null;setMode(value);}}
-     style={{justifyContent:'center',paddingHorizontal:6,borderBottomWidth:3,borderColor:mode===value?colors.ink:'transparent'}}>
+     style={{justifyContent:'center',paddingHorizontal:6,borderBottomWidth:3,borderColor:mode===value?colors.focus:'transparent'}}>
      <Text style={{fontSize:15,color:colors.ink,fontWeight:mode===value?'700':'400'}}>{label}</Text>
     </Pressable>)}
    </View>
@@ -89,11 +89,11 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
    if(!restoreOffset.current&&!page.refreshing&&props.snapshot.current)props.snapshot.current.offset=contentOffset.y;
    const remaining=contentSize.height-contentOffset.y-layoutMeasurement.height;
    if(remaining<=1&&page.cursor&&!page.loading&&!page.error)void page.load(true);
-  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=><View style={{flexDirection:'row',alignItems:'flex-start',gap,marginBottom:gap+5}}>
+  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-evenly',gap,marginBottom:gap+18}}>
    {item.map(cell=><View key={cell.photo.id} style={{width:cell.width}}><PrintTile photo={cell.photo} api={props.api} feed
-    ratio={cell.ratio} padding={padding} noteRatio={noteRatio} blurred={Platform.OS!=='web'&&!!position} onOpen={showPrint}/></View>)}
+    ratio={cell.ratio} padding={padding} noteRatio={noteRatio} lifted={position?.origin===cell.photo.id} blurred={Platform.OS!=='web'&&!!position} onOpen={showPrint}/></View>)}
   </View>} ListFooterComponent={<>{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic/></>}/>
-  {position&&!overlay&&<PrintReader canViewMap source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
+  {position&&<PrintReader canViewMap source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
    actions={feedActions} quickActions={r=>feedActions(r,true)}/>}
   {overlay&&<SocialOverlay {...props} overlay={overlay} onClose={()=>setOverlay(null)} onOverlay={setOverlay}/>}
  </View>;
@@ -209,7 +209,7 @@ function releasePickedPhoto(uri:string){
  else try{new File(uri).delete();}catch{}
 }
 
-export function SocialProfile(props:Props&{target:string;onOverlay:(o:Overlay)=>void;editingProfile?:boolean;onEditing?:(value:boolean)=>void;headerActions?:React.ReactNode;onCreate?:()=>void;children?:React.ReactNode;snapshot?:React.MutableRefObject<PageSnapshot|null>;onSummaryReady?:()=>void}){
+export function SocialProfile(props:Props&{target:string;publicPreview?:boolean;onPublicPreview?:()=>void;onOverlay:(o:Overlay)=>void;editingProfile?:boolean;onEditing?:(value:boolean)=>void;headerActions?:React.ReactNode;onCreate?:()=>void;children?:React.ReactNode;snapshot?:React.MutableRefObject<PageSnapshot|null>;onSummaryReady?:()=>void}){
  const s=useSocialStyles(),colors=useThemeColors();
 
  const [profile,setProfile]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[edit,setEdit]=useState(false),[name,setName]=useState(''),[bio,setBio]=useState(''),[avatar,setAvatar]=useState<string|null>(null),[avatarMode,setAvatarMode]=useState('keep'),[attempt,setAttempt]=useState(0),guard=useRef(false),live=useRef(true);
@@ -265,21 +265,22 @@ export function SocialProfile(props:Props&{target:string;onOverlay:(o:Overlay)=>
  }
  const own=props.owner===props.target;
  const displayBio=preview?bio:profile?.bio;
- const header=profile&&<><View style={[s.row,{justifyContent:'space-between'}]}><Text selectable style={[s.heading,{letterSpacing:-.5}]}>@{profile.user_code}</Text>{props.headerActions}</View>
- <View style={[s.row,{gap:20}]}>{preview&&(uploadPending||avatarMode!=='keep')?<Avatar size={76} url={uploadPending||avatarMode==='upload'?photoUri.current:avatarMode==='google'?props.googlePhoto:null}/>:<SocialAvatar api={props.api} author={profile} size={76}/>}<View style={{flex:1,gap:6}}>
-  <Text accessibilityRole="header" style={[s.heading,{fontSize:20,lineHeight:26,fontFamily:bookType}]}>{preview?name.trim():profile.display_name}</Text>
-  <View style={[s.row,{justifyContent:'space-between',gap:4}]}>{[[t('여행'),profile.travel_count],[t('팔로워'),profile.follower_count],[t('팔로잉'),profile.following_count]].map(([label,count])=>{
-   const stat=<><Text style={s.heading}>{count}</Text><Text style={s.muted}>{label}</Text></>;
-   if(own&&!preview&&label!==t('여행'))return <Pressable key={label} accessibilityRole="button" accessibilityLabel={msg`${label} ${count}명`} onPress={()=>props.onOverlay({kind:'people',people:label===t('팔로워')?'followers':'following'})}>{stat}</Pressable>;
-   return <View key={label}>{stat}</View>;
-  })}</View>
- </View></View>
- {!!displayBio&&<Text style={s.text}>{displayBio}</Text>}</>;
+ const header=profile&&<>
+  {props.headerActions&&<View style={[s.row,{justifyContent:'space-between',borderBottomWidth:1,borderColor:colors.line,paddingBottom:6}]}><View style={[s.row,{gap:8}]}><BrandMark/><Text style={s.heading}>{t('여행가봥')}</Text></View>{props.headerActions}</View>}
+  <View style={[s.row,{gap:16}]}>{preview&&(uploadPending||avatarMode!=='keep')?<Avatar size={68} url={uploadPending||avatarMode==='upload'?photoUri.current:avatarMode==='google'?props.googlePhoto:null}/>:<SocialAvatar api={props.api} author={profile} size={68}/>}
+   <View style={{flex:1,gap:3}}><Text accessibilityRole="header" style={[s.heading,{fontSize:27,lineHeight:35}]}>{preview?name.trim():profile.display_name}</Text><Text selectable style={s.muted}>@{profile.user_code}</Text></View>
+  </View>
+  {!!displayBio&&<Text style={s.text}>{displayBio}</Text>}
+  <View style={[s.row,{gap:8,borderTopWidth:1,borderBottomWidth:1,borderColor:colors.line,paddingVertical:12}]}>{[[t('여행'),profile.travel_count],[t('팔로잉'),profile.following_count],[t('팔로워'),profile.follower_count]].map(([label,count])=>{
+   const stat=<><Text style={{color:colors.ink,fontFamily:bookType,fontSize:30,lineHeight:36}}>{count}</Text><Text style={s.muted}>{label}</Text></>;
+   if(own&&!preview&&label!==t('여행'))return <Pressable style={{flex:1}} key={label} accessibilityRole="button" accessibilityLabel={msg`${label} ${count}명`} onPress={()=>props.onOverlay({kind:'people',people:label===t('팔로워')?'followers':'following'})}>{stat}</Pressable>;
+   return <View key={label} style={{flex:1}}>{stat}</View>;
+  })}</View></>;
 
  return <View style={{gap:16}}>{!profile&&props.headerActions&&<View style={{alignSelf:'flex-end'}}>{props.headerActions}</View>}{!!error&&<Notice message={error} retry={()=>setAttempt(x=>x+1)}/>}{!profile&&!error&&<PaperSkeleton label={t("프로필 불러오는 중")}/>}{profile&&<>
  {preview&&<Text accessibilityRole="header" style={s.title}>{t("프로필 편집")}</Text>}
- <View style={{flexDirection:preview&&wide?'row':'column',alignItems:'stretch',gap:16}}><View testID={preview?'profile-preview':undefined} style={preview?{flex:wide?1:undefined,alignSelf:wide?'flex-start':'stretch',gap:12,padding:18,borderRadius:16,borderWidth:1,borderColor:colors.line,backgroundColor:colors.warm}:{gap:12,padding:16,borderRadius:8,borderLeftWidth:5,borderLeftColor:'#547669',backgroundColor:colors.warm}}>{preview&&<Text style={s.muted}>{t('프로필 미리보기')}</Text>}{header}</View>
- {!preview&&(own?<View style={[s.row,{flexWrap:'wrap'}]}><Action label={t("프로필 편집")} disabled={busy} onPress={()=>{editProfile(true);setName(profile.display_name);setBio(profile.bio??'');setAvatarMode('keep');setAvatar(null);discardPhoto();setUploadPending(false);}}/><Action label={t("팔로잉 관리")} onPress={()=>props.onOverlay({kind:'people',people:'following'})}/><IconAction icon="bell" label={t("알림")} onPress={()=>props.onOverlay({kind:'notifications'})}/></View>:<View style={[s.row,{flexWrap:'wrap'}]}><Action label={profile.following?t('팔로잉 취소'):t('팔로우')} primary={!profile.following} disabled={busy} onPress={()=>props.owner?void run(async()=>{await props.api.setFollow(props.target,!profile.following);if(live.current)props.onChanged();}):props.onLogin()}/><Action label={t("신고 및 차단")} onPress={()=>props.owner?props.onOverlay({kind:'report',target:'profile',id:props.target}):props.onLogin()}/></View>)}
+ <View style={{flexDirection:preview&&wide?'row':'column',alignItems:'stretch',gap:16}}><View testID={preview?'profile-preview':undefined} style={preview?{flex:wide?1:undefined,alignSelf:wide?'flex-start':'stretch',gap:12,padding:18,borderRadius:16,borderWidth:1,borderColor:colors.line,backgroundColor:colors.warm}:{gap:16,paddingVertical:8}}>{preview&&<Text style={s.muted}>{t('프로필 미리보기')}</Text>}{header}</View>
+ {!preview&&!props.publicPreview&&(own?<View style={[s.row,{flexWrap:'wrap'}]}><Action label={t("프로필 편집")} disabled={busy} onPress={()=>{editProfile(true);setName(profile.display_name);setBio(profile.bio??'');setAvatarMode('keep');setAvatar(null);discardPhoto();setUploadPending(false);}}/>{props.onPublicPreview&&<Action label={t('공개 프로필 미리보기')} onPress={props.onPublicPreview}/>}<Action label={t("팔로잉 관리")} onPress={()=>props.onOverlay({kind:'people',people:'following'})}/><IconAction icon="bell" label={t("알림")} onPress={()=>props.onOverlay({kind:'notifications'})}/></View>:<View style={[s.row,{flexWrap:'wrap'}]}><Action label={profile.following?t('팔로잉 취소'):t('팔로우')} primary={!profile.following} disabled={busy} onPress={()=>props.owner?void run(async()=>{await props.api.setFollow(props.target,!profile.following);if(live.current)props.onChanged();}):props.onLogin()}/><Action label={t("신고 및 차단")} onPress={()=>props.owner?props.onOverlay({kind:'report',target:'profile',id:props.target}):props.onLogin()}/></View>)}
  {preview&&<View style={[s.section,{gap:12,flex:wide?1:undefined}]}>
    <Text style={s.text}>{t("프로필 이름")}</Text>
    <TextInput accessibilityLabel={t("프로필 이름")} value={name} onChangeText={v=>{editing.current=true;setName(v);}} maxLength={30} editable={!busy} style={s.input}/>
@@ -297,10 +298,11 @@ export function SocialProfile(props:Props&{target:string;onOverlay:(o:Overlay)=>
    <Action label={t("프로필 저장")} primary disabled={busy||uploadPending||!name.trim()} onPress={save}/>
    <Action label={t("편집 취소")} disabled={busy} onPress={()=>{editProfile(false);setAvatar(null);setAvatarMode('keep');discardPhoto();setUploadPending(false);}}/>
  </View>}</View>
- {!preview&&<><View style={[s.row,{borderTopWidth:1,borderColor:colors.line,paddingTop:12}]}><JournalIcon name="grid" size={17}/><Text accessibilityRole="header" style={[s.text,{fontWeight:'600'}]}>{own?t('나의 여행일기'):t('공개 여행일기')}</Text></View><View style={[s.grid,{gap:0,marginHorizontal:-16}]}>{page.items.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.title||t('여행 기록')} ${r.start_date}`} accessibilityHint={r.visibility==='private'?t('나만 보는 기록'):undefined} disabled={props.disabled} onPress={()=>props.onOpen(r)} style={{width:'33.33333%',padding:1,aspectRatio:1}}><SocialPhoto api={props.api} id={r.cover_photo_id} label={r.title||t('여행 사진')} style={{width:'100%',height:'100%'}}/>{r.visibility==='private'&&<View style={{position:'absolute',bottom:4,right:4,backgroundColor:colors.sheet,padding:3,borderRadius:4}}><JournalIcon name="lock" size={12}/></View>}</Pressable>)}</View>{own&&props.onCreate&&!page.items.length&&!page.loading&&!page.error?<View style={{alignItems:'center',paddingVertical:32,gap:14}}><JournalIcon name="album" size={32}/><Text style={s.heading}>{t("첫 여행 사진을 남겨보세요")}</Text><Action primary label={t("여행 기록 만들기")} onPress={props.onCreate}/></View>:<PageTail page={page}/>}</>}
+ {!preview&&<><View style={[s.row,{borderTopWidth:1,borderColor:colors.line,paddingTop:12}]}><JournalIcon name="grid" size={17}/><Text accessibilityRole="header" style={[s.text,{fontWeight:'600'}]}>{own?t('최근 여행'):t('공개 여행일기')}</Text></View><View style={[s.grid,{gap:0}]}>{page.items.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.title||t('여행 기록')} ${r.start_date}`} accessibilityHint={r.visibility==='private'?t('나만 보는 기록'):undefined} disabled={props.disabled||props.publicPreview} onPress={()=>props.onOpen(r)} style={{width:'50%',padding:4,gap:4}}><View style={{width:'100%',aspectRatio:1.35}}><SocialPhoto api={props.api} id={r.cover_photo_id} label={r.title||t('여행 사진')} style={{width:'100%',height:'100%'}}/>{r.visibility==='private'&&<View style={{position:'absolute',bottom:4,right:4,backgroundColor:colors.sheet,padding:3,borderRadius:4}}><JournalIcon name="lock" size={12}/></View>}</View><Text numberOfLines={2} style={{fontSize:14,color:colors.ink,marginBottom:6}}>{r.title||t('여행 기록')}</Text></Pressable>)}</View>{own&&props.onCreate&&!page.items.length&&!page.loading&&!page.error?<View style={{alignItems:'center',paddingVertical:32,gap:14}}><JournalIcon name="album" size={32}/><Text style={s.heading}>{t("첫 여행 사진을 남겨보세요")}</Text><Action primary label={t("여행 기록 만들기")} onPress={props.onCreate}/></View>:<PageTail page={page}/>}</>}
  </>}{props.children}</View>;
 }
 export function SocialAccount(props:Props&{editingProfile?:boolean;onEditing?:(value:boolean)=>void;headerActions?:React.ReactNode;onCreate?:()=>void;children?:React.ReactNode;snapshot?:React.MutableRefObject<PageSnapshot|null>;onSummaryReady?:()=>void}){
- const [overlay,setOverlay]=useState<Overlay|null>(null);
- return <><SocialProfile {...props} target={props.owner!} onOverlay={setOverlay}/>{props.children}{overlay&&<SocialOverlay {...props} overlay={overlay} onOverlay={setOverlay} onClose={()=>setOverlay(null)}/>}</>;
+ const [overlay,setOverlay]=useState<Overlay|null>(null),[publicPreview,showPublicPreview]=useState(false);
+ const anonymous=useMemo(()=>new TravelApi(props.api.url,process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY??''),[props.api.url]);
+ return <><SocialProfile onPublicPreview={()=>showPublicPreview(true)} {...props} target={props.owner!} onOverlay={setOverlay}/>{props.children}{publicPreview&&<SocialModal title={t('공개 프로필 미리보기')} onClose={()=>showPublicPreview(false)}><ScrollView contentContainerStyle={{padding:16}}><SocialProfile publicPreview api={anonymous} target={props.owner!} revision={props.revision} onChanged={()=>{}} onLogin={props.onLogin} onOpen={props.onOpen} onOverlay={setOverlay}/></ScrollView></SocialModal>}{overlay&&<SocialOverlay {...props} overlay={overlay} onOverlay={setOverlay} onClose={()=>setOverlay(null)}/>}</>;
 }

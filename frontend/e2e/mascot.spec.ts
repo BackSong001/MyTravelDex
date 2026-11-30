@@ -6,6 +6,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto('/');
     await page.getByRole('button', {name:'대한민국 지도 둘러보기'}).click();
     await page.getByRole('tab', {name:'홈', exact:true}).click();
+    await page.getByRole('button', {name:'나의 여행 동행',exact:true}).click();
     const squirrel = page.getByTestId('travel-squirrel');
     await squirrel.click();
     await expect(page.getByText('반가워요, 여행자님!')).toBeVisible();
@@ -47,6 +48,7 @@ test('white mascot stage switches between all four sketches and remembers the co
     await page.goto('/');
     await page.getByRole('button', {name:'대한민국 지도 둘러보기'}).click();
     await page.getByRole('tab', {name:'홈', exact:true}).click();
+    await page.getByRole('button', {name:'나의 여행 동행',exact:true}).click();
   }
   await enterHome();
   await expect(page.getByTestId('mascot-stage')).toHaveCSS('background-color','rgb(255, 255, 255)');

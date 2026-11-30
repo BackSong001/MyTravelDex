@@ -34,9 +34,12 @@ test('비로그인 첫 도감은 지연된 화면 다운로드와 개인 조회 
   await page.getByRole('button',{name:'대한민국',exact:true}).click();
   await page.getByRole('button',{name:'여행지 랜덤 뽑기',exact:true}).click();
   const gangwon=page.getByRole('radio',{name:'강원권',exact:true});
+  await expect(gangwon).toHaveCount(0);
+  await page.getByRole('button',{name:/^추첨 권역/}).click();
   await expect(gangwon).toBeVisible();
   await gangwon.click();
-  await expect(gangwon).toBeChecked();
+  await expect(page.getByRole('button',{name:/^추첨 권역/})).toHaveAccessibleName(/강원권/);
+  await expect(gangwon).toHaveCount(0);
   await page.getByRole('button',{name:'여행지 뽑기',exact:true}).click();
   await expect(page.getByTestId('destination-result')).toBeVisible();
   await page.getByRole('dialog').getByRole('tab',{name:'도감',exact:true}).click();
@@ -177,6 +180,7 @@ for (const width of [390,1280]) {
   await page.route('**/functions/v1/photo-url',route=>route.fulfill({json:{signed_url:'/public-test-photo.jpg'}}));
   await page.route('**/public-test-photo.jpg',route=>route.fulfill({contentType:'image/jpeg',path:'frontend/e2e/fixtures/social-thumbnail.jpg'}));
   await page.getByRole('button',{name:'여행지 랜덤 뽑기'}).click();
+  await page.getByRole('button',{name:/^추첨 권역/}).click();
   await page.getByRole('radio',{name:'강원권'}).click();
   await page.getByRole('button',{name:'여행지 뽑기',exact:true}).click();
   const name=await page.getByTestId('destination-result').innerText();

@@ -1,5 +1,7 @@
 # AGENTS.md
 
+현재 앱 Figma 구현은 [FR-FIGMA-WORKSPACE-02](docs/FIGMA_WORKSPACE.md)와 t19c의 전체 화면 보드 40:56001 및 최신 지도 보드 65:8을 따른다. 웹 검증은 격리 Local 55321에서 수행한다.
+
 게스트 탐색·도감 도구·키보드 탭·홈 초안 집계는 [FR-WORKSPACE-01](docs/REQUIREMENT.md)을 따른다. 홈 요약과 초안 복구 목록의 요청을 구분한다.
 
 피드 작성자 표시·반응과 지도 검색·준비 시점은 [FR-ALBUM-13](docs/TRAVEL_ALBUM.md#fr-album-13)을 따른다. 피드·도감에서 여는 독립 지도 창과 지도 탭의 선택 사진, 친구별 표시, 내 위치는 [FR-ALBUM-12](docs/TRAVEL_ALBUM.md#fr-album-12--사진에서-지도로)를 따른다.

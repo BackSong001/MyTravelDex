@@ -1,9 +1,9 @@
 import {t,msg} from './translate';
 import {useThemeColors,useThemeStyles,type ThemeColors} from './ThemeContext';
-import React, {type ReactNode, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import Text from './FontText';
-import {Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import TravelSheet from './TravelSheet';
+import {Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View} from 'react-native';
 import * as Location from 'expo-location';
 import TravelMap from './TravelMap';
 import {api} from './runtime';
@@ -14,8 +14,7 @@ type Props = {
   initialPlace: any | null;
   onConfirm: (place: any) => void;
   onClose: () => void;
-  footer?: ReactNode;
-} | {searchScope:'places'|'regions'; onConfirm:(place:any)=>void; initialPlace?:never; onClose?:never; footer?:never};
+} | {searchScope:'places'|'regions'; onConfirm:(place:any)=>void; initialPlace?:never; onClose?:never};
 
 async function searchRegions(query:string){
  const {districtSource,regions,legacyCodes}=await import('./regions');
@@ -35,7 +34,7 @@ function validPlace(place: any) {
     && Number.isFinite(Number(place.longitude)) && Math.abs(Number(place.longitude)) <= 180;
 }
 
-export default function LocationPicker({searchScope, initialPlace, onConfirm, onClose, footer}: Props) {
+export default function LocationPicker({searchScope, initialPlace, onConfirm, onClose}: Props) {
  const c=useThemeColors();
  const s=useThemeStyles(makeStyles);
   const [tab, setTab] = useState<'map' | 'search'>('search');
@@ -157,12 +156,8 @@ export default function LocationPicker({searchScope, initialPlace, onConfirm, on
     {searchBar}
     {(!!busy||!!message||searched)&&<ScrollView keyboardShouldPersistTaps="handled" style={s.dropdown} contentContainerStyle={{padding:10,gap:4}}>{suggestions}</ScrollView>}
   </View>;
-  return <Modal visible presentationStyle="fullScreen" animationType="slide" onRequestClose={close}>
-    <SafeAreaView testID="location-picker" style={s.safe}>
-      <View style={s.header}>
-        <Text accessibilityRole="header" style={s.heading}>{t("위치 선택")}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("닫기")} onPress={close} style={s.button}><Text style={s.text}>{t("닫기")}</Text></Pressable>
-      </View>
+  return <TravelSheet title={t('위치 선택')} onClose={close} maxWidth={680}>
+    <View testID="location-picker" style={{flex:1,minHeight:0}}>
       <KeyboardAvoidingView style={s.main} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View accessibilityRole="tablist" style={s.tabs}>
           {([['map', t('지도에서 선택')], ['search', t('검색')]] as const).map(([value, label]) => <Pressable key={value} accessibilityRole="tab" accessibilityState={{selected: tab === value}} aria-selected={tab===value} onPress={() => {invalidate();setTab(value);scroll.current?.scrollTo({y:0,animated:false});}} style={[s.tab, tab === value && s.activeTab]}><Text style={s.text}>{label}</Text></Pressable>)}
@@ -187,10 +182,9 @@ export default function LocationPicker({searchScope, initialPlace, onConfirm, on
           if (!alive.current || !candidate || busy) return;
           alive.current = false; invalidate(); Keyboard.dismiss(); onConfirm(candidate);
         }} style={[s.confirm, (!candidate || !!busy) && {opacity: 0.5}]}><Text style={s.confirmText}>{t("이 위치로 선택")}</Text></Pressable>
-        {footer}
       </KeyboardAvoidingView>
-    </SafeAreaView>
-  </Modal>;
+    </View>
+  </TravelSheet>;
 }
 
 const makeStyles=(c: ThemeColors)=>StyleSheet.create({

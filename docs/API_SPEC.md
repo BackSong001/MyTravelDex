@@ -1,5 +1,7 @@
 # MyTravelDex API 명세서
 
+FR-FIGMA-WORKSPACE-02는 기존 기록·공개 프로필·사진·작성 API를 재사용한다. 도감 월 필터와 지도 핀 선택은 현재 열람 가능한 데이터로 계산한다. [화면별 계약](FIGMA_WORKSPACE.md)
+
 FR-WORKSPACE-01. 홈은 본인 세션으로 `HEAD /rest/v1/travel_records?owner_id=eq.{owner}&status=eq.draft&select=id&limit=1`에 `Prefer: count=exact`를 보낸다. 기존 RLS가 허용한 행의 개수는 응답 `Content-Range`의 정수 합계로 읽는다. 헤더 누락·잘못된 값과 응답 오류는 재시도 가능한 화면 상태로 전달한다. 게스트는 초안을 요청하지 않는다.
 
 FR-ALBUM-13의 지도 검색은 기존 인증된 photon-location 검색을 사용한다. 게스트 지역명 조회는 번들 데이터로 처리한다. 검색 결과 이동은 기록이나 좌표를 저장하지 않는다.

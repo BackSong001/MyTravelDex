@@ -33,7 +33,7 @@ const FeedbackPressable = forwardRef<React.ElementRef<typeof Pressable>, Pressab
   useEffect(() => {
     scale.stopAnimation();
     if (disabled || reduced) scale.setValue(1);
-    else Animated.timing(scale, {toValue: pressed ? .975 : hovered ? 1.012 : 1, duration: pressed ? 100 : 140, useNativeDriver: true}).start();
+    else Animated.timing(scale, {toValue: pressed ? .975 : hovered ? 1.012 : 1, duration: pressed ? 75 : 140, useNativeDriver: true}).start();
     return () => scale.stopAnimation();
   }, [disabled, reduced, pressed, hovered, scale]);
   useEffect(() => {if (disabled) {setPressed(false); setHovered(false);}}, [disabled]);

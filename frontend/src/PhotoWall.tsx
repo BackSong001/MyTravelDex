@@ -72,24 +72,36 @@ export function usePrintLayout(prints:Print[],feed=false){
  const noteRatio=useCallback((id:string,ratio:number)=>{
   if(Number.isFinite(ratio)&&ratio>0)setRatios(previous=>previous.get(id)===ratio?previous:new Map(previous).set(id,ratio));
  },[]);
- const rows=useMemo(()=>photoRows(prints,p=>ratios.get(p.id)??1.45,available,goal,gap,2*(padding+1),width<=340||fontScale>=1.5),[prints,ratios,available,goal,gap,padding,width,fontScale]);
+ const rows=useMemo(()=>{
+  const ratio=(p:Print)=>ratios.get(p.id)??1.45;
+  const single=width<=340||fontScale>=1.5,frame=2*(padding+1);
+  if(feed||wide||single||!prints.length)return photoRows(prints,ratio,available,goal,gap,frame,single);
+  const lead=prints[0],leadWidth=Math.min(available*.91,Math.max(available*.5,ratio(lead)*280+frame));
+  return [[{photo:lead,width:leadWidth,ratio:ratio(lead)}],...photoRows(prints.slice(1),ratio,available,goal,gap,frame,false)];
+ },[prints,ratios,available,goal,gap,padding,width,fontScale,wide,feed]);
  return {rows,gap,padding,noteRatio,measure,maxWidth};
 }
-function PhotoByline({author,api}:{author:any;api:TravelApi}){
+function PhotoByline({author,api,onImage=false}:{author:any;api:TravelApi;onImage?:boolean}){
  const name=author?.display_name||t('여행자');
- return <View pointerEvents="none" style={{position:'absolute',top:5,left:5,right:5,alignItems:'flex-start'}}>
-  <View accessible accessibilityRole="image" accessibilityLabel={name} style={{maxWidth:'100%',flexDirection:'row',alignItems:'center',gap:5,borderRadius:18,backgroundColor:'rgba(16,20,24,0.66)',padding:3,paddingRight:8}}>
-   <SocialAvatar author={author} api={api} size={22}/>
-   <Text numberOfLines={1} style={{flexShrink:1,fontSize:13,fontWeight:'600',color:'#fff'}}>{name}</Text>
-  </View>
+ const c=useThemeColors();
+ return <View pointerEvents="none" accessible accessibilityRole="image" accessibilityLabel={name} style={[{minWidth:0,flexShrink:1,flexDirection:'row',alignItems:'center',gap:5},onImage&&{position:'absolute',top:6,left:6,backgroundColor:'rgba(16,20,24,.7)',borderRadius:12,padding:3,paddingRight:8}]}>
+  <SocialAvatar author={author} api={api} size={onImage?22:19}/><Text numberOfLines={1} style={{flexShrink:1,fontSize:13,fontWeight:'600',color:onImage?'#fff':c.ink}}>{name}</Text>
+ </View>;
+}
+function PhotoCorners(){
+ const c=useThemeColors();
+ return <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}>
+  {[true,false].map(top=><View key={String(top)} style={[{position:'absolute',width:14,height:14,overflow:'hidden'},top?{left:-2,top:-2}:{right:-2,bottom:-2,transform:[{rotate:'180deg'}]}]}>
+   <View style={{position:'absolute',width:22,height:22,top:-13,left:-13,transform:[{rotate:'45deg'}],backgroundColor:c.paper,borderWidth:1,borderColor:c.line}}/>
+  </View>)}
  </View>;
 }
 type OpenPrint=(position:PrintPosition,source?:PrintSource)=>void;
 
-export function PrintTile({photo,api,onOpen,feed=false,selected,onSelect,onHold,disabled=false,blurred=false,ratio,padding,noteRatio,caption}:{
+export function PrintTile({photo,api,onOpen,feed=false,selected,onSelect,onHold,disabled=false,blurred=false,lifted=false,ratio,padding,noteRatio,caption}:{
  ratio:number;padding:number;noteRatio:(id:string,ratio:number)=>void;caption?:React.ReactNode;
  photo:Print;api:TravelApi;onOpen:OpenPrint;feed?:boolean;selected?:boolean;
- onSelect?:()=>void;onHold?:()=>void;disabled?:boolean;blurred?:boolean;
+ onSelect?:()=>void;onHold?:()=>void;disabled?:boolean;blurred?:boolean;lifted?:boolean;
 }){
  const c=useThemeColors(),tile=useRef<View>(null),image=useRef<{uri:string;ratio:number}|null>(null);
  const held=useRef(false),selecting=selected!==undefined;
@@ -117,9 +129,8 @@ export function PrintTile({photo,api,onOpen,feed=false,selected,onSelect,onHold,
   if(!tile.current||!asset){onOpen(position);return;}
   tile.current.measureInWindow((x,y,width,height)=>onOpen(position,{...asset,id:photo.id,...containedRect({x,y,width,height},asset.ratio)}));
  }
- return <View testID={feed?'feed-record-'+photo.record.id:undefined} style={{paddingBottom:multiple?3:0}}>
-  {multiple&&<View pointerEvents="none" style={[StyleSheet.absoluteFill,{top:3,left:3,right:-2,borderWidth:1,borderColor:c.line,backgroundColor:c.sheet}]}/>}
-  <View style={{borderWidth:1,borderColor:selected?c.ink:c.line,backgroundColor:c.sheet,padding}}>
+ return <View testID={feed?'feed-record-'+photo.record.id:undefined} style={{paddingBottom:3}}>
+  <View style={{borderWidth:1,borderColor:selected?c.ink:c.line,backgroundColor:c.sheet,padding,shadowColor:'#172621',shadowOffset:{width:0,height:2},shadowOpacity:.12,shadowRadius:3,elevation:2}}>
    <Pressable nativeID={'print-'+photo.id} accessibilityRole={selecting?'checkbox':'button'} accessibilityState={selecting?{checked:selected}:undefined} aria-checked={selected}
     accessibilityLabel={selecting?title:msg`${title} 사진 ${photo.index+1} 확대`} disabled={disabled}
     onPointerDown={e=>{touchStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};dragged.current=false;}}
@@ -129,14 +140,16 @@ export function PrintTile({photo,api,onOpen,feed=false,selected,onSelect,onHold,
     style={StyleSheet.absoluteFill}/>
    <View pointerEvents="box-none"><View ref={tile} testID={'print-image-'+photo.record.id} collapsable={false} pointerEvents="box-none" style={{aspectRatio:ratio,backgroundColor:c.warm}}>
     {near&&<SocialPhoto api={api} id={photo.id} label={msg`${title} 사진 ${photo.index+1}`} fit="contain" blurRadius={blurred&&!nativeBackdrop?5:0}
-     style={[StyleSheet.absoluteFill,{backgroundColor:c.warm}]} onReady={(uri,width,height)=>{image.current={uri,ratio:width/height};noteRatio(photo.id,width/height);}}/>}
+     style={[StyleSheet.absoluteFill,{backgroundColor:c.warm,opacity:lifted?0:1}]} onReady={(uri,width,height)=>{image.current={uri,ratio:width/height};noteRatio(photo.id,width/height);}}/>}
    </View>
-   {feed&&near&&<PhotoByline author={photo.record.author} api={api}/>}</View>
-   {(!feed||multiple)&&<View pointerEvents="none" style={{flexDirection:'row',alignItems:'center',gap:5,minHeight:26,marginTop:2}}>
-    {caption}
+   </View>
+   {<View pointerEvents="none" style={{flexDirection:'row',alignItems:'center',gap:5,minHeight:26,marginTop:2}}>
+    {feed?<PhotoByline author={photo.record.author} api={api}/>:caption}
+    {feed&&!multiple&&!!photo.record.start_date&&<Text style={{marginLeft:'auto',color:c.muted,fontSize:12}}>{photo.record.start_date.slice(5).replace('-','.')}</Text>}
     {multiple&&<View accessible accessibilityLabel={msg`사진 ${photo.count}장`} style={{flexDirection:'row',alignItems:'center',marginLeft:'auto',gap:4}}>
      <JournalIcon name="stack" size={16} color={c.muted}/><Text style={{color:c.muted,fontSize:12}}>{photo.count}</Text></View>}
    </View>}
+   <PhotoCorners/>
    {selecting&&<View pointerEvents="none" style={{position:'absolute',left:6,top:6,width:24,height:24,borderWidth:1,borderColor:'#36554A',backgroundColor:selected?'#294B41':c.sheet,borderRadius:12,alignItems:'center',justifyContent:'center'}}>
     {selected&&<JournalIcon name="check" size={17} color="#FFF"/>}</View>}
   </View>
@@ -153,7 +166,7 @@ export function usePrintBackdrop(open:boolean){
  },[open]);
 }
 
-function ReviewText({value}:{value:string}){
+export function ReviewText({value}:{value:string}){
  const [expanded,setExpanded]=useState(false),c=useThemeColors();
  const characters=Array.from(value),excerpt=characters.slice(0,120).join('').split('\n').slice(0,3).join('\n').trimEnd();
  const long=excerpt.length<value.trimEnd().length;
@@ -213,7 +226,9 @@ export function PrintReader({canViewMap=false,byline,bylineColor,source,prints,p
   closing.current=true;
   const done=()=>{
    onChange(null);
-   if(Platform.OS==='web')requestAnimationFrame(()=>document.getElementById('print-'+position.origin)?.focus({preventScroll:true}));
+   if(Platform.OS==='web')requestAnimationFrame(()=>{
+    if(document.activeElement===document.body)document.getElementById('print-'+position.origin)?.focus({preventScroll:true});
+   });
   };
   if(reduced||!source||!target){done();return;}
   entry.stopAnimation();setAnimating(true);
@@ -241,7 +256,7 @@ export function PrintReader({canViewMap=false,byline,bylineColor,source,prints,p
     <Pressable accessible={false} focusable={false} aria-hidden accessibilityElementsHidden onPress={mapOpen?()=>closeMap():close} style={StyleSheet.absoluteFill}/>
    </View>
    {mapOpen&&<PhotoLocationMap key={JSON.stringify([api.url,api.viewerId,current.id])} api={api} recordId={record.id} ownerId={record.owner_id} photoId={current.id} accessLost={accessLost} onClose={()=>closeMap()} onPhoto={()=>closeMap(true)}/>}
-   <View testID="enlarged-print" style={{display:mapOpen?'none':'flex',width:panelWidth,maxHeight:'94%',opacity:flying?0:1,backgroundColor:c.sheet,borderWidth:1,borderColor:c.line,borderRadius:3,boxShadow:'0px 12px 38px rgba(31,24,17,0.20)'}}>
+   <View testID="enlarged-print" style={{width:panelWidth,maxHeight:'94%',opacity:flying?0:1,backgroundColor:c.sheet,borderWidth:1,borderColor:c.line,borderRadius:3,boxShadow:'0px 12px 38px rgba(31,24,17,0.20)'}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:6,paddingRight:14}}>
      <IconAction icon="close" label={t('닫기')} onPress={close}/>
      {!!albumPlace&&<Text numberOfLines={2} style={{flexShrink:1,fontWeight:'600'}}>{albumPlace}</Text>}
@@ -258,13 +273,14 @@ export function PrintReader({canViewMap=false,byline,bylineColor,source,prints,p
        <Text pointerEvents="none" accessibilityRole="header" style={{fontFamily:bookType,fontSize:26,lineHeight:35,fontWeight:'700',color:ink}}>{title}</Text>
        {!!record.content&&<ReviewText key={record.id} value={record.content}/>}
        <View pointerEvents="none" style={{marginTop:8,borderTopWidth:1,borderColor:c.line,paddingTop:12,gap:4}}><Text style={{color:c.muted,fontSize:13}}>{t('여행 기간')}</Text><Text style={{fontSize:16}}>{record.start_date}{record.end_date&&record.end_date!==record.start_date?' — '+record.end_date:''}</Text></View>
+       {!!record.created_at&&<Text style={{color:c.muted,fontSize:13}}>{t('기록한 날')}  {record.created_at.slice(0,10)}</Text>}
        <LocationImprint postcard={!isPublic} recordId={record.id} place={record.locations} api={isPublic?api:undefined} onUnavailable={onUnavailable}/>
        {actions?.(record)}
        </ScrollView>
       </Animated.View>:<Animated.View style={{transform:[{perspective:900},{translateX:turn.interpolate({inputRange:[0,1],outputRange:[direction.current*50,0]})},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:[direction.current?'0deg':'-65deg','0deg']})}],height:photoHeight,opacity:turn}}>
        <SocialPhoto key={current.id} api={api} id={current.id} onReady={isPublic?(_,w,h)=>setFrontSize(v=>v?.id===current.id&&v.ratio===w/h?v:{id:current.id,ratio:w/h}):undefined} variant={api.viewerId&&api.viewerId===record.owner_id?'original':'thumbnail'} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={StyleSheet.absoluteFill}
         frame={image=><Pressable accessible={false} focusable={false} onPress={flip} style={{flex:1}}>{image}</Pressable>}/>
-       {isPublic&&frontRect&&<View pointerEvents="none" style={{position:'absolute',left:frontRect.x,top:frontRect.y,width:frontRect.width,height:frontRect.height}}><PhotoByline author={record.author} api={api}/></View>}
+       {isPublic&&frontRect&&<View pointerEvents="none" style={{position:'absolute',left:frontRect.x,top:frontRect.y,width:frontRect.width,height:frontRect.height}}><PhotoByline onImage author={record.author} api={api}/></View>}
       </Animated.View>}
      </View>
      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>

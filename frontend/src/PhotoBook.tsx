@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Modal,Platform,ScrollView,StyleSheet,View} from 'react-native';
+import {Modal,Platform,ScrollView,StyleSheet,View,useWindowDimensions} from 'react-native';
 import Text from './FontText';
 import {bookType,printPlace} from './AlbumPage';
 import {PrintReader,PrintTile,usePrintLayout,nativeBackdrop,usePrintBackdrop,type Print,type PrintSource} from './PhotoWall';
@@ -12,11 +12,12 @@ import type {JournalOperation} from './bulkJournal';
 
 type Props=ArchiveActions&{
  api:TravelApi;items:any[];photos:Print[];owner?:string;position:ArchivePosition;
- onPosition:(p:ArchivePosition)=>void;tools:React.ReactNode;children:React.ReactNode;
+ onPosition:(p:ArchivePosition)=>void;monthHeader:React.ReactNode;tools:React.ReactNode;footer:(manage?:()=>void)=>React.ReactNode;children:(manage?:()=>void)=>React.ReactNode;
 };
 
-export default function PhotoBook({api,items,photos,owner,position,onPosition,tools,onBulk,onOpen,onVisibility,visibilityBusy,visibilityErrors,children}:Props){
- const c=useThemeColors();
+export default function PhotoBook({api,items,photos,owner,position,onPosition,tools,footer,monthHeader,onBulk,onOpen,onVisibility,visibilityBusy,visibilityErrors,children}:Props){
+ const c=useThemeColors(),{width,fontScale}=useWindowDimensions();
+ const wide=width>=1000&&fontScale<1.5;
  const [selecting,setSelecting]=useState(false),[selected,select]=useState<string[]>([]);
  const [pending,confirm]=useState<JournalOperation|null>(null),[working,work]=useState(false),[message,report]=useState('');
  const live=useRef(true),locked=useRef(false),source=useRef<PrintSource|undefined>(undefined);
@@ -41,6 +42,7 @@ export default function PhotoBook({api,items,photos,owner,position,onPosition,to
  }
  usePrintBackdrop(!!pending);
  const reader=position.reader;
+ const manage=items.some(r=>owner&&r.owner_id===owner)?()=>setSelecting(true):undefined;
  return <View style={{width:'100%',gap:12,filter:nativeBackdrop&&(reader||pending)?'blur(5px)':undefined}}>
   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
    {selecting?<Text accessibilityRole="header" style={{fontSize:18,fontWeight:'700'}}>{msg`선택한 내 여행 ${targets.length}건`}</Text>:tools}
@@ -48,21 +50,21 @@ export default function PhotoBook({api,items,photos,owner,position,onPosition,to
     <IconAction icon="lock" label={t('선택 비공개')} disabled={!targets.length||working} onPress={()=>confirm('private')}/>
     <IconAction icon="trash" label={t('선택 삭제')} color={c.error} disabled={!targets.length||working} onPress={()=>confirm('delete')}/>
     <IconAction icon="close" disabled={working} label={t('관리 닫기')} onPress={cancelSelection}/>
-   </View>:items.some(r=>owner&&r.owner_id===owner)&&<IconAction icon="select" label={t('사진첩 관리')} onPress={()=>setSelecting(true)}/>}
+   </View>:null}
   </View>
   {selecting&&!!message&&<Text accessibilityLiveRegion="polite">{message}</Text>}
-  {children}
-  <View testID="album-paper" onLayout={e=>measure(e.nativeEvent.layout.width)} style={{width:'100%',gap:gap+5}}>
-   {rows.map(row=><View key={row[0].photo.id} style={{flexDirection:'row',alignItems:'flex-start',gap}}>
+  {children(manage)}
+  <View style={{flexDirection:wide?'row':'column',alignItems:wide?'flex-start':'stretch',gap:wide?26:4}}>{monthHeader}
+  <View testID="album-paper" onLayout={e=>measure(e.nativeEvent.layout.width)} style={{flex:wide?1:undefined,minWidth:0,gap:gap+12}}>
+   {rows.map(row=><View key={row[0].photo.id} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-evenly',gap}}>
     {row.map(({photo,width:tileWidth,ratio})=>{
      const r=photo.record,placeName=printPlace(r.locations);
-     const date=r.created_at?new Date(r.created_at):null;
-     const dateLabel=date&&Number.isFinite(date.getTime())?[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('. '):null;
+     const dateLabel=r.start_date?.slice(5).replace('-','.');
      const owned=!!owner&&r.owner_id===owner;
      return <View key={r.id} testID={'album-record-'+r.id} style={{width:tileWidth,minWidth:0}}>
-      <PrintTile photo={photo} api={api} ratio={ratio} padding={padding} noteRatio={noteRatio}
+      <PrintTile photo={photo} api={api} ratio={ratio} padding={padding} noteRatio={noteRatio} lifted={reader?.origin===photo.id}
        caption={<View style={{flex:1,minWidth:0,gap:2}}>{!!placeName&&<Text style={{fontSize:13,fontWeight:'600'}}>{placeName}</Text>}
-        {!!dateLabel&&<Text accessibilityLabel={t('작성')+' '+dateLabel} style={{fontSize:12,color:c.muted}}>{dateLabel}</Text>}</View>}
+        {!!dateLabel&&<Text accessibilityLabel={t('여행일')+' '+r.start_date} style={{fontSize:12,color:c.muted}}>{dateLabel}</Text>}</View>}
        selected={selecting&&owned?selected.includes(r.id):undefined} onSelect={()=>toggle(r.id)}
        onHold={owned?()=>toggle(r.id):undefined} disabled={working||!!pending||(selecting&&!owned)} blurred={Platform.OS!=='web'&&!!reader}
        onOpen={(p,img)=>{source.current=img;onPosition({...position,reader:p});}}/>
@@ -70,6 +72,8 @@ export default function PhotoBook({api,items,photos,owner,position,onPosition,to
     })}
    </View>)}
   </View>
+  </View>
+  {!selecting&&footer(manage)}
   {!!pending&&<Modal transparent visible animationType="none" onRequestClose={()=>{if(!locked.current)confirm(null);}}>
    <View style={{flex:1,alignItems:'center',justifyContent:'center',padding:20}}>
     <View style={[StyleSheet.absoluteFill,{backgroundColor:'rgba(30,30,27,.40)'},Platform.OS==='web'&&({backdropFilter:'blur(5px)'} as any)]}/>

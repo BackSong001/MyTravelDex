@@ -11,3 +11,5 @@ export {default as StampCatalog} from './StampCatalog';
 export const LocationPicker=deferred(()=>import('./LocationPicker'));
 export const SocialFeed=deferred(()=>import('./SocialSpace'));
 export const SocialAccount=deferred(async()=>({default:(await import('./SocialSpace')).SocialAccount}));
+
+export const SocialOverlay=deferred(async()=>({default:(await import('./SocialSpace')).SocialOverlay}));

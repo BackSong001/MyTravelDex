@@ -81,7 +81,9 @@ export type TravelMapProps = {
   authors?: Record<string, {display_name: string | null; avatar_url: string | null}>;
   ownerColors?:Record<string,string>;
   onHome?:()=>void;
+  selectedRecordId?:string;
   onPhotoOpen?:(record:any)=>void;
+  onPhotoGroup?:(records:any[],fit:()=>void)=>void;
   onSelect?: (record: any) => void;
   onRegion?: (id: string, name: string, district?:string) => void;
   ownRecords?: any[];
