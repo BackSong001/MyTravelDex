@@ -2,7 +2,9 @@
 
 ## 촬영하고 말로 남기는 여행 · 교수 피드백
 
-음성 API는 voice_prepare(record_key,clip_key), voice_submit(clip_key), voice_cancel(clip_key), voice_status()를 제공한다. 비공개 travel-voice/<owner>/<record>/<clip>에 한 번 쓰고 같은 UUID로 접수한다. 워커는 전용 Bearer로 voice-worker의 claim, finish, sweep를 호출한다. claim은 만료되는 음성 URL과 임대 키를 반환한다. 클라이언트에는 상태와 본인 기록 ID만 반환한다. 캐릭터는 save_companion(kind,hat,bag,color)로 저장하며 social_profile의 companion 필드에서 읽는다.
+음성 API는 voice_prepare(record_key,clip_key), voice_submit(clip_key), voice_cancel(clip_key), voice_status()를 제공한다. 비공개 travel-voice/<owner>/<record>/<서버 객체 UUID>에 한 번 쓰고 같은 녹음 UUID로 접수한다. 앱은 준비 응답의 불변 경로를 사용한다. 워커는 전용 Bearer로 voice-worker의 claim, finish, sweep를 호출한다. claim은 만료되는 음성 URL과 임대 키를 반환한다. 클라이언트에는 상태와 본인 기록 ID만 반환한다. 캐릭터는 save_companion(kind,hat,bag,color)로 저장하며 social_profile의 companion 필드에서 읽는다.
+
+설치·음성 보관·격리 시험은 [음성 여행 기록](VOICE_TRAVEL.md)을 따른다.
 
 FR-MAP-REGION-01. 기본 지도는 `a54640f`와 같은 정적 지형과 확대 배율별 국내 XYZ를 사용한다. 도 전체를 보기 위한 별도 광역 타일 요청은 0건이다.
 

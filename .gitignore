@@ -13,7 +13,7 @@ test-results/
 playwright-report/
 .vitest/
 graphify-out/
-scripts/__pycache__/
+__pycache__/
 artifacts/admin-boundaries/
 backend/supabase/.temp/
 backend/supabase/.branches/
