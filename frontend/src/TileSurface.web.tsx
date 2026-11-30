@@ -2,19 +2,31 @@ import React,{useEffect,useLayoutEffect,useRef} from 'react';
 import type * as maplibregl from 'maplibre-gl';
 import {scheduleMapRetry} from './mapRetry';
 import type {TileCamera,TileSurfaceProps} from './TileSurface.types';
+
+let mountedMaps=0;
+let warmPool:typeof maplibregl|null=null;
+function releaseIdleWorkers(){
+ if(mountedMaps||!warmPool)return;
+ warmPool.clearPrewarmedResources();
+ warmPool=null;
+ document.removeEventListener('visibilitychange',onVisibilityChange);
+}
+function onVisibilityChange(){if(document.hidden)releaseIdleWorkers();}
+
 export default function TileSurface(props:TileSurfaceProps){
  const host=useRef<HTMLDivElement>(null),map=useRef<maplibregl.Map|null>(null),live=useRef(props);live.current=props;
  const activeStyle=useRef(props.style),painted=useRef<TileCamera|null>(null);
  useEffect(()=>{
-  let active=true;
+  let active=true,failed=false;
   let dispose:(()=>void)|undefined;
-  const fail=()=>{if(active){active=false;live.current.onFailure();}};
+  const fail=()=>{if(active){active=false;failed=true;live.current.onFailure();}};
   // Worker가 첫 프레임과 오류 이벤트를 모두 보내지 않는 경우에도 복구한다.
   const startup=setTimeout(fail,30000);
   void import('maplibre-gl').then(maplibregl=>{
    if(!active)return;
    maplibregl.setWorkerUrl('/vendor/maplibre/maplibre-gl-worker.mjs');
    const instance=new maplibregl.Map({container:host.current!,style:{...live.current.style,layers:live.current.style.layers.map(l=>l.type==='symbol'?{...l,layout:{...l.layout,visibility:live.current.labelsVisible===false?'none':'visible'}}:l)},...live.current.camera,cancelPendingTileRequestsWhileZooming:false,maxZoom:18,interactive:false,attributionControl:false,renderWorldCopies:false});
+   mountedMaps++;
    map.current=instance;
    let atlasData=false,announced=false;
    instance.on('sourcedata',event=>{
@@ -26,6 +38,11 @@ export default function TileSurface(props:TileSurfaceProps){
     if(active&&!announced&&atlasData&&instance.isSourceLoaded('world')&&instance.getLayer('world-land')&&instance.getLayer('province-overview')){
      announced=true;
      clearTimeout(startup);
+     if(!warmPool){
+      maplibregl.prewarm();
+      warmPool=maplibregl;
+      document.addEventListener('visibilitychange',onVisibilityChange);
+     }
      live.current.onReady?.();
     }
    });
@@ -55,7 +72,11 @@ export default function TileSurface(props:TileSurfaceProps){
    });
    instance.on('webglcontextlost',fail);
    const observer=new ResizeObserver(()=>{instance.resize();instance.jumpTo({...live.current.camera,bearing:0,pitch:0});});observer.observe(host.current!);
-   dispose=()=>{cancelRetry?.();observer.disconnect();map.current=null;painted.current=null;instance.remove();};
+   dispose=()=>{
+    cancelRetry?.();observer.disconnect();map.current=null;painted.current=null;
+    instance.remove();mountedMaps--;
+    if(failed||document.hidden)releaseIdleWorkers();
+   };
   }).catch(fail);
   return()=>{active=false;clearTimeout(startup);dispose?.();};
  },[]);

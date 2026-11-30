@@ -2591,3 +2591,11 @@ osm-test의 OSM 단일 MapLibre 지도·본인 방문색과 Photon 검색/역조
 도감 타일의 기본 범위를 전체 기간으로 바꾸고 여행 시작 연월·지역별 묶음, 필터 결과와 묶음 전체 선택, 공개·비공개·삭제 및 대상 확인을 구현했다. 격리된 웹 테스트 계정에서 여러 페이지의 기록, 공개 범위 변경과 삭제 대상을 확인했다.
 
 변경 파일은 `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/FIGMA_WORKSPACE.md`, `docs/prompts.md`, `frontend/screens/AppWorkspace.tsx`, `frontend/src/RegionalArchive.tsx`, `frontend/src/PhotoBook.tsx`, `frontend/src/PhotoWall.tsx`, `frontend/src/Feedback.tsx`, `frontend/src/bulkJournal.ts`, `frontend/src/english.json`, `frontend/e2e/social-travel.spec.ts`, `backend/tests/album-bulk.test.ts`다.
+
+## 2026-11-30 19:19 KST · 지도 탭 복귀 속도
+
+> 현재 지도가 엄청 무겁고 느린거 같은데, 왜그런거야? 예전처럼 빠르지가 않은 거 같아
+
+이전 메인의 레이아웃 완료 시점과 현재 지도의 실제 윤곽 렌더 시점을 비교하고, 탭을 오갈 때 재시작하던 MapLibre 워커를 재사용했다. 오류 복구 및 유휴 워커 해제를 확인했다. 도형·타일·사진 핀의 표현과 첫 준비 조건은 유지했다. 390px와 1280px에서 복귀 중앙값은 723→492ms, 828→614ms였다.
+
+변경 파일은 `frontend/src/TileSurface.web.tsx`, `frontend/e2e/static-web.spec.ts`, `frontend/e2e/mascot.spec.ts`, `docs/TRD.md`, `docs/TEST_CASE.md`, `docs/prompts.md`다.

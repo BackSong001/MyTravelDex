@@ -51,6 +51,42 @@ test('TC-WEB-EXPORT-001: production callback loads, removes rejected query and e
 });
 
 
+test('TC-MAP-ARCHIVE-01 reuses the ready atlas worker across tabs and releases it after failure or backgrounding',async({page})=>{
+ const isAtlasWorker=(worker:{url():string})=>new URL(worker.url()).pathname==='/vendor/maplibre/maplibre-gl-worker.mjs';
+ let started=0;
+ page.on('worker',worker=>{if(isAtlasWorker(worker))started++;});
+ const canvas=page.getByTestId('tile-surface').locator('canvas');
+ const map=page.getByRole('tab',{name:'지도',exact:true});
+ const feed=page.getByRole('tab',{name:'피드',exact:true});
+ const ready=async()=>{
+  await expect(canvas).toBeVisible();
+  await expect(page.getByTestId('world-overview')).toBeAttached();
+  await expect(page.getByTestId('map-region-11')).toBeAttached();
+  await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);
+  await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
+ };
+ await page.goto(origin+'/feed');
+ await expect(feed).toHaveAttribute('aria-selected','true');
+ expect(started).toBe(0);
+ await map.click();await ready();
+ expect(started).toBe(1);
+ await feed.click();await expect(canvas).toHaveCount(0);
+ await map.click();await ready();
+ expect(started).toBe(1);
+
+ await canvas.evaluate(node=>node.dispatchEvent(new Event('webglcontextlost',{cancelable:true})));
+ await expect.poll(()=>started).toBe(2);
+ await ready();
+ await feed.click();await expect(canvas).toHaveCount(0);
+ await page.evaluate(()=>{
+  Object.defineProperty(document,'hidden',{configurable:true,value:true});
+  try{document.dispatchEvent(new Event('visibilitychange'));}finally{Reflect.deleteProperty(document,'hidden');}
+ });
+ await expect.poll(()=>page.workers().filter(isAtlasWorker).length).toBe(0);
+ await map.click();await ready();
+ expect(started).toBe(3);
+});
+
 test('TC-PHOTO-MAP-001: exported guest map shows country and zoom without requesting public records',async({page})=>{
  const feed:string[]=[],errors:string[]=[];page.on('request',r=>{if(/\/rest\/v1\/(travel_records|following_travel_records)/.test(r.url()))feed.push(r.url());});page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin);await page.getByRole('button',{name:'대한민국 지도 둘러보기',exact:true}).click();

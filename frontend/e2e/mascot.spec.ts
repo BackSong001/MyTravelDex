@@ -83,7 +83,7 @@ test('home waits for its entrance and map waits for its rendered atlas, includin
   const home = page.getByRole('tab',{name:'홈',exact:true});
   await home.click();
   await expect(page.getByLabel('홈 준비 중',{exact:true})).toBeVisible();
-  await expect(page.getByTestId('mascot-stage')).toBeAttached();
+  await expect(page.getByLabel('나의 여행 동행',{exact:true})).toBeAttached();
   await page.clock.runFor(800);
   let release!:()=>void,workerRequested=false;
   const hold=new Promise<void>(resolve=>{release=resolve;});
