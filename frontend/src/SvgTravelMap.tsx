@@ -198,7 +198,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   }
   current.current.p=projection;change({...patch,camera:{center,scale:projection.scale()}});
  };
- const fly=(target:GeoProjection,{overviewProvince=false,onComplete}:{overviewProvince?:boolean;onComplete?:()=>void}={})=>{
+ const fly=(target:GeoProjection,{provinceFit=false,onComplete}:{provinceFit?:boolean;onComplete?:()=>void}={})=>{
   stopAnimation();
   if(reduced){saveCamera(target);onComplete?.();return;}
   const version=animationVersion.current,start=current.current.p;
@@ -209,7 +209,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    saveCamera(target);onComplete?.();return;
   }
   const intermediate=geoMercator().translate(midpoint);
-  const duration=homeMap?300:overviewProvince?520:350;
+  const duration=provinceFit?750:homeMap?300:350;
   const begun=performance.now();
   setMoving(true);
   const frame=()=>{
@@ -218,7 +218,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    if(t===1){
     saveCamera(target);animation.current=null;setMoving(false);onComplete?.();return;
    }
-   const progress=overviewProvince&&!homeMap?t*t*(3-2*t):1-Math.pow(1-t,3);
+   const progress=provinceFit&&national&&!homeMap?t*t*(3-2*t):1-Math.pow(1-t,3);
    const center:Point=[from[0]+(to[0]-from[0])*progress,from[1]+(to[1]-from[1])*progress];
    saveCamera(intermediate.center(center).scale(startScale*Math.pow(scaleRatio,progress)));
    animation.current=requestAnimationFrame(frame);
@@ -242,7 +242,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    }else if(target.scale()>current.current.p.scale()*1.000001)count++;
   }
   change({...(homeMap?{tapZoomCount:count}:{}),province:provinceCode,selected:feature.properties.level==='district'?code:null,island:isIsland?code:null,recordOffset:0,detail:true,fitScale:target.scale(),labelRevealed:false});
-  fly(target,{overviewProvince:national&&feature.properties.level==='province'});
+  fly(target,{provinceFit:feature.properties.level==='province'});
  };
  const updateGesture=(touches:readonly Touch[])=>{
   const g=gesture.current;if(!g||!touches.length)return;
@@ -417,7 +417,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   <View style={{flex:1,minHeight:0,flexDirection:'column'}}>
    <View ref={host} nativeID={homeMap?'travel-photo-map-canvas':undefined} testID="svg-map-canvas" accessible accessibilityRole={Platform.OS!=='web'?'button':undefined} accessibilityLabel={msg`지도 지역 및 사진 목록${Platform.OS==='web'?t('. Enter 또는 Space 키로 열기'):''}`} accessibilityKeyShortcuts={Platform.OS==='web'?'Enter Space':undefined} accessibilityHint={t("활성화하거나 Enter 또는 Space 키로 지도 도구 열기")} accessibilityActions={[{name:'activate',label:'지도 도구 열기'}]} onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate')setFinder(true);}} {...responder.panHandlers} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width&&height){setMeasured(true);setSize(previous=>previous.width===width&&previous.height===height?previous:{width,height});}measurePosition();}} onTouchStart={measurePosition} {...(Platform.OS==='web'?{role:'application',tabIndex:0,onClick:(e:any)=>{if(e.detail===0){e.preventDefault();e.stopPropagation();setFinder(true);}},onKeyDown:(e:any)=>{if(['+','=','-'].includes(e.key)){e.preventDefault();zoom(e.key==='-'?1/1.5:1.5);return;}if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)setFinder(true);}},onPointerDown:measurePosition} as any:{})} style={{flex:1,minHeight:120,height:fullScreen?undefined:260,backgroundColor:'#AED9EC',...(Platform.OS==='web'?{touchAction:'none'} as any:{})}}>
     {webMap&&<Svg aria-hidden testID={showOutline?'map-overview-cover':undefined} pointerEvents="none" accessible={false} style={{position:'absolute',inset:0}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`}>{geography}</Svg>}
-    {mountTiles&&tileStyle&&<TileBoundary onFailure={()=>setBackground('failed')}><TileSurface primary={homeMap&&!!fullScreen} style={tileStyle} filters={filters} labelsVisible={!!view.labelRevealed} camera={tileCamera} onReady={()=>{retryAttempt.current=0;setBackground('ready');}} onFailure={()=>setBackground('failed')}/></TileBoundary>}
+    {mountTiles&&tileStyle&&<TileBoundary onFailure={()=>setBackground('failed')}><TileSurface primary={homeMap&&!!fullScreen} style={tileStyle} filters={filters} regionalDetail={!national} labelsVisible={!!view.labelRevealed} camera={tileCamera} onReady={()=>{retryAttempt.current=0;setBackground('ready');}} onFailure={()=>setBackground('failed')}/></TileBoundary>}
     <Svg style={{position:'relative',zIndex:1}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} accessible={false}>
      {!webMap&&showOutline&&<><Rect testID="map-overview-cover" width={size.width} height={size.height} fill="#AED9EC"/>{geography}</>}
      <G pointerEvents="none" accessible={false}>{labels.map(label=><G key={label.code}>

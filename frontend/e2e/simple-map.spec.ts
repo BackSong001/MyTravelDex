@@ -49,6 +49,65 @@ for(const photo of [false,true])test(`TC-MAP-SIMPLE-001 live terrain after one $
  await expect.poll(()=>page.getByTestId('map-photo-one').getAttribute('opacity')).toBe('1');
  await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);await page.screenshot({path:'/tmp/simple-map-country.png'});
 });
+for(const width of [320,390,1280])test('TC-MAP-REGION-01 large provinces show municipal boundaries and terrain at full fit at '+width,async({page},info)=>{
+ const regional:string[]=[];
+ page.on('request',req=>{if(req.url().includes('/boundary-tiles/regional-'))regional.push(req.url());});
+ await page.setViewportSize({width,height:844});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);
+ const canvas=page.getByTestId('svg-map-canvas');
+ expect(regional).toEqual([]);
+ for(const [code,name,lake] of [['51','강원특별자치도',[127.890642,37.926954]],['47','경상북도',[128.839738,36.579117]]] as const){
+  await canvas.press('Enter');
+  await page.getByRole('button',{name:new RegExp('^'+name+' ·')}).click();
+  await expect(page.getByTestId('map-region-name')).toHaveText(name);
+  await expect.poll(()=>page.evaluate(({code,lake})=>{
+   const w=window as any,map=w.renderer;
+   if(!map.getLayer('regional-districts')||!map.areTilesLoaded())return false;
+   const lines=map.queryRenderedFeatures({layers:['regional-districts']});
+   return lines.some((f:any)=>f.properties.parentCode===code)
+    &&map.queryRenderedFeatures(map.project(lake),{layers:['regional-terrain']}).some((f:any)=>f.properties.kind==='water');
+  },{code,lake})).toBe(true);
+  const fit=await page.evaluate(()=>{const w=window as any;return {zoom:w.renderer.getZoom(),scale:w.navigation.current.camera.scale,fit:w.navigation.current.fitScale,bounds:w.areaBounds(),size:[w.renderer.getContainer().clientWidth,w.renderer.getContainer().clientHeight]};});
+  expect(fit.zoom).toBeLessThan(10);expect(fit.scale).toBeCloseTo(fit.fit,6);
+  expect(Math.min(fit.bounds[0],fit.bounds[1],fit.size[0]-fit.bounds[2],fit.size[1]-fit.bounds[3])).toBeGreaterThan(14);
+  expect(await page.evaluate(()=>(window as any).renderer.queryRenderedFeatures().some((f:any)=>f.layer.type==='symbol'))).toBe(false);
+  await canvas.screenshot({path:info.outputPath(code+'-'+width+'.png')});
+ }
+ expect(regional.length).toBeGreaterThan(0);
+ await page.getByRole('button',{name:'지도 홈',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).renderer.getLayoutProperty('regional-districts','visibility'))).toBe('none');
+ await expect.poll(()=>page.evaluate(()=>(window as any).renderer.queryRenderedFeatures({layers:['regional-districts']}).length)).toBe(0);
+});
+
+test('TC-MAP-REGION-01 province lake and districts follow the camera into detailed tiles',async({page})=>{
+ const canvas=page.getByTestId('svg-map-canvas'),lake=[127.890642,37.926954];
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await canvas.press('Enter');await page.getByRole('button',{name:/^강원특별자치도 ·/}).click();
+ // 소양호를 같은 위치에 두고 광역과 동네 자료의 경계를 양방향으로 넘는다.
+ const goToLake=async(zoom:number)=>{
+  await page.evaluate(()=>{(window as any).hide();});await expect(canvas).toHaveCount(0);
+  await page.evaluate(({lake,zoom})=>{
+   const w=window as any;
+   w.navigation.current={...w.navigation.current,camera:{center:lake,scale:512*2**zoom/(2*Math.PI)}};
+   return w.update({});
+  },{lake,zoom});
+ };
+ for(const zoom of [9.8,10.2,13.4,14.2,9.8]){
+  await goToLake(zoom);
+  await expect.poll(()=>page.evaluate(({lake,zoom})=>{
+   const r=(window as any).renderer;
+   if(!r?.isStyleLoaded()||!r.areTilesLoaded()||Math.abs(r.getZoom()-zoom)>.01)return false;
+   const waterLayer=zoom<10?'regional-terrain':zoom<14?'lakes':'water';
+   const water=r.queryRenderedFeatures(r.project(lake),{layers:[waterLayer]}).some((f:any)=>f.properties.kind==='water');
+   if(!water)return false;
+   if(zoom>=13)return true;
+   const visible=(id:string)=>r.queryRenderedFeatures({layers:[id]}).length>0;
+   return zoom<10?visible('regional-districts'):visible('district-boundaries')&&!visible('regional-districts');
+  },{lake,zoom}),{message:'수계와 경계 배율 '+zoom}).toBe(true);
+ }
+});
+
 test('TC-MAP-SIMPLE-001 자동 복구가 실패한 타일과 WebGL 지도를 현재 위치에서 다시 그린다',async({page})=>{
  let available=false,failed=0;
  await page.route('**/boundary-tiles/**/*.pbf',route=>{
@@ -321,7 +380,7 @@ test('a North Korean peak inside the domestic tile bounds has no terrain label',
  expect(await page.evaluate(()=>(window as any).renderer.querySourceFeatures('regions',{sourceLayer:'peaks',filter:['==','name','람미봉']}).length)).toBe(0);
 });
 
-test('Gyeongnam overview hides inland water and shows only main rivers at city scale',async({page},info)=>{
+test('Gyeongnam national overview hides inland water and city scale shows main rivers and lakes',async({page},info)=>{
  await page.setViewportSize({width:1000,height:820});
  async function show(zoom:number,center=[128.19,35.19]){
   await page.evaluate(()=>{(window as any).hide();});
@@ -333,13 +392,15 @@ test('Gyeongnam overview hides inland water and shows only main rivers at city s
   },{zoom,center});
   await expect.poll(()=>page.evaluate(z=>{const r=(window as any).renderer;return r?.isStyleLoaded()&&r.areTilesLoaded()&&Math.abs(r.getZoom()-z)<.01;},zoom)).toBe(true);
  }
- const visibleWater=()=>page.evaluate(()=>(window as any).renderer.queryRenderedFeatures().filter((f:any)=>['river','water'].includes(f.properties.kind)).map((f:any)=>f.properties.name));
+ const visibleWater=(kind?:'river'|'water')=>page.evaluate(kind=>(window as any).renderer.queryRenderedFeatures().filter((f:any)=>kind?f.properties.kind===kind:['river','water'].includes(f.properties.kind)).map((f:any)=>f.properties.name),kind);
  await show(8.9);
  await page.getByTestId('svg-map-canvas').screenshot({path:info.outputPath('gyeongnam-regional.png')});
  expect(await visibleWater()).toEqual([]);
  await show(11.5);
- const names=await visibleWater();expect(names).toContain('남강');
- expect(names.every((name:string)=>['남강','낙동강','섬진강'].includes(name))).toBe(true);
+ const rivers=await visibleWater('river');expect(rivers).toContain('남강');
+ expect(rivers.filter((name:string)=>!['남강','낙동강','섬진강'].includes(name))).toEqual([]);
+ const lakes=await visibleWater('water');expect(lakes).toEqual(expect.arrayContaining(['가봉저수지','답천저수지']));
+ expect(lakes.filter((name:string)=>!/(호|호수|저수지)$/.test(name))).toEqual([]);
  await page.getByTestId('svg-map-canvas').screenshot({path:info.outputPath('jinju-city.png')});
  await show(14,[128.04065,35.17949]);
  expect(await visibleWater()).toContain('판문천');

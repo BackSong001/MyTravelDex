@@ -1,5 +1,7 @@
 # AGENTS.md
 
+시·도 전체 선택의 750ms 이동과 저배율 시군구·지형 표시는 [FR-MAP-REGION-01](docs/FIGMA_WORKSPACE.md#fr-map-region-01)을 따른다. 전국 대기 중 타일 요청과 선택 후 실제 표시를 따로 검사한다.
+
 웹 시작 시 공개 기본 지도의 준비와 재사용은 [FR-MAP-WARM-01](docs/FIGMA_WORKSPACE.md#fr-map-warm-01)을 따른다. 운영 URL과 로컬 웹은 같은 입력에서 첫 지도 표시와 실제 지형 렌더를 따로 잰다.
 
 지도 탭의 단일 여행 핀·이동 반응·상세 해안은 [FR-MAP-INTERACTION-02](docs/FIGMA_WORKSPACE.md#fr-map-interaction-02)를 따른다. 전국 윤곽 대조와 지연된 상세 타일의 화면 회귀를 함께 확인한다.

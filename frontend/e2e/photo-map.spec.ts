@@ -366,7 +366,7 @@ test('TC-MAP-SIMPLE-001 nonhome region selection keeps the original fit',async({
  expect(result.camera.scale).toBeCloseTo(result.scale,8);result.camera.center.forEach((n:number,i:number)=>expect(n).toBeCloseTo(result.center[i],8));
 });
 
-test('overview province tap moves on the first frame and settles in 300ms',async({page})=>{
+test('TC-MAP-REGION-01 province selection from country or another province takes 750ms',async({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});
  await page.evaluate(()=>(window as any).update({homeMap:true}));
  const canvas=page.getByTestId('svg-map-canvas');
@@ -377,15 +377,22 @@ test('overview province tap moves on the first frame and settles in 300ms',async
  await page.clock.install({time});await page.clock.pauseAt(new Date(time.getTime()+1000));
  await page.mouse.click(box.x+point[0],box.y+point[1]);
  await expect(page.getByTestId('map-region-name')).toHaveText('부산광역시');
- const progress=()=>page.evaluate(initial=>{
+ const progress=(initial:number)=>page.evaluate(initial=>{
   const n=(window as any).navigation.current;
   return Math.log(n.camera.scale/initial)/Math.log(n.fitScale/initial);
- },start);
- await page.clock.runFor(32);expect(await progress()).toBeGreaterThan(.1);
- await page.clock.runFor(64);
- const early=await progress();expect(early).toBeGreaterThan(.6);expect(early).toBeLessThan(1);
- await page.clock.runFor(160);expect(await progress()).toBeLessThan(1);
- await page.clock.runFor(64);expect(await progress()).toBeCloseTo(1,8);
+ },initial);
+ const checkFlight=async(initial:number)=>{
+  await page.clock.runFor(32);expect(await progress(initial)).toBeGreaterThan(0);
+  await page.clock.runFor(288);expect(await progress(initial)).toBeLessThan(.98);
+  await page.clock.runFor(416);expect(await progress(initial)).toBeLessThan(1);
+  await page.clock.runFor(32);expect(await progress(initial)).toBeCloseTo(1,8);
+ };
+ await checkFlight(start);
+ const busan=await page.evaluate(()=>(window as any).navigation.current.camera.scale);
+ await canvas.press('Enter');
+ await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).press('Enter');
+ await expect(page.getByTestId('map-region-name')).toHaveText('서울특별시');
+ await checkFlight(busan);
 });
 
 for(const pointer of ['mouse','touch'])test('Yeosu legacy photos fit the merged province then the cluster and open their records with '+pointer,async({page})=>{

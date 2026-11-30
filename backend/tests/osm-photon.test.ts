@@ -1,6 +1,7 @@
 import {expect,it} from 'vitest';
 import {photonLocation} from '../supabase/functions/_shared/photon';
 import {osmMapStyle,osmFilters} from '../../frontend/src/osmMapStyle';
+import {atlasStyle} from '../../frontend/src/TileSurface.types';
 import audit from '../../frontend/src/data/maps/osm-audit.json';
 import {readFileSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
@@ -13,7 +14,7 @@ it('matches every official code to an OSM relation, including the merged provinc
 });
 it('uses packaged world borders and domestic terrain with selection as the only highlight',()=>{
  const s=osmMapStyle();
- expect(Object.keys(s.sources)).toEqual(['world','regions','neighborhood']);
+ expect(Object.keys(s.sources)).toEqual(['world','regions','regional','neighborhood']);
  expect(s.sources.world.type).toBe('geojson');
  const coast=JSON.parse(readFileSync('frontend/src/data/maps/outline-world.json','utf8'));
  expect(coast.features.every((f:any)=>['Polygon','MultiPolygon'].includes(f.geometry.type)&&!f.properties.code)).toBe(true);
@@ -21,6 +22,18 @@ it('uses packaged world borders and domestic terrain with selection as the only 
  expect(s.layers.map(l=>l.id)).toEqual(expect.arrayContaining(['parks','river','buildings','streets','province-boundaries','selected-fill']));
  for(const id of ['visited-province','visited-district','forest','world-borders','motorway','road-preview-line'])expect(s.layers.some(l=>l.id===id)).toBe(false);
  expect(osmFilters('26')['selected-fill']).toEqual(['==','code','26']);
+});
+it('loads the regional overview for a province fit and hands off at the existing detailed zoom',()=>{
+ const style=osmMapStyle();
+ expect(style.sources.regional).toMatchObject({type:'vector',minzoom:5,maxzoom:8,bounds:[124,33,132,39]});
+ const regional=(display:{regionalDetail?:boolean;labelsVisible:boolean})=>atlasStyle(style,display).layers.filter(l=>'source' in l&&l.source==='regional');
+ const national=regional({labelsVisible:false}),fit=regional({regionalDetail:true,labelsVisible:false});
+ expect(national.length).toBe(4);
+ expect(national.every(l=>l.layout?.visibility==='none')).toBe(true);
+ for(const layer of fit){
+  expect(layer).toMatchObject({minzoom:5,maxzoom:10,layout:{visibility:layer.type==='symbol'?'none':'visible'}});
+ }
+ expect(regional({regionalDetail:true,labelsVisible:true}).every(l=>l.layout?.visibility==='visible')).toBe(true);
 });
 it('renders the original main land and province borders at both zoom ranges',()=>{
  const style=osmMapStyle(), source=style.sources.world;

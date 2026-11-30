@@ -1,15 +1,11 @@
 import * as gl from 'maplibre-gl';
-import type {TileCamera,TileSurfaceProps} from './TileSurface.types';
+import {atlasStyle,layerVisibility,type TileCamera,type TileSurfaceProps} from './TileSurface.types';
 
 const country:TileCamera={center:[127.7,36],zoom:7};
 gl.setWorkerUrl('/vendor/maplibre/maplibre-gl-worker.mjs');
 
 type Atlas={map:gl.Map;worldReceived:boolean};
 let parked:Atlas|null=null,primaryMaps=0;
-
-export function atlasStyle(style:gl.StyleSpecification,labels:boolean|undefined){
- return {...style,layers:style.layers.map(layer=>layer.type==='symbol'?{...layer,layout:{...layer.layout,visibility:labels===false?'none' as const:'visible' as const}}:layer)};
-}
 
 function create(host:HTMLElement|null,style:gl.StyleSpecification,camera:TileCamera):Atlas{
  const container=document.createElement('div');
@@ -48,13 +44,13 @@ function park(atlas:Atlas){
 
 export function preparePublicAtlas(style:()=>gl.StyleSpecification){
  if(parked||primaryMaps||document.hidden)return;
- try{park(create(null,atlasStyle(style(),false),country));}
+ try{park(create(null,atlasStyle(style(),{labelsVisible:false}),country));}
  catch{/* 실제 지도 진입에서 화면의 재시도 정책으로 다시 생성한다. */}
 }
 
 export function attachAtlas(host:HTMLElement,props:TileSurfaceProps){
  const previous=props.primary?takeParked():null;
- const atlas=previous??create(host,atlasStyle(props.style,props.labelsVisible),props.camera);
+ const atlas=previous??create(host,atlasStyle(props.style,props),props.camera);
  if(previous){
   const container=atlas.map.getContainer();
   try{
@@ -78,7 +74,7 @@ export function detachAtlas(atlas:Atlas,props:TileSurfaceProps,healthy:boolean){
  map.getCanvas().style.transform='';
  for(const layer of props.style.layers){
   if(!map.getLayer(layer.id))continue;
-  if(layer.type==='symbol')map.setLayoutProperty(layer.id,'visibility','none');
+  if(layerVisibility(layer,{labelsVisible:false}))map.setLayoutProperty(layer.id,'visibility','none');
   else if(props.filters?.[layer.id]&&'filter' in layer)map.setFilter(layer.id,layer.filter);
  }
  map.jumpTo(country);

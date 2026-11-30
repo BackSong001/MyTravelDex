@@ -3,6 +3,7 @@ import type {FeatureCollection} from 'geojson';
 import {worldLand,osmProvinces} from './osmAtlas';
 import version from './data/maps/osm-version.json';
 import neighborhoodVersion from './data/maps/osm-neighborhood-version.json';
+import regionalVersion from './data/maps/osm-regional-version.json';
 import {boundaryTileRoot} from './boundaryTileRoot';
 
 const paper = '#F2EFE7';
@@ -12,6 +13,11 @@ const detailZoom = 8;
 export const neighborhoodZoom = 10;
 export const streetZoom = 12;
 const inlandWater = '#B7D9E8';
+const lake: FilterSpecification = ['all',['==',['get','kind'],'water'],['any',
+  ['==',['slice',['get','name'],-1],'호'],
+  ['==',['slice',['get','name'],-2],'호수'],
+  ['==',['slice',['get','name'],-3],'저수지'],
+]];
 // 광역 화면에서 이어서 보여줄 본류의 OSM 표기명.
 const mainRivers = ['한강', '북한강', '남한강', '낙동강', '금강', '영산강', '섬진강', '남강'];
 const atlas = {
@@ -48,6 +54,7 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
     paint: {'text-color': '#505E66', 'text-halo-color': paper, 'text-halo-width': 1.4},
   });
   const neighborhood = {source:'neighborhood','source-layer':'neighborhood'};
+  const regional = {source:'regional','source-layer':'regional',minzoom:5,maxzoom:neighborhoodZoom};
   const road = (id: string, kind: string, minzoom: number, color: string, width: number): LayerSpecification => ({
     id, ...neighborhood, ...stroke(color,width), minzoom, filter:['==','kind',kind],
     paint:{'line-color':color,'line-width':['interpolate',['exponential',1.25],['zoom'],minzoom,width,18,width*6]},
@@ -59,6 +66,7 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
     sources: {
       world: {type:'geojson', data: atlas, tolerance:.25, maxzoom:8},
       regions: {type:'vector', tiles:[boundaryTileRoot()+version+'/{z}/{x}/{y}.pbf'], minzoom:8, maxzoom:11, bounds:[124,33,132,39]},
+      regional: {type:'vector', tiles:[boundaryTileRoot()+regionalVersion+'/{z}/{x}/{y}.pbf'], minzoom:5, maxzoom:8, bounds:[124,33,132,39]},
       neighborhood:{type:'vector',tiles:[boundaryTileRoot()+neighborhoodVersion+'/{z}/{x}/{y}.pbf'],minzoom:neighborhoodZoom,maxzoom:12,bounds:[124,33,132,39]},
     },
     layers: [
@@ -76,6 +84,7 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       {id:'parks', ...high, minzoom:10, type:'fill', 'source-layer':'detail', filter:['==','kind','park'], paint:{'fill-color':'#C9DDB6'}},
       riverLine('river',9,'in',2),
       riverLine('tributaries',13,'!in',1.25),
+      {id:'lakes', ...high, minzoom:10, maxzoom:14, type:'fill', 'source-layer':'detail', filter:lake, paint:{'fill-color':inlandWater}},
       {id:'water', ...high, minzoom:13, type:'fill', 'source-layer':'detail', filter:['==','kind','water'],
         paint:{'fill-color':inlandWater,'fill-opacity':['interpolate',['linear'],['zoom'],13,0,14,1]}},
       {id:'buildings', ...neighborhood, minzoom:14, type:'fill', filter:['==','kind','building'],
@@ -90,7 +99,15 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       {id:'province-boundaries', ...high, 'source-layer':'province', ...stroke(border,.85)},
       {id:'district-boundaries', ...high, minzoom:8, 'source-layer':'district-line', ...stroke('#AAB5B4',.9)},
       {id:'selected-detail-fill', ...high, 'source-layer':'province', type:'fill', filter:off, paint:highlight},
+      {id:'regional-terrain', ...regional, type:'fill', filter:['in','kind','park','water'],layout:{visibility:'none'},
+        paint:{'fill-color':['match',['get','kind'],'park','#C9DDB6',inlandWater]}},
+      {id:'regional-rivers', ...regional, ...stroke(inlandWater,1.3),filter:['==','kind','river'],
+        layout:{'line-cap':'round','line-join':'round',visibility:'none'}},
+      {id:'regional-districts', ...regional, ...stroke('#AAB5B4',.9),filter:['==','kind','district'],
+        layout:{'line-cap':'round','line-join':'round',visibility:'none'}},
       {id:'selected-detail-line', ...high, 'source-layer':'province', filter:off, ...stroke('#2563EB',2)},
+      {...name('regional-district-names','regional',5),...regional,filter:['==','kind','name'],
+        layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':12,'text-padding':8,visibility:'none'}},
       {...name('major-places','detail',10),filter:['==','kind','place']},
       name('district-names','district-labels',9),
       {...name('river-names','detail',14), filter:['all',['==','kind','river'],['!=','name','']], layout:{

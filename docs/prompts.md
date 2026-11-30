@@ -2619,3 +2619,12 @@ osm-test의 OSM 단일 MapLibre 지도·본인 방문색과 Photon 검색/역조
 운영과 8003의 실제 지도에서 첫 진입, 홈에서 열기, 재진입과 연속 확대·이동을 비교했다. 홈·로그인의 유휴 시간에 공개 지형을 그려 같은 캔버스를 지도 탭에 연결하고, 고밀도 배경의 그리기 비용과 같은 프레임의 휠 갱신을 줄였다. 8003에서 홈을 보고 지도를 눌러 실제 지형이 보일 때까지의 중앙값은 390px에서 1779→284ms, 1280px에서 1852→344ms였다.
 
 변경 파일은 `frontend/screens/AppWorkspace.tsx`, `frontend/src/registerApp.web.tsx`, `frontend/src/TravelMap.web.tsx`, `frontend/src/TravelMap.tsx`, `frontend/src/SvgTravelMap.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/TileSurface.types.ts`, `frontend/src/webAtlas.ts`, `frontend/e2e/mascot.spec.ts`, `frontend/e2e/static-web.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/FIGMA_WORKSPACE.md`, `docs/TEST_CASE.md`, `docs/prompts.md`다.
+
+## 2026-11-30 21:56 KST · 큰 도 전체에서 시군구 경계와 광역 지형 표시
+
+> 현재 작은 특별시들은 클릭하면 줌인이 많이되서 세부타일과 시군구 구역이 보이는데, 큰 도들은 눌러도 세부타일이 안보여. 세부타일 줌인 범위를 낮춰줘. 목표는 가장 큰 지역을 클릭했을때, 세부타일이 보이고 시군구가 보이는 범위까지.
+> 그리고 특별시/도로 이동하는 속도를 0.75로 해줘.
+
+시·도 선택을 0.75초로 맞추고 국내 상세 단계에서 OSM 시군구 경계와 큰 강·호수·공원을 줌 5부터 표시했다. 실제 8003에서 강원·경북을 한 번 선택해 도 전체와 세부 지형, 전국 복귀를 확인했다. 전국 첫 광역 타일 요청은 0건이었다.
+
+변경 파일은 `frontend/src/SvgTravelMap.tsx`, `frontend/src/TileSurface.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/TileSurface.types.ts`, `frontend/src/webAtlas.ts`, `frontend/src/osmMapStyle.ts`, `frontend/src/data/maps/osm-regional-version.json`, `frontend/public/boundary-tiles/regional-df9954ade84e/`의 XYZ 59개, `scripts/build-osm-regional-overview.py`, `frontend/e2e/map-fixture.ts`, `frontend/e2e/photo-map.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `backend/tests/osm-photon.test.ts`, `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/FIGMA_WORKSPACE.md`, `docs/OSM_TEST.md`, `docs/prompts.md`다.
