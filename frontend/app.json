@@ -27,7 +27,7 @@
         {
           "photosPermission": "여행 사진을 선택해 기록에 추가합니다.",
           "cameraPermission": "사진 찍기 버튼을 눌렀을 때 여행 사진을 촬영합니다.",
-          "microphonePermission": false
+          "microphonePermission": "찍고 말로 기록을 선택하면 여행평을 녹음합니다."
         }
       ],
       [
@@ -40,6 +40,7 @@
           ]
         }
       ],
+      ["expo-audio", {"microphonePermission":"찍고 말로 기록을 선택하면 여행평을 녹음합니다.","enableBackgroundRecording":false}],
       "expo-web-browser"
     ]
   }

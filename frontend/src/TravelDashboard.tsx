@@ -71,7 +71,7 @@ export default function TravelDashboard(p:Props){
   {p.owner&&<View style={{flexDirection:'row',borderBottomWidth:1,borderColor:c.line,paddingBottom:8}}>
    {([[t('여행 기록'),p.records.length,p.onJournal],[t('방문 시·도'),p.visited.length,p.onMap]] as const).map(([label,count,open])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={label+' '+countLabel(count)} onPress={open} style={{flex:1,paddingHorizontal:4}}><Text style={{fontFamily:bookType,fontSize:36,lineHeight:44,color:c.ink}}>{countsReady?count:'—'}</Text><Text style={s.muted}>{label}</Text></Pressable>)}
   </View>}
-  <TravelMascot compact/>
+  <TravelMascot compact owner={p.owner} api={p.api}/>
   <Action primary label={t('새 여행 기록')} onPress={p.onCreate}/>
   <View>
    {p.owner&&link(t('이어서 쓰기'),'album',p.onDrafts,draftCount===null?t(countFailed?'확인 실패':'확인 중'):msg`임시저장 ${draftCount}개`,t('임시저장 보기'))}

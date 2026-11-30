@@ -39,9 +39,12 @@ afterAll(async () => {
         await admin.request('/storage/v1/object/travel-photos', 'DELETE', {
           prefixes: photos.flatMap((p: any) => [p.original_path, p.thumbnail_path]),
         });
-      const prefix=id+'/'+r.id;
-      const clips=await admin.request('/storage/v1/object/list/travel-voice','POST',{prefix});
-      if(clips.length)await admin.request('/storage/v1/object/travel-voice','DELETE',{prefixes:clips.map((x:{name:string})=>prefix+'/'+x.name)});
+      const prefix = id + '/' + r.id;
+      const clips = await admin.request('/storage/v1/object/list/travel-voice', 'POST', {prefix});
+      if (clips.length)
+        await admin.request('/storage/v1/object/travel-voice', 'DELETE', {
+          prefixes: clips.map((x: {name: string}) => prefix + '/' + x.name),
+        });
     }
     await admin.request('/rest/v1/locations?owner_id=eq.' + id, 'DELETE');
     await admin.request('/auth/v1/admin/users/' + id, 'DELETE');
@@ -196,35 +199,50 @@ test('voice cancellation, edited drafts and expired leases leave the manual draf
 });
 
 test('deleting a draft removes the audio and keeps its account submission limit', async () => {
-  const owner=actors[1], record=await photoDraft(owner);
-  const photoPaths=await owner.api.request('/rest/v1/photos?select=original_path,thumbnail_path&travel_record_id=eq.'+record);
-  let lastPath='';
-  for(let i=0;i<12;i++){
-    const clip=randomUUID();
-    lastPath=await owner.api.rpc('voice_prepare',{record_key:record,clip_key:clip});
-    if(i===11)await owner.api.request('/storage/v1/object/travel-voice/'+lastPath,'POST',bytes,'audio/webm');
-    else await owner.api.rpc('voice_cancel',{clip_key:clip});
+  const owner = actors[1],
+    record = await photoDraft(owner);
+  const photoPaths = await owner.api.request(
+    '/rest/v1/photos?select=original_path,thumbnail_path&travel_record_id=eq.' + record,
+  );
+  let lastPath = '';
+  for (let i = 0; i < 12; i++) {
+    const clip = randomUUID();
+    lastPath = await owner.api.rpc('voice_prepare', {record_key: record, clip_key: clip});
+    if (i === 11)
+      await owner.api.request('/storage/v1/object/travel-voice/' + lastPath, 'POST', bytes, 'audio/webm');
+    else await owner.api.rpc('voice_cancel', {clip_key: clip});
   }
-  await owner.api.rpc('delete_travel_record',{record_id:record});
-  await admin.request('/storage/v1/object/travel-photos','DELETE',{prefixes:photoPaths.flatMap((p:any)=>[p.original_path,p.thumbnail_path])});
-  expect(await owner.api.rpc('voice_status',{})).toEqual([]);
-  expect(await admin.rpc('voice_sweep',{})).toContain(lastPath);
-  await admin.request('/storage/v1/object/travel-voice','DELETE',{prefixes:[lastPath]});
-  const next=await photoDraft(owner);
-  await expect(owner.api.rpc('voice_prepare',{record_key:next,clip_key:randomUUID()})).rejects.toMatchObject({status:429});
+  await owner.api.rpc('delete_travel_record', {record_id: record});
+  await admin.request('/storage/v1/object/travel-photos', 'DELETE', {
+    prefixes: photoPaths.flatMap((p: any) => [p.original_path, p.thumbnail_path]),
+  });
+  expect(await owner.api.rpc('voice_status', {})).toEqual([]);
+  expect(await admin.rpc('voice_sweep', {})).toContain(lastPath);
+  await admin.request('/storage/v1/object/travel-voice', 'DELETE', {prefixes: [lastPath]});
+  const next = await photoDraft(owner);
+  await expect(
+    owner.api.rpc('voice_prepare', {record_key: next, clip_key: randomUUID()}),
+  ).rejects.toMatchObject({status: 429});
 });
 
 test('recording ends two seconds after speech or at the thirty-second limit', () => {
   vi.useFakeTimers();
   try {
     vi.setSystemTime(new Date('2026-11-01T00:00:00Z'));
-    const tick=silenceClock();
-    vi.advanceTimersByTime(2200);expect(tick(false)).toEqual({heard:false,end:false});
+    const tick = silenceClock();
+    vi.advanceTimersByTime(2200);
+    expect(tick(false)).toEqual({heard: false, end: false});
     expect(tick(true).end).toBe(false);
-    vi.advanceTimersByTime(1999);expect(tick(false).end).toBe(false);
-    vi.advanceTimersByTime(1);expect(tick(false)).toEqual({heard:true,end:true});
-    const continuous=silenceClock();
-    vi.advanceTimersByTime(29999);expect(continuous(true).end).toBe(false);
-    vi.advanceTimersByTime(1);expect(continuous(true).end).toBe(true);
-  } finally { vi.useRealTimers(); }
+    vi.advanceTimersByTime(1999);
+    expect(tick(false).end).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(tick(false)).toEqual({heard: true, end: true});
+    const continuous = silenceClock();
+    vi.advanceTimersByTime(29999);
+    expect(continuous(true).end).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(continuous(true).end).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -1,3 +1,4 @@
+import {OutfitBadge} from './MascotArt';
 import {PrintReader,PrintTile,nativeBackdrop,usePrints,usePrintLayout,type PrintSource,type PrintPosition} from './PhotoWall';
 import {bookType,PaperSkeleton} from './AlbumPage';
 import {preferences} from './preferences';
@@ -270,6 +271,7 @@ export function SocialProfile(props:Props&{target:string;publicPreview?:boolean;
   <View style={[s.row,{gap:16}]}>{preview&&(uploadPending||avatarMode!=='keep')?<Avatar size={68} url={uploadPending||avatarMode==='upload'?photoUri.current:avatarMode==='google'?props.googlePhoto:null}/>:<SocialAvatar api={props.api} author={profile} size={68}/>}
    <View style={{flex:1,gap:3}}><Text accessibilityRole="header" style={[s.heading,{fontSize:27,lineHeight:35}]}>{preview?name.trim():profile.display_name}</Text><Text selectable style={s.muted}>@{profile.user_code}</Text></View>
   </View>
+  {profile.companion&&<OutfitBadge outfit={profile.companion}/>}
   {!!displayBio&&<Text style={s.text}>{displayBio}</Text>}
   <View style={[s.row,{gap:8,borderTopWidth:1,borderBottomWidth:1,borderColor:colors.line,paddingVertical:12}]}>{[[t('여행'),profile.travel_count],[t('팔로잉'),profile.following_count],[t('팔로워'),profile.follower_count]].map(([label,count])=>{
    const stat=<><Text style={{color:colors.ink,fontFamily:bookType,fontSize:30,lineHeight:36}}>{count}</Text><Text style={s.muted}>{label}</Text></>;
