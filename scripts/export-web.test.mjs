@@ -20,3 +20,11 @@ test('production export omits obsolete map and search credentials',()=>{
  const value=productionWebConfiguration({EXPO_PUBLIC_SUPABASE_URL:'https://fixture.supabase.co',EXPO_PUBLIC_SUPABASE_ANON_KEY:'sb_publishable_fixture',EXPO_PUBLIC_GEOAPIFY_MAP_KEY:'map-fixture',GEOAPIFY_API_KEY:'server-fixture'});
  assert.equal(value.EXPO_PUBLIC_GEOAPIFY_MAP_KEY,undefined);assert.equal(value.GEOAPIFY_API_KEY,undefined);
 });
+
+test('long-lived web caching is limited to the hashed Expo JavaScript directory',()=>{
+ const rules=readFileSync(new URL('../frontend/public/_headers',import.meta.url),'utf8').trim().split(/\n(?=\/)/);
+ const cached=rules.filter(rule=>/^\s+Cache-Control:.*immutable/m.test(rule));
+ assert.equal(cached.length,1);
+ assert.match(cached[0],/^\/_expo\/static\/js\/web\/\*\n +Cache-Control: public, max-age=31536000, immutable$/);
+ assert.match(rules.find(rule=>rule.startsWith('/*\n'))??'',/noindex/);
+});
