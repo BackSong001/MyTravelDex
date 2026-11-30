@@ -715,6 +715,54 @@ test('TC-ALBUM-04 a horizontal wheel gesture keeps the camera and small wheel de
  expect(await zoom()-start).toBeLessThan(.02);
 });
 
+test('TC-MAP-WARM-01 a wheel burst responds immediately, combines its remaining zoom and yields to the keyboard',async({page})=>{
+ const canvas=page.getByTestId('svg-map-canvas');
+ await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);
+ const base=await page.evaluate(()=>(window as any).renderer.getZoom());
+ const immediate=await canvas.evaluate(node=>{
+  const w=window as any;
+  for(const dy of [-120,-120,60,-60])node.dispatchEvent(new WheelEvent('wheel',{deltaY:dy,cancelable:true}));
+  return Math.log2(2*Math.PI*w.navigation.current.camera.scale/512);
+ });
+ expect(immediate).toBeCloseTo(base+Math.log2(1.25),5);
+ const zoom=()=>page.evaluate(()=>(window as any).renderer.getZoom());
+ await expect.poll(zoom).toBeCloseTo(base+2*Math.log2(1.25),5);
+ await canvas.evaluate(node=>{
+  for(const dy of [-120,-120])node.dispatchEvent(new WheelEvent('wheel',{deltaY:dy,cancelable:true}));
+  node.dispatchEvent(new KeyboardEvent('keydown',{key:'-',bubbles:true}));
+ });
+ await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+ expect(await zoom()).toBeCloseTo(base+3*Math.log2(1.25)-Math.log2(1.5),5);
+});
+
+test('TC-MAP-WARM-01 a reused canvas starts the next owner at its own camera and selection',async({page})=>{
+ const canvas=page.getByTestId('svg-map-canvas');
+ await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);
+ const country=await page.evaluate(()=>{const map=(window as any).renderer;return {center:map.getCenter().toArray(),zoom:map.getZoom()};});
+ await canvas.press('Enter');
+ await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).renderer.getFilter('selected-detail-fill'))).toEqual(['==','code','11']);
+ await expect(page.getByTestId('map-photo-one')).toBeVisible();
+ await page.evaluate(()=>{const w=window as any;w.previousAtlas=w.renderer;w.hide();});
+ await expect(canvas).toHaveCount(0);
+ expect(await page.evaluate(()=>{
+  const map=(window as any).previousAtlas;
+  return {attached:map.getContainer().isConnected,selection:map.getFilter('selected-fill'),labels:map.getLayoutProperty('station-names','visibility')};
+ })).toEqual({attached:false,selection:['==','code',''],labels:'none'});
+ await page.evaluate(()=>{const w=window as any;w.navigation.current=null;return w.update({navigationOwner:'other',records:[]});});
+ await expect(canvas).toBeVisible();
+ await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);
+ await expect(page.getByTestId('map-photo-one')).toHaveCount(0);
+ const current=await page.evaluate(()=>{
+  const w=window as any,map=w.renderer;
+  return {same:map===w.previousAtlas,center:map.getCenter().toArray(),zoom:map.getZoom(),selection:map.getFilter('selected-detail-fill')};
+ });
+ expect(current.same).toBe(true);
+ expect(current.selection).toEqual(['==','code','']);
+ expect(current.zoom).toBeCloseTo(country.zoom,5);
+ current.center.forEach((value:number,index:number)=>expect(value).toBeCloseTo(country.center[index],5));
+});
+
 test('TC-ALBUM-04 land follows a new camera before its local outline worker returns',async({page})=>{
  const canvas=page.getByTestId('svg-map-canvas');
  await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);

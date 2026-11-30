@@ -1,5 +1,7 @@
 # AGENTS.md
 
+웹 시작 시 공개 기본 지도의 준비와 재사용은 [FR-MAP-WARM-01](docs/FIGMA_WORKSPACE.md#fr-map-warm-01)을 따른다. 운영 URL과 로컬 웹은 같은 입력에서 첫 지도 표시와 실제 지형 렌더를 따로 잰다.
+
 지도 탭의 단일 여행 핀·이동 반응·상세 해안은 [FR-MAP-INTERACTION-02](docs/FIGMA_WORKSPACE.md#fr-map-interaction-02)를 따른다. 전국 윤곽 대조와 지연된 상세 타일의 화면 회귀를 함께 확인한다.
 
 도감 타일의 연월·지역 묶음과 현재 결과에 한정한 본인 기록 일괄 관리는 [FR-ARCHIVE-TILES-02](docs/FIGMA_WORKSPACE.md#fr-archive-tiles-02)를 따른다.

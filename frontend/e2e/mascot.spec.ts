@@ -75,6 +75,11 @@ test('white mascot stage switches between all four sketches and remembers the co
 });
 
 test('home waits for its entrance and map waits for its rendered atlas, including a quick return', async ({page,context}) => {
+  let release!:()=>void,workerRequested=false;
+  const hold=new Promise<void>(resolve=>{release=resolve;});
+  await context.route('**/vendor/maplibre/maplibre-gl-worker.mjs',async route=>{
+    workerRequested=true;await hold;await route.continue();
+  });
   await page.goto('/');
   await page.getByRole('button', {name:'공개 여행 사진 보기',exact:true}).click();
   const time = new Date('2026-11-24T00:00:00Z');
@@ -85,11 +90,6 @@ test('home waits for its entrance and map waits for its rendered atlas, includin
   await expect(page.getByLabel('홈 준비 중',{exact:true})).toBeVisible();
   await expect(page.getByLabel('나의 여행 동행',{exact:true})).toBeAttached();
   await page.clock.runFor(800);
-  let release!:()=>void,workerRequested=false;
-  const hold=new Promise<void>(resolve=>{release=resolve;});
-  await context.route('**/vendor/maplibre/maplibre-gl-worker.mjs',async route=>{
-    workerRequested=true;await hold;await route.continue();
-  });
   try{
     await page.getByRole('tab',{name:'지도',exact:true}).click();
     await expect(page.getByTestId('svg-map-canvas')).toBeAttached();

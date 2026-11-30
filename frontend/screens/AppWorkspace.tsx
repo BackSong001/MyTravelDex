@@ -33,7 +33,7 @@ import {suggestRecord,validateRecord,RecordValidationError} from '../src/domain'
 import {AlbumOpening,ScreenEntrance} from '../src/TravelSplash';
 import PhotoMapView from '../src/PhotoMapView';
 import {friendLimit,toggleMapFriend,recolorFriend,type FriendColors} from '../src/mapFriends';
-import TravelMap,{preloadMap} from '../src/TravelMap';
+import TravelMap,{preloadMap,prepareMapOnIdle} from '../src/TravelMap';
 import PhotoTray,{SlidePage} from '../src/PhotoTray';
 import {spansCalendarMonth} from '../src/studioDates';
 import PhotoGallery from '../src/PhotoGallery';
@@ -116,6 +116,8 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const detailSheet=screen==='detail'&&!!detailUnderlay;
  const surface=detailSheet?detailUnderlay!:screen;
  const mapHome=surface==='list'&&tab==='map';
+ const warmFromStart=authReady&&((screen==='list'&&tab==='home')||screen==='login')&&(!pathname||['/','/home','/login'].includes(pathname));
+ useEffect(()=>{if(warmFromStart)return prepareMapOnIdle();},[warmFromStart]);
  const mapOwnerIds=mapHome?Object.keys(mapFriends).sort().join(','):'';
  const mapRows=useMemo(()=>rows.filter(r=>r.status==='complete'&&(r.owner_id===session?.user.id||mapFriends[r.owner_id]&&r.visibility==='public')),[rows,session?.user.id,mapFriends]);
  const [socialRevision,setSocialRevision]=useState(0),[socialSupported,setSocialSupported]=useState<boolean|null>(null),[capabilityError,setCapabilityError]=useState(''),[capabilityAttempt,setCapabilityAttempt]=useState(0);

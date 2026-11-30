@@ -15,6 +15,7 @@ import {homeMainlands,homeIslands,homeArea,homeAreaAt} from './homeMapAreas';
 import {mapRecords,type TravelMapProps,type MapNavigation} from './provinces';
 import {osmProvinces} from './osmAtlas';
 import {osmMapStyle,osmFilters,streetZoom} from './osmMapStyle';
+export {osmMapStyle};
 import MapAttribution from './MapAttribution';
 import TileSurface from './TileSurface';
 import {scheduleMapRetry} from './mapRetry';
@@ -49,7 +50,8 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  useEffect(()=>{if(background==='ready'&&measured)onCanvasReady?.();},[background,measured,onCanvasReady]);
  const [moving,setMoving]=useState(false),[pressedPhoto,setPressedPhoto]=useState<string|null>(null);
  const reduced=useReducedMotion(),animation=useRef<number|null>(null),animationVersion=useRef(0),[summary,updateSummary]=useState<string[]>(()=>navigation?.current?.summaryIds??[]);
- const stopAnimation=()=>{animationVersion.current++;if(animation.current!==null)cancelAnimationFrame(animation.current);animation.current=null;setMoving(false);};
+ const cancelWheel=useRef<(()=>void)|undefined>(undefined);
+ const stopAnimation=()=>{cancelWheel.current?.();animationVersion.current++;if(animation.current!==null)cancelAnimationFrame(animation.current);animation.current=null;setMoving(false);};
  useEffect(()=>()=>stopAnimation(),[]);
  useEffect(()=>{if(reduced)stopAnimation();},[reduced]);
  useLayoutEffect(()=>{stopAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);},[homeMap]);
@@ -374,15 +376,28 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  useEffect(()=>{
   if(!webMap)return;
   const canvas=host.current as unknown as HTMLElement;
+  let frame=0,pending:number[]=[];
+  const cancel=()=>{if(frame)cancelAnimationFrame(frame);frame=0;pending=[];};
+  cancelWheel.current=cancel;
+  const flush=()=>{
+   const steps=pending;pending=[];frame=0;
+   // 방향이 바뀌는 순서를 보존해야 최대·최소 배율에서 역방향 입력이 정확하다.
+   for(const delta of steps)wheelZoom.current(1.25**(-delta/120));
+   if(steps.length)frame=requestAnimationFrame(flush);
+  };
   const wheel=(event:WheelEvent)=>{
    event.preventDefault();
    if(!event.deltaY)return;
    const unit=event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1;
    const delta=Math.max(-120,Math.min(120,event.deltaY*unit));
-   wheelZoom.current(1.25**(-delta/120));
+   if(!frame){
+    wheelZoom.current(1.25**(-delta/120));
+    frame=requestAnimationFrame(flush);
+   }else if(pending.length&&Math.sign(pending[pending.length-1])===Math.sign(delta))pending[pending.length-1]+=delta;
+   else pending.push(delta);
   };
   canvas.addEventListener('wheel',wheel,{passive:false});
-  return ()=>canvas.removeEventListener('wheel',wheel);
+  return ()=>{canvas.removeEventListener('wheel',wheel);cancel();cancelWheel.current=undefined;};
  },[]);
  const activeName=island?homeIslands.find(f=>f.properties.code===island)?.properties.name:selected==='other'?t('해외·지역 미배정'):selected?districts.find(d=>d.properties.code===selected)?.properties.name:province?regions.find(r=>r.properties.code===province)?.properties.name:t('대한민국');
  const button=(label:string,action:()=>void,active=false,display=label)=><Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={action} style={{minWidth:48,minHeight:48,padding:10,borderRadius:10,justifyContent:'center',backgroundColor:active?c.primary:c.surface,borderWidth:1,borderColor:c.line}}><Text style={{color:active?c.onPrimary:c.ink,fontSize:13,textAlign:'center'}}>{display}</Text></Pressable>;
@@ -402,7 +417,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   <View style={{flex:1,minHeight:0,flexDirection:'column'}}>
    <View ref={host} nativeID={homeMap?'travel-photo-map-canvas':undefined} testID="svg-map-canvas" accessible accessibilityRole={Platform.OS!=='web'?'button':undefined} accessibilityLabel={msg`지도 지역 및 사진 목록${Platform.OS==='web'?t('. Enter 또는 Space 키로 열기'):''}`} accessibilityKeyShortcuts={Platform.OS==='web'?'Enter Space':undefined} accessibilityHint={t("활성화하거나 Enter 또는 Space 키로 지도 도구 열기")} accessibilityActions={[{name:'activate',label:'지도 도구 열기'}]} onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate')setFinder(true);}} {...responder.panHandlers} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width&&height){setMeasured(true);setSize(previous=>previous.width===width&&previous.height===height?previous:{width,height});}measurePosition();}} onTouchStart={measurePosition} {...(Platform.OS==='web'?{role:'application',tabIndex:0,onClick:(e:any)=>{if(e.detail===0){e.preventDefault();e.stopPropagation();setFinder(true);}},onKeyDown:(e:any)=>{if(['+','=','-'].includes(e.key)){e.preventDefault();zoom(e.key==='-'?1/1.5:1.5);return;}if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)setFinder(true);}},onPointerDown:measurePosition} as any:{})} style={{flex:1,minHeight:120,height:fullScreen?undefined:260,backgroundColor:'#AED9EC',...(Platform.OS==='web'?{touchAction:'none'} as any:{})}}>
     {webMap&&<Svg aria-hidden testID={showOutline?'map-overview-cover':undefined} pointerEvents="none" accessible={false} style={{position:'absolute',inset:0}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`}>{geography}</Svg>}
-    {mountTiles&&tileStyle&&<TileBoundary onFailure={()=>setBackground('failed')}><TileSurface style={tileStyle} filters={filters} labelsVisible={!!view.labelRevealed} camera={tileCamera} onReady={()=>{retryAttempt.current=0;setBackground('ready');}} onFailure={()=>setBackground('failed')}/></TileBoundary>}
+    {mountTiles&&tileStyle&&<TileBoundary onFailure={()=>setBackground('failed')}><TileSurface primary={homeMap&&!!fullScreen} style={tileStyle} filters={filters} labelsVisible={!!view.labelRevealed} camera={tileCamera} onReady={()=>{retryAttempt.current=0;setBackground('ready');}} onFailure={()=>setBackground('failed')}/></TileBoundary>}
     <Svg style={{position:'relative',zIndex:1}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} accessible={false}>
      {!webMap&&showOutline&&<><Rect testID="map-overview-cover" width={size.width} height={size.height} fill="#AED9EC"/>{geography}</>}
      <G pointerEvents="none" accessible={false}>{labels.map(label=><G key={label.code}>

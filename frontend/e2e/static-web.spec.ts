@@ -51,6 +51,95 @@ test('TC-WEB-EXPORT-001: production callback loads, removes rejected query and e
 });
 
 
+test.describe('TC-MAP-WARM-01 public atlas',()=>{
+ test.use({deviceScaleFactor:3});
+ test('keeps the atlas geometry and renderer out of scripts required by a direct feed entry',async({page})=>{
+  const shell=await readFile(path.join(root,'index.html'),'utf8');
+  const scripts=[...shell.matchAll(/<script[^>]+src="(\/_expo\/static\/js\/web\/[^"]+)"/g)];
+  expect(scripts.length).toBeGreaterThan(0);
+  for(const [,script] of scripts)expect((await readFile(path.join(root,script),'utf8')).includes('province-tile-backdrop')).toBe(false);
+  const requested:string[]=[];
+  page.on('request',req=>{if(/\/(SvgTravelMap-|webAtlas-|maplibre-gl-worker\.)/.test(new URL(req.url()).pathname))requested.push(req.resourceType());});
+  await page.goto(origin+'/feed');
+  await expect(page.getByRole('tab',{name:'피드',exact:true})).toHaveAttribute('aria-selected','true');
+  expect(requested).toEqual([]);
+ });
+ test('prepares one public canvas on home, adopts it at actual size and returns it to the map tab',async({page})=>{
+  const premature:string[]=[];
+  let entered=false;
+  page.on('request',req=>{if(!entered&&/\/boundary-tiles\/|\/functions\/v1\/photo-url/.test(new URL(req.url()).pathname))premature.push(new URL(req.url()).pathname);});
+  await page.addInitScript(()=>{
+   const getContext=HTMLCanvasElement.prototype.getContext;
+   HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,...args:any[]){
+    const context=(getContext as any).apply(this,args);
+    if(context&&args[0]==='webgl2'&&this.classList.contains('maplibregl-canvas'))(window as any).firstAtlas??=this;
+    return context;
+   } as typeof getContext;
+  });
+  await page.goto(origin+'/home');
+  await expect(page.getByRole('tab',{name:'홈',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect.poll(()=>page.evaluate(()=>!!(window as any).firstAtlas),{timeout:12000}).toBe(true);
+  await expect(page.getByTestId('svg-map-canvas')).toHaveCount(0);
+  expect(premature).toEqual([]);
+  entered=true;
+  const map=page.getByRole('tab',{name:'지도',exact:true}),canvas=page.getByTestId('tile-surface').locator('canvas');
+  for(let i=0;i<2;i++){
+   await map.click();await expect(canvas).toBeVisible();
+   await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
+   expect(await canvas.evaluate(node=>node===(window as any).firstAtlas)).toBe(true);
+   expect(await canvas.evaluate(node=>Math.abs((node as HTMLCanvasElement).width-2*node.clientWidth))).toBeLessThanOrEqual(1);
+   await page.getByRole('tab',{name:'피드',exact:true}).click();
+   await expect(canvas).toHaveCount(0);
+  }
+ });
+ test('data saver defers the atlas until a map is actually opened',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'connection',{configurable:true,value:{saveData:true}}));
+  let workers=0;page.on('worker',w=>{if(w.url().includes('maplibre-gl-worker'))workers++;});
+  await page.goto(origin+'/home');await expect(page.getByRole('tab',{name:'홈',exact:true})).toBeVisible();
+  await expect(page.getByLabel('홈 준비 중',{exact:true})).toHaveCount(0);
+  expect(workers).toBe(0);
+  await page.getByRole('tab',{name:'지도',exact:true}).click();
+  await expect(page.getByTestId('tile-surface').locator('canvas')).toBeVisible();
+  await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
+  expect(workers).toBe(1);
+ });
+ test('drops the parked atlas while hidden and prepares a fresh public atlas on returning home',async({page})=>{
+  const workers=()=>page.workers().filter(w=>w.url().includes('maplibre-gl-worker'));
+  await page.goto(origin+'/home');await expect.poll(()=>workers().length,{timeout:12000}).toBe(1);
+  const original=workers()[0];
+  await page.evaluate(()=>{
+   Object.defineProperty(document,'hidden',{configurable:true,value:true});
+   document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(()=>workers().length).toBe(0);
+  await page.evaluate(()=>{Reflect.deleteProperty(document,'hidden');document.dispatchEvent(new Event('visibilitychange'));});
+  await expect.poll(()=>workers().length,{timeout:12000}).toBe(1);
+  expect(workers()[0]).not.toBe(original);
+  await page.getByRole('tab',{name:'지도',exact:true}).click();
+  await expect(page.getByTestId('tile-surface').locator('canvas')).toBeVisible();
+  await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
+ });
+ test('leaving home during the preload defers renderer creation until the next map entry',async({page})=>{
+  let release!:()=>void;
+  const hold=new Promise<void>(resolve=>{release=resolve;});
+  const request=page.waitForRequest(req=>new URL(req.url()).pathname.includes('/webAtlas-'));
+  await page.route('**/webAtlas-*.js',async route=>{await hold;await route.continue();});
+  let workers=0;page.on('worker',w=>{if(w.url().includes('maplibre-gl-worker'))workers++;});
+  try{
+   await page.goto(origin+'/home',{waitUntil:'domcontentloaded'});await request;
+   await page.getByRole('tab',{name:'피드',exact:true}).click();
+   const loaded=page.waitForResponse(res=>new URL(res.url()).pathname.includes('/webAtlas-'));
+   release();await (await loaded).finished();
+   await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+   expect(workers).toBe(0);
+   await page.getByRole('tab',{name:'지도',exact:true}).click();
+   await expect(page.getByTestId('tile-surface').locator('canvas')).toBeVisible();
+   await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
+   expect(workers).toBe(1);
+  }finally{release();}
+ });
+});
+
 test('TC-MAP-ARCHIVE-01 reuses the ready atlas worker across tabs and releases it after failure or backgrounding',async({page})=>{
  const isAtlasWorker=(worker:{url():string})=>new URL(worker.url()).pathname==='/vendor/maplibre/maplibre-gl-worker.mjs';
  let started=0;

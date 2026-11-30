@@ -2610,3 +2610,12 @@ osm-test의 OSM 단일 MapLibre 지도·본인 방문색과 Photon 검색/역조
 지도 탭의 단일 여행 사진은 한 번 눌러 대표 위치의 일반 도로로 확대하며 동시에 요약을 연다. 카메라는 초반이 빠른 300ms 전환을 사용하고, 같은 배율로 이동할 때 사진을 다시 군집화하지 않는다. 상세 타일이 도착한 곳부터 육지와 같은 면으로 테두리를 그려 해안의 이중선을 제거했다. 웹 카메라 측정·해안 픽셀 대조·격리 Local 사진 입력을 확인했다.
 
 변경 파일은 `frontend/src/SvgTravelMap.tsx`, `frontend/src/osmMapStyle.ts`, `frontend/scripts/build-osm-tiles.mjs`, `frontend/src/data/maps/osm-version.json`, `frontend/public/boundary-tiles/osm-*`, `backend/tests/osm-photon.test.ts`, `frontend/e2e/photo-map.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `frontend/e2e/social-travel.spec.ts`, `AGENTS.md`, `docs/FIGMA_WORKSPACE.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/prompts.md`다.
+
+## 2026-11-30 21:18 KST · 운영·로컬 지도 속도 비교와 웹 지도 준비
+
+> https://mytraveldex-app.pages.dev/map 현재 메인브랜치인 해당 링크에서의 지도 속도차이랑 현재 로컬 속도차이를 봐줘.
+> 둘다 약간 버벅거림이 있는데, 특수효과나 미리 앱 시작부터 지도 로드를 해서 버벅거림없이 구현하고 싶은데
+
+운영과 8003의 실제 지도에서 첫 진입, 홈에서 열기, 재진입과 연속 확대·이동을 비교했다. 홈·로그인의 유휴 시간에 공개 지형을 그려 같은 캔버스를 지도 탭에 연결하고, 고밀도 배경의 그리기 비용과 같은 프레임의 휠 갱신을 줄였다. 8003에서 홈을 보고 지도를 눌러 실제 지형이 보일 때까지의 중앙값은 390px에서 1779→284ms, 1280px에서 1852→344ms였다.
+
+변경 파일은 `frontend/screens/AppWorkspace.tsx`, `frontend/src/registerApp.web.tsx`, `frontend/src/TravelMap.web.tsx`, `frontend/src/TravelMap.tsx`, `frontend/src/SvgTravelMap.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/TileSurface.types.ts`, `frontend/src/webAtlas.ts`, `frontend/e2e/mascot.spec.ts`, `frontend/e2e/static-web.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/FIGMA_WORKSPACE.md`, `docs/TEST_CASE.md`, `docs/prompts.md`다.
