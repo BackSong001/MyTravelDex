@@ -1,5 +1,7 @@
 # AGENTS.md
 
+도감 타일의 연월·지역 묶음과 현재 결과에 한정한 본인 기록 일괄 관리는 [FR-ARCHIVE-TILES-02](docs/FIGMA_WORKSPACE.md#fr-archive-tiles-02)를 따른다.
+
 지도 경계는 `main`의 OSM 시도·세계 원본과 배율별 표시를 따른다. 사진 핀의 지역 확대·도감 보기 전환은 [FR-MAP-ARCHIVE-01](docs/FIGMA_WORKSPACE.md)을 따른다.
 
 현재 앱 Figma 구현은 [FR-FIGMA-WORKSPACE-02](docs/FIGMA_WORKSPACE.md)와 t19c의 전체 화면 보드 40:56001 및 최신 지도 보드 65:8을 따른다. 웹 검증은 격리 Local 55321에서 수행한다.

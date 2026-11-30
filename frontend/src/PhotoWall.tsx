@@ -70,26 +70,20 @@ export function usePrintLayout(prints:Print[],layout:'album'|'tiles'|'feed'='alb
  const gap=tiles?6:wide?22:12,padding=tiles?2:wide?8:5;
  const maxWidth=feed?1056:978,goal=feed?(wide?220:170):(wide?190:146);
  const available=Math.max(64,Math.min(maxWidth,measured||width-(width<=340?32:36)));
+ const columns=Math.max(1,Math.min(6,Math.floor((available+gap)/(100*Math.max(1,fontScale)+gap))));
+ const tileWidth=Math.floor((available-gap*(columns-1))/columns);
  const noteRatio=useCallback((id:string,ratio:number)=>{
-  if(Number.isFinite(ratio)&&ratio>0)setRatios(previous=>previous.get(id)===ratio?previous:new Map(previous).set(id,ratio));
- },[]);
+  if(!tiles&&Number.isFinite(ratio)&&ratio>0)setRatios(previous=>previous.get(id)===ratio?previous:new Map(previous).set(id,ratio));
+ },[tiles]);
  const rows=useMemo(()=>{
-  if(tiles){
-   const columns=Math.max(1,Math.min(6,Math.floor((available+gap)/(100*Math.max(1,fontScale)+gap))));
-   const tileWidth=(available-gap*(columns-1))/columns;
-   const grid=[];
-   for(let i=0;i<prints.length;i+=columns){
-    grid.push(prints.slice(i,i+columns).map(photo=>({photo,width:tileWidth,ratio:1})));
-   }
-   return grid;
-  }
+  if(tiles)return [];
   const ratio=(p:Print)=>ratios.get(p.id)??1.45;
   const single=width<=340||fontScale>=1.5,frame=2*(padding+1);
   if(feed||wide||single||!prints.length)return photoRows(prints,ratio,available,goal,gap,frame,single);
   const lead=prints[0],leadWidth=Math.min(available*.91,Math.max(available*.5,ratio(lead)*280+frame));
   return [[{photo:lead,width:leadWidth,ratio:ratio(lead)}],...photoRows(prints.slice(1),ratio,available,goal,gap,frame,false)];
  },[prints,ratios,available,goal,gap,padding,width,fontScale,wide,feed,tiles]);
- return {rows,gap,padding,noteRatio,measure,maxWidth};
+ return {rows,gap,padding,noteRatio,measure,maxWidth,tileWidth};
 }
 function PhotoByline({author,api,onImage=false}:{author:any;api:TravelApi;onImage?:boolean}){
  const name=author?.display_name||t('여행자');
@@ -140,7 +134,7 @@ export function PrintTile({photo,api,onOpen,feed=false,selected,onSelect,onHold,
   tile.current.measureInWindow((x,y,width,height)=>onOpen(position,{...asset,id:photo.id,...containedRect({x,y,width,height},asset.ratio)}));
  }
  return <View testID={feed?'feed-record-'+photo.record.id:undefined} style={{paddingBottom:3}}>
-  <View style={{borderWidth:1,borderColor:selected?c.ink:c.line,backgroundColor:c.sheet,padding,shadowColor:'#172621',shadowOffset:{width:0,height:2},shadowOpacity:.12,shadowRadius:3,elevation:2}}>
+  <View style={{borderWidth:1,borderColor:selected?c.focus:c.line,backgroundColor:c.sheet,padding,shadowColor:'#172621',shadowOffset:{width:0,height:2},shadowOpacity:.12,shadowRadius:3,elevation:2}}>
    <Pressable nativeID={'print-'+photo.id} accessibilityRole={selecting?'checkbox':'button'} accessibilityState={selecting?{checked:selected}:undefined} aria-checked={selected}
     accessibilityLabel={selecting?title:msg`${title} 사진 ${photo.index+1} 확대`} disabled={disabled}
     onPointerDown={e=>{touchStart.current={x:e.nativeEvent.pageX,y:e.nativeEvent.pageY};dragged.current=false;}}
@@ -160,8 +154,8 @@ export function PrintTile({photo,api,onOpen,feed=false,selected,onSelect,onHold,
      <JournalIcon name="stack" size={16} color={c.muted}/><Text style={{color:c.muted,fontSize:12}}>{photo.count}</Text></View>}
    </View>}
    <PhotoCorners/>
-   {selecting&&<View pointerEvents="none" style={{position:'absolute',left:6,top:6,width:24,height:24,borderWidth:1,borderColor:'#36554A',backgroundColor:selected?'#294B41':c.sheet,borderRadius:12,alignItems:'center',justifyContent:'center'}}>
-    {selected&&<JournalIcon name="check" size={17} color="#FFF"/>}</View>}
+   {selecting&&<View pointerEvents="none" style={{position:'absolute',left:6,top:6,width:24,height:24,borderWidth:1,borderColor:selected?c.focus:c.muted,backgroundColor:selected?c.focus:c.sheet,borderRadius:12,alignItems:'center',justifyContent:'center'}}>
+    {selected&&<JournalIcon name="check" size={17} color={c.paper}/>}</View>}
   </View>
  </View>;
 }

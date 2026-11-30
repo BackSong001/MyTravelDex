@@ -2581,3 +2581,13 @@ osm-test의 OSM 단일 MapLibre 지도·본인 방문색과 Photon 검색/역조
 결과: 최신 main에서 refactor를 동기화하고 Photon 상세주소·자동완성, 시도/군집 맞춤, 여수 이전 코드 해석과 웹 사진 선택, 750ms 이동 및 상세 타일 로딩 표시를 변경했다. 전용 Photon과 로컬 인증 HTTP 검색·역주소·저장, Chromium, 타입 및 웹·Android 번들을 확인했다. 운영 반영과 Android 실기기 검증은 별도다.
 
 변경 파일: `AGENTS.md`, `backend/supabase/functions/_shared/photon.ts`, `backend/tests/osm-photon.test.ts`, `backend/tests/photon.local.test.mjs`, `docs/API_SPEC.md`, `docs/OSM_TEST.md`, `docs/PRD.md`, `docs/REQUIREMENT.md`, `docs/TEST_CASE.md`, `docs/TRD.md`, `docs/prompts.md`, `frontend/e2e/photo-map.spec.ts`, `frontend/e2e/photon-autocomplete.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `frontend/screens/AppWorkspace.tsx`, `frontend/src/LocationPicker.tsx`, `frontend/src/SvgTravelMap.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/osmMapStyle.ts`, `frontend/src/regionalAssets.ts`
+
+## 2026-11-30 16:59 KST · 도감 타일 관리
+
+> 도감에서 타일로 보면 전체적으로 다 보여줘서, 한번에 확인하고, 한번에 설정이나 삭제를 할 수 있었으면 좋겠어. 아니면 이러한 설정은 my에서 하는게 나을까? 너가 판단해서 구현해줘.
+> 근데 타일로보면 현재 시간별로 나누니까, 시간별로 한눈에 파악할 수 있게해줘.
+> 지역을 선택하면 지역으로
+
+도감 타일의 기본 범위를 전체 기간으로 바꾸고 여행 시작 연월·지역별 묶음, 필터 결과와 묶음 전체 선택, 공개·비공개·삭제 및 대상 확인을 구현했다. 격리된 웹 테스트 계정에서 여러 페이지의 기록, 공개 범위 변경과 삭제 대상을 확인했다.
+
+변경 파일은 `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/FIGMA_WORKSPACE.md`, `docs/prompts.md`, `frontend/screens/AppWorkspace.tsx`, `frontend/src/RegionalArchive.tsx`, `frontend/src/PhotoBook.tsx`, `frontend/src/PhotoWall.tsx`, `frontend/src/Feedback.tsx`, `frontend/src/bulkJournal.ts`, `frontend/src/english.json`, `frontend/e2e/social-travel.spec.ts`, `backend/tests/album-bulk.test.ts`다.

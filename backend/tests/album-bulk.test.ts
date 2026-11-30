@@ -23,3 +23,21 @@ it('checks ownership and completion on each deletion and reconciles a lost reply
  expect(await updateBookEntries({request:read,rpc} as unknown as TravelApi,'owner',['a','a','b'],'delete',()=>true)).toEqual({done:['a'],failed:['b']});
  expect(rpc).toHaveBeenCalledExactlyOnceWith('delete_travel_record',{record_id:'a'});
 });
+
+it('publishes a confirmed complete trip once and leaves drafts and unreadable trips untouched',async()=>{
+ let published=false;
+ const read=vi.fn(async(path:string)=>{
+  const q=new URL('http://local'+path).searchParams;
+  expect(q.get('owner_id')).toBe('eq.owner');
+  switch(q.get('id')){
+   case 'eq.trip':return [{id:'trip',status:'complete',visibility:published?'public':'private'}];
+   case 'eq.open':return [{id:'open',status:'complete',visibility:'public'}];
+   case 'eq.draft':return [{id:'draft',status:'draft',visibility:'private'}];
+   default:return [];
+  }
+ });
+ const update=vi.fn(async()=>{published=true;throw Error('Lost response');});
+ const api={request:read,update} as unknown as TravelApi;
+ expect(await updateBookEntries(api,'owner',['trip','open','draft','other'],'public',()=>true)).toEqual({done:['trip','open'],failed:['draft','other']});
+ expect(update).toHaveBeenCalledExactlyOnceWith('trip',{visibility:'public'});
+});

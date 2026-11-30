@@ -45,6 +45,7 @@ import {groupProvinceRecords,provinceLabels,type MapNavigation} from '../src/pro
 import {googleLogin,auth} from '../src/auth';
 import {AddPhotoIcon, Author, JournalNav, Welcome, JournalTab} from '../src/Journal';
 import {journalRecords, type JournalOrder} from '../src/journalRecords';
+import {usePreferences} from '../src/preferences';
 
 const tabPaths: Record<JournalTab,string> = {
  home:'/home', feed:'/feed', map:'/map', album:'/dex', account:'/my', friends:'/friends',
@@ -86,7 +87,9 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const [completedId,setCompletedId]=useState<string|null>(null);
  const albumOpened=useRef(false);
  const [book,setBook]=useState<ArchivePosition|null>(null);
- const [journalOrder,setJournalOrder]=useState<JournalOrder>('region_asc'),[journalQuery,setJournalQuery]=useState('');
+ const {albumLayout}=usePreferences();
+ const [chosenOrder,setJournalOrder]=useState<JournalOrder>(),[journalQuery,setJournalQuery]=useState('');
+ const journalOrder=chosenOrder??(albumLayout==='tiles'?'start_desc':'region_asc');
  const [authors,setAuthors]=useState<Record<string,any>>({}),[ownRows,setOwnRows]=useState<any[]>([]),[placeInfo,setPlaceInfo]=useState<any>(null);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[scope,setScope]=useState('mine'),[start,setStart]=useState(''),[end,setEnd]=useState(''),[friendOwner,setFriendOwner]=useState(''),[provinceFilter,setProvinceFilter]=useState(''),[districtFilter,setDistrictFilter]=useState('');
  const [mapFriends,setMapFriends]=useState<FriendColors>({});
@@ -319,7 +322,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
    const result=await updateBookEntries(socialApi,owner,ids,operation,current);
    if(current()&&result.done.length){
     const done=new Set(result.done);
-    const patch=(items:any[])=>items.flatMap(r=>!done.has(r.id)?[r]:operation==='delete'?[]:[{...r,visibility:'private'}]);
+    const patch=(items:any[])=>items.flatMap(r=>!done.has(r.id)?[r]:operation==='delete'?[]:[{...r,visibility:operation}]);
     ++listRequest.current;setLoading(false);setRows(patch);setOwnRows(patch);setSocialRevision(x=>x+1);
    }
    return result;
@@ -538,7 +541,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   {!listError&&extraErrors.authors&&button(t('작성자 정보 다시 불러오기'),()=>void perform(()=>loadExtras('authors',rows,session?.user.id,listRequest.current)),true)}
   <RegionalArchive key={(session?.user.id??'guest')+scope+friendOwner} api={socialApi}
    records={albumRecords} owner={session?.user.id} loading={loading} failed={!!listError}
-   query={journalQuery} onQuery={setJournalQuery} order={journalOrder} onOrder={setJournalOrder}
+   query={journalQuery} onQuery={setJournalQuery} order={journalOrder} onOrder={setJournalOrder} tiles={albumLayout==='tiles'}
    filtered={districts.find(d=>d.properties.code===districtFilter)?.properties.name??provinceLabels[provinceFilter]?.name??(districtFilter?t('기타'):'')}
    onClearFilter={()=>{setProvinceFilter('');setDistrictFilter('');}} onMine={friendOwner?allMyTrips:undefined}
    drafts={drafts} onDrafts={()=>{setBook(null);++listRequest.current;setRows([]);setCovers({});setDrafts(!drafts);}}

@@ -1,6 +1,6 @@
 import type {TravelApi} from './api';
 
-export type JournalOperation='private'|'delete';
+export type JournalOperation='private'|'public'|'delete';
 
 // 응답 유실 시에도 이미 적용한 작업을 다시 보내지 않는다.
 export async function updateBookEntries(api:TravelApi,owner:string,ids:readonly string[],operation:JournalOperation,current:()=>boolean){
@@ -8,7 +8,7 @@ export async function updateBookEntries(api:TravelApi,owner:string,ids:readonly 
  for(const id of new Set(ids)){
   if(!current())break;
   const read=()=>api.request('/rest/v1/travel_records?'+new URLSearchParams({id:'eq.'+id,owner_id:'eq.'+owner,select:'id,status,visibility'}));
-  const finished=(rows:any[])=>operation==='delete'?!rows.length:rows[0]?.status==='complete'&&rows[0].visibility==='private';
+  const finished=(rows:any[])=>operation==='delete'?!rows.length:rows[0]?.status==='complete'&&rows[0].visibility===operation;
   try{
    const rows=await read();
    if(!current())break;
@@ -18,7 +18,7 @@ export async function updateBookEntries(api:TravelApi,owner:string,ids:readonly 
      const outcome=await api.rpc('delete_travel_record',{record_id:id});
      if(!outcome?.deleted)throw Error('Deletion unconfirmed');
     }else{
-     const updated=await api.update(id,{visibility:'private'});
+     const updated=await api.update(id,{visibility:operation});
      if(updated.id!==id||updated.owner_id!==owner||!finished([updated]))throw Error('Visibility unconfirmed');
     }
    }
