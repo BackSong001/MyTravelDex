@@ -17,10 +17,13 @@ test('Goyang artwork belongs to Gyeonggi in both stamp tabs',async({page})=>{
    import {createRoot} from 'react-dom/client';
    import StampCatalog from './src/StampCatalog';
    import {REGION_DATE} from './src/regions';
+   import {groupProvinceRecords} from './src/provinces';
    const root=createRoot(document.getElementById('root'));
-   window.showVisit=(code,guest=false)=>root.render(<StampCatalog guest={guest} groups={code?{'KR-41':[{locations:{
-    district_code:code,boundary_date:REGION_DATE,latitude:37.65,longitude:126.8
-   }}]}:{}} confirmed={!guest} failed={false} onBack={()=>{}}/>);
+   window.showVisit=(codes,guest=false)=>root.render(<StampCatalog guest={guest} groups={groupProvinceRecords(
+    [].concat(codes||[]).map(code=>({status:'complete',locations:{
+     district_code:code,boundary_date:REGION_DATE,latitude:37.65,longitude:126.8
+    }}))
+   )} confirmed={!guest} failed={false} onBack={()=>{}}/>);
    window.showVisit();
   `},
  });
@@ -31,9 +34,9 @@ test('Goyang artwork belongs to Gyeonggi in both stamp tabs',async({page})=>{
  const rows=page.getByTestId('region-stamp');
  const gyeonggi=rows.filter({has:page.getByText('경기',{exact:true})});
  await expect(rows).toHaveCount(17);
- await expect(page.getByText('스탬프 0 / 13',{exact:true})).toBeVisible();
+ await expect(page.getByText('스탬프 0 / 22',{exact:true})).toBeVisible();
  await expect(gyeonggi.getByLabel('고양시 여행 스탬프, 미획득',{exact:true})).toBeVisible();
- const artwork=gyeonggi.locator('img');
+ const artwork=gyeonggi.locator('img[alt^="고양시 여행 스탬프"]');
  await artwork.evaluate(image=>(image as HTMLImageElement).decode());
  const preview=await artwork.getAttribute('src');
  await page.evaluate(()=>(window as any).showVisit('41285'));
@@ -65,8 +68,16 @@ test('Goyang artwork belongs to Gyeonggi in both stamp tabs',async({page})=>{
  await page.getByRole('radio',{name:'권역별',exact:true}).click();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.evaluate(()=>(window as any).showVisit('41111'));
- await expect(rows).toHaveCount(0);
+ await expect(rows).toHaveCount(1);
+ await expect(gyeonggi.getByLabel('수원 여행 스탬프',{exact:true})).toBeVisible();
  await expect(gyeonggi.getByText(/고양시/)).toHaveCount(0);
+ await page.evaluate(()=>(window as any).showVisit(['12110','44131','44133','44150','47111','47113','47940','41111','41113','41115','41117','43130','47130','41210']));
+ await expect(page.getByRole('tab',{name:'모은 스탬프 9',exact:true})).toBeVisible();
+ for (const name of ['목포','천안','공주','포항','울릉도','수원','충주','경주','광명']) {
+  const artwork=page.getByAltText(name+' 여행 스탬프',{exact:true});
+  await expect(artwork).toHaveCount(1);
+  await artwork.evaluate(image=>(image as HTMLImageElement).decode());
+ }
  await page.evaluate(()=>(window as any).showVisit(null,true));
  await expect(rows).toHaveCount(17);
  await page.getByRole('textbox',{name:'지역 이름 검색'}).fill('제주');

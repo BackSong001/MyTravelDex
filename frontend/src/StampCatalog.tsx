@@ -39,7 +39,7 @@ export default function StampCatalog({groups,confirmed,failed,onBack,records=[],
  const matchingSections=term?sections.map(section=>({...section,rows:section.rows.filter(row=>row.name.includes(term))})).filter(section=>section.rows.length):sections;
  function renderProvince(region:(typeof provinces)[number]){
    const outline=outlines.find(shape=>shape.id===region.id);
-   const visited=confirmed&&!!groups[region.id]?.length;
+   const visited=confirmed&&(region.earned>0||!!groups[region.id]?.length);
    const status=!confirmed?unknown:visited?t('방문 완료'):t('미획득');
    return <View key={sort==='recent'?region.stamps[0].id:region.id} testID="region-stamp" accessibilityLabel={guest?region.name:region.name+', '+status} style={s.row}>
     <View style={s.region}>
