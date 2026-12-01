@@ -1,11 +1,13 @@
 import {t,msg} from './translate';
 import {MAP_ATTRIBUTION} from './mapDataVersion';
 import React,{memo,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {View,useWindowDimensions} from 'react-native';
+import {Platform,View,useWindowDimensions} from 'react-native';
 import Svg,{Circle,Path} from 'react-native-svg';
 import Text from './FontText';
+import DestinationAttractions from './DestinationAttractions';
 import Pressable,{useReducedMotion} from './Feedback';
 import {useThemeColors} from './ThemeContext';
+import {JournalIcon} from './Journal';
 import {provinceLabels} from './provinces';
 import {destinationGeometry} from './regionalAssets';
 import {regions,regionPath,legacyCodes} from './regions';
@@ -59,7 +61,7 @@ function DrawMap({active,result,reduced}:{active?:Destination;result?:Destinatio
   const progressRatio=result&&!reduced?progress:1;
   const box=nationalFrame.map((n,i)=>n+(end[i]-n)*progressRatio);
   const point=active?project(active.point):null,stroke=box[3]*.005;
-  return <Svg width="100%" height="100%" viewBox={box.join(' ')} accessibilityLabel={t("대한민국 여행지 추첨 지도")}>
+  return <Svg testID="draw-map" width="100%" height="100%" viewBox={box.join(' ')} accessibilityLabel={t("대한민국 여행지 추첨 지도")}>
     <Land/>
     {active&&<Path testID="draw-highlight" accessibilityLabel={active.label} d={highlighted}
       fill={result?winnerColor:landColor} fillRule="evenodd" stroke={winnerColor} strokeWidth={stroke}/>}
@@ -69,8 +71,11 @@ function DrawMap({active,result,reduced}:{active?:Destination;result?:Destinatio
 
 type Props={owner?:string;visited:ReadonlySet<string>|null;stamps:readonly string[]|null;failed?:boolean;onRegion:(district:Destination)=>void;onAlbum?:(id:string)=>void;onDrawStart?:()=>void};
 export default function DestinationDraw({owner,visited,stamps,failed,onRegion,onAlbum,onDrawStart}:Props){
-  const c=useThemeColors(),reduced=useReducedMotion(),{height}=useWindowDimensions();
-  const [mode,setMode]=useState<DrawMode>('nation'),[area,setArea]=useState(t('수도권'));
+  const c=useThemeColors(),reduced=useReducedMotion(),{height,width,fontScale}=useWindowDimensions();
+  const wide=width>=900&&fontScale<1.5;
+  const [mode,setMode]=useState<DrawMode>('nation'),[area,setArea]=useState('수도권');
+  const [choosing,setChoosing]=useState(false),rangeButton=useRef<View>(null);
+  const rangeLabel=t(mode==='nation'?'전국 랜덤':mode==='unvisited'?'미방문 지역':area);
   const [active,setActive]=useState<Destination>(),[result,setResult]=useState<Destination>();
   const [running,setRunning]=useState(false);
   const pendingWinner=useRef<Destination|undefined>(undefined);
@@ -108,20 +113,24 @@ export default function DestinationDraw({owner,visited,stamps,failed,onRegion,on
     step(0);
   }
   const option=(label:string,selected:boolean,choose:()=>void,disabled=false)=><Pressable key={label} accessibilityRole="radio" accessibilityLabel={label}
-    accessibilityState={{checked:selected,disabled:disabled||running}} aria-checked={selected} disabled={disabled||running} onPress={choose}
-    style={{minHeight:48,justifyContent:'center',paddingHorizontal:12,borderRadius:14,borderWidth:selected?2:1,borderColor:selected?c.focus:c.line,backgroundColor:selected?c.warm:c.sheet}}>
-    <Text style={{color:disabled?c.muted:c.ink}}>{label}</Text></Pressable>;
+    accessibilityState={{checked:selected,disabled:disabled||running}} aria-checked={selected} disabled={disabled||running} onPress={()=>{
+      choose();setChoosing(false);if(Platform.OS==='web')rangeButton.current?.focus();
+    }} style={{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:14,backgroundColor:selected?c.warm:c.sheet}}>
+    <Text style={{color:disabled?c.muted:c.ink}}>{label}</Text>{selected&&<JournalIcon name="check" size={16} color={c.focus}/>}</Pressable>;
   const unknown=!owner?t('로그인하면 내 방문 기록을 확인할 수 있어요.'):failed?t('방문 기록을 불러오지 못했어요.'):!visited?t('방문 기록 확인 중…'):'';
   const label=running?t('추첨 중…'):result?t('다시 뽑기'):t('여행지 뽑기');
   const drawButton=<Pressable accessibilityRole="button" accessibilityLabel={label} disabled={running||!candidates.length} onPress={draw} style={{backgroundColor:c.coral,padding:15,borderRadius:14}}>
       <Text style={{textAlign:'center',fontSize:18,color:c.onPrimary,fontWeight:'600'}}>{label}</Text></Pressable>;
   const stamp=result&&stamps?.includes(result.province);
   const visitedCount=result&&visited?result.members.filter(m=>visited.has(m.id)).length:0;
-  return <View style={{gap:12}}>
-    <View style={{height:Math.max(184,Math.min(420,height*.43)),borderRadius:18,overflow:'hidden',backgroundColor:'#E6F4F4',borderWidth:1,borderColor:'#D3E8E8'}}>
+  const map=<View style={{gap:4}}>
+    <View style={{height:Math.max(184,Math.min(wide?530:320,height*(wide?.6:.33))),borderRadius:8,overflow:'hidden',backgroundColor:'#EBF5FA',borderWidth:1,borderColor:'#D3E8E8'}}>
       <DrawMap active={active} result={result} reduced={reduced}/>
     </View>
     <Text style={{color:c.muted,fontSize:12}}>{MAP_ATTRIBUTION}</Text>
+  </View>;
+  return <View style={{flexDirection:wide?'row':'column',gap:wide?32:18}}>
+   <View style={{gap:12,flex:wide?1:undefined,minWidth:0}}>
     {result&&<View accessibilityLiveRegion="polite" style={{padding:16,borderRadius:16,gap:6,backgroundColor:c.sheet}}>
       <Text style={{color:c.muted}}>{t("이번 여행지는")}</Text>
       <Text testID="destination-result" accessibilityRole="header" style={{fontSize:26,color:c.ink,fontWeight:'700'}}>{result.label}</Text>
@@ -130,17 +139,28 @@ export default function DestinationDraw({owner,visited,stamps,failed,onRegion,on
       <Text style={{color:c.muted}}>{provinceLabels[result.province].name} {t("스탬프 ·")} {stamps?(stamp?t('획득'):t('미획득 · 여행을 기록하고 모아 보세요.')):t('확인 전')}</Text>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:14}}><Pressable accessibilityRole="button" onPress={()=>onRegion(result)} style={{minHeight:48,justifyContent:'center'}}><Text style={{color:c.ink}}>{t("지도에서 보기")}</Text></Pressable>
       {onAlbum&&<Pressable accessibilityRole="button" onPress={()=>onAlbum(result.province)} style={{minHeight:48,justifyContent:'center'}}><Text style={{color:c.ink}}>{t("지역 도감 보기")}</Text></Pressable>}</View>
+      <DestinationAttractions key={result.id} destination={result}/>
       {drawButton}
     </View>}
-    <View accessibilityRole="radiogroup" accessibilityLabel={t("추첨 모드")} style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
+    <View style={{borderWidth:1,borderColor:c.line,borderRadius:10,overflow:'hidden'}}>
+     <Pressable ref={rangeButton} accessibilityRole="button" accessibilityLabel={t('추첨 권역')+' · '+rangeLabel} accessibilityState={{expanded:choosing}} aria-expanded={choosing} disabled={running} onPress={()=>setChoosing(value=>!value)}
+      style={{minHeight:52,paddingHorizontal:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,backgroundColor:c.sheet}}>
+      <Text style={{color:c.muted}}>{t('추첨 권역')}</Text><Text style={{color:c.ink,fontWeight:'600',flex:1,textAlign:'right'}}>{rangeLabel}</Text>
+      <View style={{transform:[{rotate:choosing?'180deg':'0deg'}]}}><JournalIcon name="down" size={16}/></View>
+     </Pressable>
+     {choosing&&<View accessibilityRole="radiogroup" accessibilityLabel={t("추첨 모드")} style={{borderTopWidth:1,borderColor:c.line}}>
       {option(t('전국 랜덤'),mode==='nation',()=>setMode('nation'))}
       {option(t('미방문 지역'),mode==='unvisited',()=>setMode('unvisited'),!owner||!visited)}
-      {option(t('권역 선택'),mode==='area',()=>setMode('area'))}
+      {Object.keys(areas).map(name=>option(t(name),mode==='area'&&area===name,()=>{
+        setArea(name);
+        setMode('area');
+      }))}
+     </View>}
     </View>
-    {mode==='area'&&<View accessibilityRole="radiogroup" accessibilityLabel={t("추첨 권역")} style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
-      {Object.keys(areas).map(name=>option(name,area===name,()=>setArea(name)))}</View>}
     {!!unknown&&<Text style={{color:c.muted}}>{unknown}</Text>}
     <Text accessibilityLiveRegion="polite" style={{color:c.muted}}>{!districts.length?t('지도 데이터를 확인할 수 없어요.'):!candidates.length&&visited?t('후보가 없어요. 전국 랜덤을 선택해 주세요.'):msg`추첨 후보 · ${candidates.length}곳`}</Text>
     {!result&&drawButton}
+   </View>
+   <View style={{flex:wide?1.35:undefined,minWidth:0}}>{map}</View>
   </View>;
 }

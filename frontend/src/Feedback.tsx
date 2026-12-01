@@ -33,11 +33,18 @@ const FeedbackPressable = forwardRef<React.ElementRef<typeof Pressable>, Pressab
   useEffect(() => {
     scale.stopAnimation();
     if (disabled || reduced) scale.setValue(1);
-    else Animated.timing(scale, {toValue: pressed ? .975 : hovered ? 1.012 : 1, duration: pressed ? 100 : 140, useNativeDriver: true}).start();
+    else Animated.timing(scale, {toValue: pressed ? .975 : hovered ? 1.012 : 1, duration: pressed ? 75 : 140, useNativeDriver: true}).start();
     return () => scale.stopAnimation();
   }, [disabled, reduced, pressed, hovered, scale]);
   useEffect(() => {if (disabled) {setPressed(false); setHovered(false);}}, [disabled]);
-  return <AnimatedPressable {...props} ref={ref} disabled={disabled}
+  const checkboxKeys = Platform.OS === 'web' && props.accessibilityRole === 'checkbox' ? {
+    onKeyDown: (event:React.KeyboardEvent<HTMLElement>) => {
+      if (disabled || event.key !== ' ' || event.target !== event.currentTarget || event.currentTarget.tagName === 'BUTTON') return;
+      event.preventDefault();
+      if (!event.repeat) event.currentTarget.click();
+    },
+  } : undefined;
+  return <AnimatedPressable {...checkboxKeys} {...props} ref={ref} disabled={disabled}
     accessibilityState={{...props.accessibilityState, disabled: !!disabled}}
     onPressIn={event => {if (!disabled) setPressed(true); onPressIn?.(event);}}
     onPressOut={event => {setPressed(false); onPressOut?.(event);}}

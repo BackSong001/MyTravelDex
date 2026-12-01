@@ -5,7 +5,7 @@ import {Platform,StyleSheet, View} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {SplashScreen} from 'expo-router';
 import {StatusBar} from 'expo-status-bar';
-import {TravelSplash,useSplashMinimumElapsed} from './TravelSplash';
+import {AppReady,TravelSplash,useSplashMinimumElapsed} from './TravelSplash';
 import {api} from './runtime';
 import {contrastRatio} from './themes';
 import useAppViewport from './useAppViewport';
@@ -35,7 +35,7 @@ export default function AppFrame({children}:React.PropsWithChildren) {
   return <MotionProvider><View testID="viewport-frame" style={[s.root,Platform.OS==='web'&&{position:'absolute',top:viewport.top??0,left:viewport.left??0,width:viewport.width,maxWidth:'100%',height:viewport.height}]} onLayout={() => setLaidOut(true)}>
     <StatusBar style={contrastRatio('#FFFFFF',c.paper)>contrastRatio('#000000',c.paper)?'light':'dark'}/>
     <View style={s.root} {...(Platform.OS==='web'?{inert:!ready}:{})} pointerEvents={ready?'auto':'none'} accessibilityElementsHidden={!ready} importantForAccessibility={ready ? 'auto' : 'no-hide-descendants'}>
-      {children}
+      <AppReady.Provider value={ready}>{children}</AppReady.Provider>
     </View>
     {!ready && <TravelSplash label={t("여행가봥 시작 중")}/>}
   </View></MotionProvider>;

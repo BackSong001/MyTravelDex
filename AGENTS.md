@@ -1,5 +1,31 @@
 # AGENTS.md
 
+시·도 전체 선택은 750ms에 이동하고, 지형·시군구 표시 배율은 `a54640f`를 따른다. [지도 선택 기준](docs/FIGMA_WORKSPACE.md#fr-map-region-01)
+
+웹 시작 시 공개 기본 지도의 준비와 재사용은 [FR-MAP-WARM-01](docs/FIGMA_WORKSPACE.md#fr-map-warm-01)을 따른다. 운영 URL과 로컬 웹은 같은 입력에서 첫 지도 표시와 실제 지형 렌더를 따로 잰다.
+
+지도 탭의 단일 여행 핀·이동 반응·상세 해안은 [FR-MAP-INTERACTION-02](docs/FIGMA_WORKSPACE.md#fr-map-interaction-02)를 따른다. 전국 윤곽 대조와 지연된 상세 타일의 화면 회귀를 함께 확인한다.
+
+도감 타일의 연월·지역 묶음과 현재 결과에 한정한 본인 기록 일괄 관리는 [FR-ARCHIVE-TILES-02](docs/FIGMA_WORKSPACE.md#fr-archive-tiles-02)를 따른다.
+
+지도 경계는 `main`의 OSM 시도·세계 원본과 배율별 표시를 따른다. 사진 핀의 지역 확대·도감 보기 전환은 [FR-MAP-ARCHIVE-01](docs/FIGMA_WORKSPACE.md)을 따른다.
+
+현재 앱 Figma 구현은 [FR-FIGMA-WORKSPACE-02](docs/FIGMA_WORKSPACE.md)와 t19c의 전체 화면 보드 40:56001 및 최신 지도 보드 65:8을 따른다. 웹 검증은 격리 Local 55321에서 수행한다.
+
+게스트 탐색·도감 도구·키보드 탭·홈 초안 집계는 [FR-WORKSPACE-01](docs/REQUIREMENT.md)을 따른다. 홈 요약과 초안 복구 목록의 요청을 구분한다.
+
+피드 작성자 표시·반응과 지도 검색·준비 시점은 [FR-ALBUM-13](docs/TRAVEL_ALBUM.md#fr-album-13)을 따른다. 피드·도감에서 여는 독립 지도 창과 지도 탭의 선택 사진, 친구별 표시, 내 위치는 [FR-ALBUM-12](docs/TRAVEL_ALBUM.md#fr-album-12--사진에서-지도로)를 따른다.
+
+여행 사진의 이중 저장소 호환과 썸네일 일괄 조회는 [FR-MEDIA-R2-001](docs/R2_PHOTO_STORAGE.md)을 따른다.
+
+운영 사진 쓰기와 초기화는 FR-MEDIA-R2-002를 따른다. 두 사진 종류의 예약 바이트와 실제 버킷을 확인하고, 운영 자료 삭제는 대상 프로젝트와 시점을 지정한 일회 작업으로 수행한다. [사진 저장 계약](docs/R2_PHOTO_STORAGE.md)
+
+여행 사진 압축·확대 화질·백그라운드 갱신과 사진첩·지도 표시의 최신 계약은 [FR-ALBUM-01~11](docs/TRAVEL_ALBUM.md)를 따른다.
+
+## MOAI 첫 여행 체험 (2026-11-28)
+
+게스트의 여행지 뽑기 → 공개 여행 사진·날짜 → 제주 스탬프 체험과 첫 기록·소개 웹 수용 기준은 docs/MOAI_UPDATE.md 및 FR-MOAI-001~006을 따른다. 실험의 모의 매출·반응은 서비스의 실제 요금·사용 후기나 제품 전환율로 표시하지 않는다.
+
 ## 아이콘 테마 (2026-11-25)
 
 아이콘 테마는 화면 모드와 독립적인 기기 설정이다. 탭과 미리보기, MY와 계정 관리, 지도와 설정의 여행지 뽑기는 같은 테마 에셋을 사용한다.
@@ -794,4 +820,26 @@ FR-MAP-OSM-002 국내 일반지도(고속도로 제외)·수계 도식화와 해
 
 도감·편집·온보딩의 최신 기준은 docs/JOURNAL_UPDATE.md의 FR-JOURNAL-REFRESH-01~05를 따른다. 이전 퍼즐·단일 테마·별도 미리보기 버튼 정책을 대체한다.
 
+튜토리얼 자동 실행은 서버에서 최초 프로필 설정 완료가 확인된 세션에만 연결한다. 일반 로그인·기기 저장소 초기화로 안내를 시작하지 않는다.
+
 스탬프 도감에서는 미획득 그림을 회색으로 표시하고 미확인 상태는 별도로 유지한다.
+
+
+## 장소 검색과 사진 지도 선택 (2026-11-26)
+
+장소 검색·사진 선택과 새 타일 단계는 docs/OSM_TEST.md의 최신 계약을 따른다. 표시용 지역 보정은 원본 좌표·도감·스탬프 판정과 분리한다.
+
+추첨 명소(FR-DRAW-003)는 한국관광공사 TourAPI 공개 관광지 스냅샷을 사용한다. 갱신은 저장소 루트에서 node --env-file=.env scripts/refresh-draw-attractions.mjs 로 실행한다. MOLIT_API_KEY와 MOLIT_END_POINT는 동기화 전용이며 프런트엔드 환경에 주입하지 않는다.
+
+선택 지역의 사진 묶음 탭은 실제 좌표에서 마커가 분리될 만큼만 확대한다. 최초 시도 맞춤 및 요약의 전체 보기와 구분한다.
+
+홈 지도는 한 시도에서 지역/사진 탭으로 최대 세 번 확대한다. 이후 사진 탭은 최신 기록 요약을 연다.
+
+명소 상세는 KR_TourAPI_KEY(인증키)와 KR_TourAPI_END_POINT(HTTPS 주소)를 동기화 단계에서만 읽는다. node --env-file=.env scripts/refresh-attraction-details.mjs 로 추천 목록 갱신 후 실행한다.
+
+
+## MOAI 시험 계정 로그인
+
+MOAI 웹 시험 로그인은 /login/moai를 사용한다. 시험 계정은 서버 관리자가 지정한 일반 회원이며 비밀번호를 저장소에 기록하지 않는다.
+
+피드와 지역 도감의 최신 사진 탐색·접근권한·복귀 계약은 [FR-ALBUM-10](docs/TRAVEL_ALBUM.md)을 따른다.

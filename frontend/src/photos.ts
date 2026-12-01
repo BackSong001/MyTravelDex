@@ -6,7 +6,11 @@ import * as Manipulator from 'expo-image-manipulator';
 import {File,Paths} from 'expo-file-system';
 import {readExif,validCoordinates,RecordValidationError} from './domain';
 import {parse} from 'exifr';
-import {compressWebPhoto} from './compressWebPhoto';
+import {compressWebPhoto,photoQuality} from './compressWebPhoto';
+
+export function imageSize(uri:string){
+ return new Promise<{width:number;height:number}>((resolve,reject)=>Image.getSize(uri,(width,height)=>resolve({width,height}),reject));
+}
 
 export async function photoPermission(request = true) {
   if (!request) {
@@ -61,7 +65,7 @@ export async function pickPhotos(fullAccess: boolean, source: 'system' | 'origin
         if(assets.length>=capacity){overflow++;cleanupPickedPhotos([document]);continue;}
         const file=document.file;
         if(!file||!await validWebPhoto(file)||document.mimeType!==file.type)throw new Error('Invalid photo');
-        const dimensions=await new Promise<{width:number;height:number}>((resolve,reject)=>Image.getSize(document.uri,(width,height)=>resolve({width,height}),reject));
+        const dimensions=await imageSize(document.uri);
         if(!dimensions.width||!dimensions.height||dimensions.width*dimensions.height>40000000)throw new Error('Invalid photo dimensions');
         assets.push({uri:document.uri,file,fileName:document.name,fileSize:file.size,mimeType:document.mimeType,type:'image',...dimensions});
       }catch{rejectedCount++;cleanupPickedPhotos([document]);}
@@ -145,15 +149,44 @@ export async function photoMetadata(asset: ImagePicker.ImagePickerAsset) {
   return {captured_date:date.captured_date,captured_at:date.captured_at,latitude:gps?.latitude??null,longitude:gps?.longitude??null};
 }
 
-export async function compressPhoto(asset: ImagePicker.ImagePickerAsset, edge: number, maxBytes: number) {
-  if (Platform.OS === 'web') return compressWebPhoto(asset, edge, maxBytes);
-  const actions = Math.max(asset.width, asset.height) > edge ? [{resize: asset.width >= asset.height ? {width: edge} : {height: edge}}] : [];
-  for (const quality of [.8, .6, .4, .2]) {
-    let image = await Manipulator.manipulateAsync(asset.uri, actions, {compress: quality, format: Manipulator.SaveFormat.JPEG});
-    if (Math.max(image.width,image.height) > edge) image = await Manipulator.manipulateAsync(asset.uri,[{resize:image.width >= image.height ? {width:edge} : {height:edge}}],{compress:quality,format:Manipulator.SaveFormat.JPEG});
-    if (Math.max(image.width,image.height) > edge) throw new Error('사진 크기를 줄이지 못했습니다. 다른 사진을 선택해 주세요.');
-    const bytes = await new File(image.uri).arrayBuffer();
-    if (bytes.byteLength <= maxBytes) return {...image, bytes};
+export async function compressPhoto(asset: ImagePicker.ImagePickerAsset, edge: number, maxBytes: number, format:'webp'|'jpeg'|'legacy'='legacy', quality=photoQuality) {
+  if (Platform.OS === 'web') return compressWebPhoto(asset,edge,maxBytes,format,quality);
+  const longest=edge===512||format==='legacy';
+  let {width,height}=asset;
+  const size=()=>longest?Math.max(width,height):width;
+  let limit=edge,corrected=false;
+  for(let attempt=0;attempt<5;attempt++){
+    const actions=size()>limit?[{resize:longest&&height>width?{height:limit}:{width:limit}}]:[];
+    const encodingQuality=format==='legacy'?[.8,.6,.4,.2,.2][attempt]:quality;
+    const image=await Manipulator.manipulateAsync(asset.uri,actions,{compress:encodingQuality,format:format==='webp'?Manipulator.SaveFormat.WEBP:Manipulator.SaveFormat.JPEG});
+    try {
+      const actual=longest?Math.max(image.width,image.height):image.width;
+      if(actual>limit){if(corrected)break;corrected=true;width=image.width;height=image.height;attempt--;continue;}
+      const bytes=await new File(image.uri).arrayBuffer();
+      if(format==='webp'){
+        const header=new DataView(bytes);
+        if(bytes.byteLength<12||header.getUint32(0)!==0x52494646||header.getUint32(8)!==0x57454250)throw new Error('WEBP_UNSUPPORTED');
+      }
+      if(bytes.byteLength>0&&bytes.byteLength<=maxBytes)return {width:image.width,height:image.height,bytes};
+      if(format!=='legacy')limit=Math.max(1,Math.floor(actual*.75));
+    }finally{if(image.uri!==asset.uri)cleanupPickedPhotos([image]);}
   }
   throw new Error('사진 압축에 실패했습니다. 다른 사진을 선택해 주세요.');
+}
+
+export async function cacheDraftPhoto(url:string):Promise<ImagePicker.ImagePickerAsset>{
+ const response=await fetch(url);
+ if(!response.ok)throw new Error('저장한 사진을 불러오지 못했어요.');
+ const mime=response.headers.get('content-type')?.split(';')[0],bytes=await response.arrayBuffer();
+ if(!['image/jpeg','image/webp'].includes(mime??'')||!bytes.byteLength||bytes.byteLength>20971520)throw new Error('저장한 사진을 확인하지 못했어요.');
+ let uri:string;
+ if(Platform.OS==='web')uri=URL.createObjectURL(new Blob([bytes],{type:mime}));
+ else{
+  const {randomUUID}=await import('expo-crypto');
+  const file=new File(Paths.cache,randomUUID()+(mime==='image/webp'?'.webp':'.jpg'));
+  uri=file.uri;
+  try{file.create();file.write(new Uint8Array(bytes));}catch(error){cleanupPickedPhotos([{uri}]);throw error;}
+ }
+ try{return {uri,...await imageSize(uri),mimeType:mime,type:'image',fileSize:bytes.byteLength};}
+ catch(error){cleanupPickedPhotos([{uri}]);throw error;}
 }

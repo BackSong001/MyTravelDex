@@ -1,7 +1,7 @@
 import {buildDestinations,isDestinationVisited,type Destination} from './destinationUnits';
 export {isDestinationVisited,type Destination} from './destinationUnits';
 import {legacyCodes,recordRegion,districtSource} from './regions';
-import {contains,polygons} from './provinces';
+import {polygons} from './provinces';
 import {geoMercator} from 'd3-geo';
 import {packedBounds} from './packedMapData';
 

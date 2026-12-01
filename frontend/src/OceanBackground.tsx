@@ -1,6 +1,6 @@
 import React,{useMemo} from 'react';
 import {G,Path,Rect,Image} from 'react-native-svg';
-import {geoPath,type GeoProjection} from 'd3-geo';
+import type {GeoProjection} from 'd3-geo';
 import {regions,regionPath} from './regions';
 import {colors} from './theme';
 import ocean from './data/maps/korea-ocean.json';

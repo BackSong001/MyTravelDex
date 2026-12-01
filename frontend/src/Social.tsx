@@ -1,4 +1,5 @@
 import {t,msg} from './translate';
+import {friendLimit,friendPalette,type FriendColors} from './mapFriends';
 import {regions} from './regions';
 import {useThemeColors,useThemeStyles,type ThemeColors} from './ThemeContext';
 import Pressable from './Feedback';
@@ -6,7 +7,7 @@ import TravelerAvatar from './Avatar';
 import {JournalIcon} from './Journal';
 import React, {useEffect, useRef, useState} from 'react';
 import Text from './FontText';
-import {ActivityIndicator, Image, Modal, ScrollView, Share, StyleSheet, TextInput, View} from 'react-native';
+import {ActivityIndicator, Modal, ScrollView, Share, StyleSheet, TextInput, View} from 'react-native';
 import * as Linking from 'expo-linking';
 import {ApiError} from './api';
 import {api} from './runtime';
@@ -77,7 +78,7 @@ function Notice({children, error = false}: {children: string; error?: boolean}) 
 
 function Avatar({url,size=44}: {url: string | null;size?:number}) {return <TravelerAvatar url={url} size={size}/>;}
 
-type ProfileProps=Props & {onSummaryReady?:()=>void;visits?:number|null;visitsFailed?:boolean;onStamps?:()=>void;onFollowing?:()=>void;showStamps?:boolean;children?:React.ReactNode;firstSetup?:boolean};
+type ProfileProps=Props & {onSummaryReady?:()=>void;visits?:number|null;visitsFailed?:boolean;onStamps?:()=>void;onFollowing?:()=>void;showStamps?:boolean;children?:React.ReactNode;firstSetup?:boolean;onSetupSaved?:(firstCompletion:boolean)=>void};
 
 export function ProfileEditor(props: ProfileProps) {
  const s=useThemeStyles(makeStyles);
@@ -85,7 +86,7 @@ export function ProfileEditor(props: ProfileProps) {
     : <View style={s.sheet}><Text accessibilityRole="header" style={s.title}>{t("나의 프로필")}</Text><Notice>{t("로그인하면 닉네임과 공개 프로필을 설정할 수 있어요. My에서 로그인해 주세요.")}</Notice></View>;
 }
 
-function ProfileForm({session, onChanged,visits=null,visitsFailed=false,onStamps=()=>{},onFollowing=()=>{},showStamps=false,children,onSummaryReady,firstSetup=false}: ProfileProps) {
+function ProfileForm({session, onChanged,visits=null,visitsFailed=false,onStamps=()=>{},onFollowing=()=>{},showStamps=false,children,onSummaryReady,firstSetup=false,onSetupSaved}: ProfileProps) {
  const c=useThemeColors();
  const s=useThemeStyles(makeStyles);
   const [editing,setEditing]=useState(firstSetup);
@@ -138,7 +139,8 @@ function ProfileForm({session, onChanged,visits=null,visitsFailed=false,onStamps
       setAvatar(rows[0].avatar_url ?? null);
       setSnapshot({name:rows[0].display_name??displayName,avatar:rows[0].avatar_url??null,enabled:rows[0].public_profile_enabled===true});
       if(!firstSetup)setEditing(false);setSuccess(t('프로필을 저장했어요.'));
-      onChanged?.();
+      if(firstSetup)onSetupSaved?.(rows[0].first_completion===true);
+      else onChanged?.();
     } catch (error) {if (active.current) setError(message(error));}
     finally {savingRef.current = false; if (active.current) setSaving(false);}
   }
@@ -195,27 +197,26 @@ function ProfileForm({session, onChanged,visits=null,visitsFailed=false,onStamps
   </View>;
 }
 
-export function ProfileSetupGate({session,onLogout,onReady}:{onReady?:(id:string)=>void;session:any;onLogout:()=>Promise<void>}) {
+export function ProfileSetupGate({session,onLogout,onRegistered}:{onRegistered:(id:string)=>void;session:any;onLogout:()=>Promise<void>}) {
  const c=useThemeColors(),[complete,setComplete]=useState<boolean|null>(null),[checking,setChecking]=useState(true),[error,setError]=useState(''),[attempt,setAttempt]=useState(0),[unsupported,setUnsupported]=useState(false),[loggingOut,setLoggingOut]=useState(false),[logoutError,setLogoutError]=useState('');
  const active=useRef(true),logoutBusy=useRef(false);
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
  useEffect(()=>{let current=true;setChecking(true);setError('');setUnsupported(false);void api.rpc('profile_setup_status',{}).then(result=>{if(current){if(typeof result.profile_setup_complete!=='boolean')throw new Error('Invalid profile setup status');setComplete(result.profile_setup_complete);}}).catch(reason=>{if(!current)return;if(reason instanceof ApiError&&reason.status===404){setUnsupported(true);setError(t('첫 프로필 설정은 서버 업데이트 후 사용할 수 있어요. My에서 프로필을 설정할 수 있어요.'));}else setError(t('프로필 설정 상태를 확인하지 못했어요. 다시 시도해 주세요.'));}).finally(()=>{if(current)setChecking(false);});return()=>{current=false;};},[session.user.id,attempt]);
- useEffect(()=>{if(complete&&!checking&&!error)onReady?.(session.user.id);},[complete,checking,error,onReady,session.user.id]);
  async function logout(){if(logoutBusy.current)return;logoutBusy.current=true;setLoggingOut(true);setLogoutError('');try{await onLogout();}catch{if(active.current)setLogoutError(t('로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'));}finally{logoutBusy.current=false;if(active.current)setLoggingOut(false);}}
  if(unsupported)return <Text accessibilityLiveRegion="polite" style={{color:c.muted,padding:8}}>{error}</Text>;
  return <Modal visible={checking||complete===false||!!error} animationType="none" onRequestClose={()=>{}}><ScrollView contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:20,backgroundColor:c.paper}} keyboardShouldPersistTaps="handled"><View style={{width:'100%',maxWidth:640,alignSelf:'center'}}>
-  {checking?<ActivityIndicator accessibilityLabel={t("프로필 설정 확인 중")}/>:complete===false?<ProfileForm session={session} firstSetup onChanged={()=>setComplete(true)}/>:<><Notice error>{error}</Notice><Button label={t("프로필 설정 다시 확인")} onPress={()=>setAttempt(value=>value+1)}/></>}
+  {checking?<ActivityIndicator accessibilityLabel={t("프로필 설정 확인 중")}/>:complete===false?<ProfileForm session={session} firstSetup onSetupSaved={first=>{setComplete(true);if(first)onRegistered(session.user.id);}}/>:<><Notice error>{error}</Notice><Button label={t("프로필 설정 다시 확인")} onPress={()=>setAttempt(value=>value+1)}/></>}
   {checking&&<Text style={{color:c.muted}}>{t("프로필 설정 확인 중")}</Text>}
   {!!logoutError&&<Notice error>{logoutError}</Notice>}<Button label={loggingOut?t('로그아웃 중…'):t('로그아웃')} disabled={loggingOut} onPress={()=>void logout()} secondary/>
  </View></ScrollView></Modal>;
 }
 
-type FriendsProps = Props & {mapOnly?:boolean; selectedOwner?:string;onMap?: (ownerId: string, name?:string) => void; inviteCode?: string; onInviteHandled?: () => void};
+type FriendsProps = Props & {mapOnly?:boolean; mapColors?:FriendColors;onMapAvailable?:(ids:string[])=>void;onColor?:(id:string,color:string)=>void;onMap?: (ownerId: string, name?:string) => void; inviteCode?: string; onInviteHandled?: () => void};
 export function Friends(props: FriendsProps) {
   return <FriendsList key={props.session?.user?.id ?? 'guest'} {...props}/>;
 }
 
-function FriendsList({session, onChanged, onMap, inviteCode, onInviteHandled,mapOnly=false,selectedOwner}: FriendsProps) {
+function FriendsList({session, onChanged, onMap, inviteCode, onInviteHandled,mapOnly=false,mapColors={},onColor,onMapAvailable}: FriendsProps) {
  const c=useThemeColors();
  const s=useThemeStyles(makeStyles);
   const owner = session?.user?.id as string | undefined;
@@ -261,10 +262,15 @@ function FriendsList({session, onChanged, onMap, inviteCode, onInviteHandled,map
         if (!active.current || request !== listRequest.current) return;
         const ids = people.slice(i, i + 20);
         if (!ids.every(id => uuid.test(id))) throw new Error(t('팔로잉 정보를 확인하지 못했습니다.'));
-        profiles.push(...await api.listPages(path('user_directory', {select: authorFields, id: `in.(${ids.join(',')})`,order:'id.asc'})));
+        profiles.push(...await api.listPages(path(mapOnly?'listed_travelers':'user_directory', {select: authorFields, id: `in.(${ids.join(',')})`,order:'id.asc'})));
       }
       if (!active.current || request !== listRequest.current) return;
       setFollows(rows); setConnections(relationships); setAuthors(Object.fromEntries(profiles.map(profile => [profile.id, profile]))); setLoaded(true);
+      if(mapOnly&&onMapAvailable){
+        const permitted=new Set(profiles.map(profile=>profile.id));
+        const related=[...rows.map(row=>row.followee_id),...relationships.filter(row=>row.status==='accepted').map(row=>row.requester_id===owner?row.recipient_id:row.requester_id)];
+        onMapAvailable(related.filter(id=>permitted.has(id)));
+      }
     } catch (error) {if (active.current && request === listRequest.current) setListError(message(error));}
     finally {if (active.current && request === listRequest.current) setLoading(false);}
   }
@@ -373,7 +379,21 @@ function FriendsList({session, onChanged, onMap, inviteCode, onInviteHandled,map
     return <View style={{gap:12}}>
       {(loading||!loaded&&!listError)&&<ActivityIndicator accessibilityLabel={t("친구 목록 불러오는 중")} color={c.sea}/>}
       {!!listError&&<><Notice error>{listError}</Notice><Button label={t("친구 목록 다시 불러오기")} onPress={()=>void loadFollows()} disabled={loading} secondary/></>}
-      {loaded&&!loading&&!listError&&<><View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>{ids.map(id=><Pressable key={id} accessibilityRole="button" accessibilityLabel={msg`${authors[id]?.display_name||t('여행자')} 지도 선택 · ${authors[id]?.user_code||id}`} accessibilityState={{selected:selectedOwner===id}} onPress={()=>onMap?.(id,authors[id]?.display_name||t('여행자'))} style={{width:80,alignItems:'center',gap:6,padding:4}}><View style={{borderRadius:28,padding:3,borderWidth:2,borderColor:selectedOwner===id?c.primary:'transparent'}}><Avatar url={authors[id]?.avatar_url} size={48}/></View><Text numberOfLines={2} style={{textAlign:'center',color:c.ink,fontSize:13}}>{authors[id]?.display_name||t('여행자')}</Text></Pressable>)}</View>{!ids.length&&<Notice>{t("친구나 팔로우한 여행자가 없어요. 친구 관리에서 추가해 주세요.")}</Notice>}<Button label={t("친구 목록 새로고침")} onPress={()=>void loadFollows()} secondary/></>}
+      {loaded&&!loading&&!listError&&<>{ids.filter(id=>authors[id]).map(id=>{
+        const author=authors[id],name=author.display_name||t('여행자'),color=mapColors[id],full=Object.keys(mapColors).length>=friendLimit;
+        return <View key={id} style={{borderTopWidth:1,borderColor:c.line,paddingVertical:4}}>
+         <Pressable accessibilityRole="switch" aria-checked={!!color} accessibilityState={{checked:!!color}} disabled={!color&&full} accessibilityLabel={msg`${name} 지도 표시`} onPress={()=>onMap?.(id,name)}
+          style={{flexDirection:'row',alignItems:'center',gap:10,opacity:!color&&full?.5:1}}>
+          <Avatar url={author.avatar_url} size={32}/><Text style={{flex:1,color:c.ink}}>{name}</Text>
+          <View style={{width:36,height:22,borderRadius:12,padding:3,alignItems:color?'flex-end':'flex-start',backgroundColor:color||c.muted}}><View style={{width:16,height:16,borderRadius:8,backgroundColor:'#FFF'}}/></View>
+         </Pressable>
+         {!!color&&<View style={{flexDirection:'row',flexWrap:'wrap'}}>{friendPalette.map(([value,label])=>{
+          const used=color!==value&&Object.values(mapColors).includes(value);
+          return <Pressable key={value} disabled={used} accessibilityRole="radio" aria-checked={color===value} accessibilityState={{checked:color===value,disabled:used}} accessibilityLabel={name+' · '+t(label)} onPress={()=>onColor?.(id,value)}
+           style={{width:44,alignItems:'center',justifyContent:'center',opacity:used?.25:1}}><View style={{width:24,height:24,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:value}}>{color===value&&<JournalIcon name="check" size={16} color="#FFF"/>}</View></Pressable>;
+         })}</View>}
+        </View>;
+      })}{!ids.length&&<Notice>{t("친구나 팔로우한 여행자가 없어요. 친구 관리에서 추가해 주세요.")}</Notice>}<Button label={t("친구 목록 새로고침")} onPress={()=>void loadFollows()} secondary/></>}
     </View>;
   }
   return <View style={s.container}>

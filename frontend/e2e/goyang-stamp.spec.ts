@@ -18,9 +18,9 @@ test('Goyang artwork belongs to Gyeonggi in both stamp tabs',async({page})=>{
    import StampCatalog from './src/StampCatalog';
    import {REGION_DATE} from './src/regions';
    const root=createRoot(document.getElementById('root'));
-   window.showVisit=code=>root.render(<StampCatalog groups={code?{'KR-41':[{locations:{
+   window.showVisit=(code,guest=false)=>root.render(<StampCatalog guest={guest} groups={code?{'KR-41':[{locations:{
     district_code:code,boundary_date:REGION_DATE,latitude:37.65,longitude:126.8
-   }}]}:{}} confirmed failed={false} onBack={()=>{}}/>);
+   }}]}:{}} confirmed={!guest} failed={false} onBack={()=>{}}/>);
    window.showVisit();
   `},
  });
@@ -67,4 +67,12 @@ test('Goyang artwork belongs to Gyeonggi in both stamp tabs',async({page})=>{
  await page.evaluate(()=>(window as any).showVisit('41111'));
  await expect(rows).toHaveCount(0);
  await expect(gyeonggi.getByText(/고양시/)).toHaveCount(0);
+ await page.evaluate(()=>(window as any).showVisit(null,true));
+ await expect(rows).toHaveCount(17);
+ await page.getByRole('textbox',{name:'지역 이름 검색'}).fill('제주');
+ await expect(rows).toHaveCount(1);
+ await expect(rows.getByLabel('제주 스탬프 미리보기',{exact:true})).toBeVisible();
+ await expect(page.getByTestId('stamp-total')).toHaveCount(0);
+ await page.getByRole('textbox',{name:'지역 이름 검색'}).fill('없는 지역');
+ await expect(page.getByText('검색 결과가 없어요')).toBeVisible();
 });

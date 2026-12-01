@@ -1,7 +1,7 @@
 import {execFileSync,spawn} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {afterAll,beforeAll,expect,test} from 'vitest';
+import {afterAll,beforeAll,expect,test,vi} from 'vitest';
 import {TravelApi} from '../../frontend/src/api';
 let localAnonKey:string;let admin:TravelApi,guest:TravelApi;const users:{id:string;api:TravelApi;code:string}[]=[],records:string[]=[],locations:string[]=[],objects:string[]=[];
 beforeAll(async()=>{
@@ -24,6 +24,32 @@ async function record(visibility='public',u=users[0]){
  await u.api.request('/rest/v1/photos','POST',{id,owner_id:u.id,travel_record_id:r.id,original_path:prefix+'/original.jpg',thumbnail_path:prefix+'/thumbnail.jpg',display_order:0,width:1,height:1,mime_type:'image/jpeg',file_size_bytes:4});
  await u.api.rpc('finalize_travel_record',{record_id:r.id});return r.id;
 }
+test('TC-WORKSPACE-01 counts more than one page of private drafts without downloading them',async()=>{
+ const [owner,other]=users;
+ const [location]=await owner.api.request('/rest/v1/locations','POST',{owner_id:owner.id,latitude:37.56,longitude:126.97,source:'manual'});
+ locations.push(location.id);
+ const filters='owner_id=eq.'+owner.id+'&status=eq.draft';
+ try{
+  await owner.api.request('/rest/v1/travel_records?select=id','POST',Array.from({length:101},(_,i)=>({
+   owner_id:owner.id,location_id:location.id,start_date:'2026-11-01',end_date:'2026-11-01',title:'초안 '+i,visibility:'private',
+  })));
+  const requests:{method:string;bytes:number}[]=[],send=globalThis.fetch;
+  const capture=vi.spyOn(globalThis,'fetch').mockImplementation(async(input,init)=>{
+   const response=await send(input,init);
+   requests.push({method:init?.method??'GET',bytes:(await response.clone().arrayBuffer()).byteLength});
+   return response;
+  });
+  try{
+   expect(await owner.api.listPages('/rest/v1/travel_records?'+filters+'&select=*,locations(*)&order=created_at.desc,id.asc')).toHaveLength(101);
+   expect(await owner.api.draftCount(owner.id)).toBe(101);
+   expect(requests.map(r=>r.method)).toEqual(['GET','GET','HEAD']);
+   expect(requests[2].bytes).toBe(0);
+   console.info('TC-WORKSPACE-01 draft response body bytes (GET pages / HEAD):',requests[0].bytes+requests[1].bytes,'/',requests[2].bytes);
+  }finally{capture.mockRestore();}
+  expect(await other.api.draftCount(owner.id)).toBe(0);
+  expect(await guest.draftCount(owner.id)).toBe(0);
+ }finally{await admin.request('/rest/v1/travel_records?'+filters+'&location_id=eq.'+location.id,'DELETE');}
+});
 test('TC-SNS-002 reaction intent is idempotent, public-only and private saves cannot be read directly',async()=>{
  const id=await record(),api=users[1].api,args={record_id:id,kind:'like',enabled:true};
  expect(await api.rpc('social_set_reaction',args)).toEqual({enabled:true});

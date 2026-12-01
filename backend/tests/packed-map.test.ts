@@ -9,7 +9,7 @@ test('TC-ADMIN-PERF-001 every official and legacy coordinate restores exactly',(
  for(const [name,meta] of Object.entries(manifest) as [string,any][]){
   const text=readFileSync(root+name+'.json','utf8'),source=JSON.parse(text),packed=JSON.parse(readFileSync(root+'packed/'+name+'.json','utf8'));
   expect(createHash('sha256').update(text).digest('hex')).toBe(meta.sourceSha256);
-  const actual=source.type==='FeatureCollection'?unpackCollection(packed):unpackFeature(packed);
+  const actual=Array.isArray(source)?packed.map(unpackFeature):source.type==='FeatureCollection'?unpackCollection(packed):unpackFeature(packed);
   deepStrictEqual(actual,source);
   expect(meta.packedBytes).toBeLessThan(meta.sourceBytes*.7);
  }

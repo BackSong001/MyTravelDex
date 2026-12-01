@@ -5,6 +5,7 @@ import {ExpoRoot,useGlobalSearchParams,usePathname} from 'expo-router';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import AppFrame from './AppFrame';
 import AppWorkspace from '../screens/AppWorkspace';
+import {preloadMap} from './TravelMap';
 
 import {ctx as routes} from 'expo-router/_ctx';
 
@@ -19,4 +20,5 @@ function WorkspaceFrame({children}:React.PropsWithChildren){
 }
 
 function WebApp(){return <ExpoRoot context={routes} wrapper={WorkspaceFrame}/>;}
+if(typeof window!=='undefined'&&window.location.pathname==='/map')preloadMap();
 registerRootComponent(WebApp);

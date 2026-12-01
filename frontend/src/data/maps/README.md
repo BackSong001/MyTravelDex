@@ -1,5 +1,7 @@
 # 2026-11-19 공식 경계 적용 정보
 
+전국 지도에는 `outline-world.json`과 `osm-provinces.json`의 원본 지형을 사용한다. `node scripts/pack-map-data.mjs`로 두 자산을 번들용으로 무손실 압축한다. 지도 표시와 시도 판정에 같은 도형을 재사용하고 줌 8부터 기존 국내 벡터 타일을 그린다.
+
 현재 경계 기준일은 **2026-11-09**, 코드파일 기준일은 **2026-11-11**, 변동자료 확인 범위는 **11월18일까지 게시된 자료**다. 국토교통부 브이월드 NA21 전국 SIG를 WGS84로 변환해 16개 시도/256개 시군구로 사용한다. PRJ EPSG:5186·CPG949·원본 hash·출처는 manifest와 docs의 source-audit/corrections에 기록했다. 오류 도형과 코드표 명칭을 보정했으며 최신 EMD와 국토지리정보원 비교본이 일치하는 겹침 부분만 정리했다. 514쌍의 남은 겹침은 임의 귀속 없이 보존하고 GPS 다중일치는 미확정으로 처리한다. 전국 무오류 또는 법적 관할 확정 자료라는 의미가 아니다.
 
 `legacy-stamp-sido-20260401.json`은 이전 스탬프 보존용으로 변경하지 않았다. 사용자 DB/사진/좌표는 변경하지 않는다. `legacy-code-crosswalk.json`은 2018 통계 코드의 공간 후보표이며 코드 alias나 자동 DB migration이 아니다. `changes-20260401-20261109.json`에 이전 앱 경계 대비 코드 변경을 기록한다. 10월1일 후보 기록도 별도로 남긴다.
@@ -66,7 +68,7 @@ Mercator scale1000/translate0의128색상층을2048² PNG에구운고정asset이
 
 ## 2026-11-19 무손실 배포 자산
 
-현재 앱은 위 원본 JSON을 직접 번들링하지 않고 `packed/*.json`을 참조한다. `node scripts/pack-map-data.mjs`로 Float64 little-endian 바이트 평면을 gzip/base64로 저장하고 `--check`로 재현/원본 SHA256을 확인한다. 좌표 반올림/단순화는 없으며 properties·ring·순서도 보존한다. 각 geometry는 처음 사용할 때만 복원해 캐시한다. packed/manifest의 sourceSha256은 원본 파일 기준이다. 원본 경계 교체 시 기존 파생 자산 생성 후 이 압축 단계를 마지막에 실행한다.
+현재 앱은 위 원본 JSON을 직접 번들링하지 않고 `packed/*.json`을 참조한다. `node scripts/pack-map-data.mjs`로 공식 경계의 Float64와 세계·OSM 지도의 정수 좌표 차이를 각각 little-endian 바이트 평면으로 gzip/base64에 저장하고 `--check`로 재현/원본 SHA256을 확인한다. 좌표 반올림/단순화는 없으며 properties·ring·순서도 보존한다. 각 geometry는 처음 사용할 때만 복원해 캐시한다. packed/manifest의 sourceSha256은 원본 파일 기준이다. 원본 경계 교체 시 기존 파생 자산 생성 후 이 압축 단계를 마지막에 실행한다.
 
 공식 판정은 복원한 정확한 좌표를 사용한다. 원본 bbox는 후보 배제·화면 밖 표시 후보 필터에만 쓰고 관할 판정에 대체하지 않는다. 현재 화면에 보이는 시군구만 SVG 경로를 생성한다. 92.8MB 웹 JS는 약34.4MB로 줄었다. fflate0.8.3은 버전 고정 및 앱의 지도 오픈소스 고지에 MIT 원문을 포함한다. 자세한 성능/한계는 docs/ADMIN_REGIONS_2026.md 최신 절 참조.
 

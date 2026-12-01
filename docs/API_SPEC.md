@@ -1,5 +1,37 @@
 # MyTravelDex API 명세서
 
+FR-MAP-REGION-01. 기본 지도는 `a54640f`와 같은 정적 지형과 확대 배율별 국내 XYZ를 사용한다. 도 전체를 보기 위한 별도 광역 타일 요청은 0건이다.
+
+FR-MAP-WARM-01. 웹의 사전 준비는 앱에 배포한 공개 전국·주변국 도형과 지도 코드만 사용한다. 인증·저장소·위치·사진 API 호출은 각 화면의 기존 권한과 입력을 따른다. 전국 배율의 사전 준비에는 국내 상세 XYZ 요청이 없다.
+
+FR-MAP-INTERACTION-02. 핀 확대와 요약은 현재 조회 가능한 여행의 대표 좌표·기존 사진 조회 경로를 사용한다. 바다 바탕과 시도 면을 같은 정적 경계 타일에 담으며, 기존 XYZ 요청 수와 줌 범위를 유지한다.
+
+FR-MAP-ARCHIVE-01. 전국·주변국 경계 자료는 앱에 포함하고 줌 8부터 기존 국내 벡터 타일을 조회한다. 지도 핀은 이미 조회 권한이 확인된 여행의 대표 위치와 지역을 사용한다. 도감 보기를 바꿔도 기존 기간·지역 조건, 사진 조회, 소유자 공개 상태 변경 및 삭제 RPC를 그대로 사용한다.
+
+FR-ARCHIVE-TILES-02. 연월·지역 집계는 기존 목록 응답으로 계산한다. 선택한 본인 완료 기록의 가시성은 기존 travel_records PATCH의 public 또는 private를 사용하고 삭제는 delete_travel_record로 처리한다. 각 대상의 서버 상태를 확인해 이미 반영된 변경은 재시도에서 제외한다.
+
+FR-FIGMA-WORKSPACE-02는 기존 기록·공개 프로필·사진·작성 API를 재사용한다. 도감 월 필터와 지도 핀 선택은 현재 열람 가능한 데이터로 계산한다. [화면별 계약](FIGMA_WORKSPACE.md)
+
+FR-WORKSPACE-01. 홈은 본인 세션으로 `HEAD /rest/v1/travel_records?owner_id=eq.{owner}&status=eq.draft&select=id&limit=1`에 `Prefer: count=exact`를 보낸다. 기존 RLS가 허용한 행의 개수는 응답 `Content-Range`의 정수 합계로 읽는다. 헤더 누락·잘못된 값과 응답 오류는 재시도 가능한 화면 상태로 전달한다. 게스트는 초안을 요청하지 않는다.
+
+FR-ALBUM-13의 지도 검색은 기존 인증된 photon-location 검색을 사용한다. 게스트 지역명 조회는 번들 데이터로 처리한다. 검색 결과 이동은 기록이나 좌표를 저장하지 않는다.
+
+FR-ALBUM-12는 기존 travel_records와 photos/public_photos의 RLS, photo-url, following_travel_records를 재사용한다. 사진 지도 창을 열 때마다 기록 소속과 현재 읽기 권한을 확인한 뒤 표시한다. 기기 현재 위치를 DB에 전송하지 않는다.
+
+여행 사진의 이중 저장소 호환과 썸네일 일괄 조회는 [FR-MEDIA-R2-001](R2_PHOTO_STORAGE.md)을 따른다.
+
+FR-MEDIA-R2-002. 기존 POST photo-upload와 profile-avatar는 공용 한도를 넘으면 HTTP 507과 PHOTO_STORAGE_FULL 코드를 반환한다. profile-avatar-url의 signed_url은 기존 상대 경로 또는 비공개 R2 절대 서명 URL이다. 프로필 공개 권한과 300초 만료를 적용한다. [사진 저장 계약](R2_PHOTO_STORAGE.md)
+
+여행 사진 압축·확대 화질·백그라운드 갱신과 사진첩·지도 표시의 최신 계약은 [FR-ALBUM-01~11](TRAVEL_ALBUM.md)를 따른다.
+
+## MOAI 첫 여행 체험 (2026-11-28)
+
+FR-MOAI-001~004는 기존 게스트용 complete/public 조회, 사진 URL 발급, 인증된 소유자 작성 계약을 사용한다. 여행 날짜는 공개 기록의 start_date/end_date이며 게시 시각과 구분한다. 서명 URL 재발급에도 동일한 서버 가시성·만료 검사를 적용한다. 게스트 도감의 지역명·모양은 앱 로컬 자산이다. 미리보기는 획득이나 저장 요청을 보내지 않는다.
+
+FR-MOAI-005는 finalize_travel_record가 성공한 뒤 같은 기록 ID를 다시 읽는다. 지도에서 확인하기와 읽기 재시도는 쓰기 요청을 발생시키지 않는다.
+
+FR-MOAI-006 공유 주소는 기존 기록 UUID로 상세를 연다. 게스트가 링크를 열 때마다 현행 가시성을 적용한다. 이후 비공개로 바뀐 경우 새 공개 조회와 새 서명 발급을 허용하지 않는다. 기존 URL 만료 정책을 따른다.
+
 ## 스탬프 도감 정렬 (2026-11-26)
 
 기존 본인 완료 기록과 등록 시각 및 지역 코드로 도감 표시를 계산한다. 서버 스키마·요청·권한 변경은 없다.
@@ -576,4 +608,24 @@ social_profile은 directory_listed를 반환하지 않으며 social_set_director
 
 `POST /rest/v1/rpc/edit_journal_record`는 인증 사용자의 완료 기록을 편집한다. 본문은 `record_id`(UUID), `fields`(title, content, start_date, end_date, visibility), 선택 `place`(작성 화면과 같은 대표 위치 필드)다. place를 생략하거나 null로 보내면 기존 location_id를 유지한다. 동일한 위치를 재전송해도 위치 행을 추가하지 않는다. 성공 응답에는 반환 데이터가 없다. 권한 밖의 기록이나 초안은 수정할 수 없으며 날짜·위치 제약 위반 시 전체 트랜잭션을 취소한다. 서버에 RPC가 준비되기 전에 배포한 클라이언트는 저장 오류를 표시하고 편집 입력을 보존한다. 배포 순서는 DB 마이그레이션 후 클라이언트다.
 
+`complete_profile_setup`의 반환값에 `first_completion`을 추가한다. 기존 행 잠금 안에서 최초 설정을 저장한 요청에만 true이고 동시 호출의 나머지 응답과 재시도는 false다.
+
 스탬프 미리보기는 번들 자산으로 표시하고, 획득 여부는 기존 본인 완료 기록 조회 결과를 사용한다.
+
+
+## 장소 검색과 사진 지도 선택 (2026-11-26)
+
+photon-location의 검색/역주소에서 address는 country/state/county/city/district/locality/street/housenumber를 보존한다. 한국 코드만 있고 국가명이 없으면 대한민국을 표시한다. name/place_name은 제공자가 반환한 명칭을 우선하고 역주소 좌표는 입력값을 유지한다.
+
+TourAPI 공개 명소 동기화는 KorService2/areaBasedList2의 contentTypeId=12, pageNo, numOfRows 및 서버 전용 serviceKey를 사용한다. 배포되는 필드는 식별자·명칭·주소·좌표·분류와 지역 코드다. 앱에서는 동봉된 목록을 읽는다.
+
+사진 묶음 확대는 기존 기록 좌표와 클라이언트 카메라만 사용한다.
+
+지도 탭 확대 횟수는 로컬 탐색 상태로 관리하며 서버로 전송하지 않는다.
+
+KorService2의 areaBasedList2 변경 시각, detailCommon2의 overview·firstimage 및 필요 시 detailImage2를 사용한다. 인증키는 수집기에만 전달한다.
+
+
+## MOAI 시험 계정 로그인
+
+MOAI 웹 로그인은 기존 Supabase Auth password grant를 사용한다. 서버 관리자가 설정한 user.app_metadata.moai_trial 값으로 시험 계정을 구분한다.

@@ -2558,3 +2558,98 @@ osm-test의 OSM 단일 MapLibre 지도·본인 방문색과 Photon 검색/역조
   - `vitest.sns.config.ts`
 
 | 2026-11-24 21:44 KST | 응 main 에 커밋푸쉬하고 운영 배포해줘 | 미획득 회색 도안과 획득 컬러 도안을 표시하는 스탬프 변경을 운영 웹앱 배포 대상으로 확정했다. | 변경 파일: `frontend/src/{StampCatalog.tsx,uiAssets.ts}`, `frontend/assets/ui/stamp-previews/*.png`, `scripts/build-stamp-previews.py`, `backend/tests/stamp-catalog.test.ts`, `frontend/e2e/social-travel.spec.ts`, `AGENTS.md`, `docs/{API_SPEC,JOURNAL_UPDATE,PRD,REQUIREMENT,TEST_CASE,TRD,prompts}.md` |
+
+## 2026-11-26 18:40 KST
+
+> branch를 refactor 로 스위치하고 main 브랜치를 refactor에 push하고 refactor에서 작업해줘
+> # 수정사항
+> 1. 주소자동 선택과 입력해서 선택했을 때, 주소를 요약하지말고 대한민국 OO시 세부주소, 건물 및 장소 명 이렇게 해줘.
+> 2. pothon으로 검색했을 때, 나오는 주소의 세부주소도 적혀있게해줘.
+> 3. 검색어의 오타가 있더라도 자동완성을 해줘
+> 4. 장소 검색 UI를 디자인 전문가로써 편하고 예쁜 UX로 만들어주고, 검색이 끝나면 검색바 바로 밑에 검색 결과가 나오게 해줘.
+> 5. 전국지도에서 특별시, 도나 그 지역의 사진을 선택했을 때, 해당 지역이 전체로 보이게 줌인 해주고, 숫자가 중첩된 사진을 누르면 다시 그 범위로 줌인 해줘.
+> 6. 전국지도의 세부타일 줌인 범위를 조금 늘려서 세부타일이 더 잘보이게 해줘.
+> 7. 웹앱에서 사진을 클릭하면 사진 정보가 안뜸. 해결
+> 8. 웹앱에서 지도 이동속도가 너무 빠름. 0.75로 늦추기
+> 9. 지도를 움직일 때, 깜빡거림이 있음. 해결가능하다면 해결
+> 10. 여수에서 찍은 사진이 있는데, 그 사진을 누르면 전라광주로 줌인되지않음
+>
+> pothon 검색문제가 여기서 작업할 수 없다면, oracle cloude 서버에서 어떤 작업을 해야하는지만 알려주고, 나머지 작업을 진행해줘
+
+> Implement the plan.
+
+결과: 최신 main에서 refactor를 동기화하고 Photon 상세주소·자동완성, 시도/군집 맞춤, 여수 이전 코드 해석과 웹 사진 선택, 750ms 이동 및 상세 타일 로딩 표시를 변경했다. 전용 Photon과 로컬 인증 HTTP 검색·역주소·저장, Chromium, 타입 및 웹·Android 번들을 확인했다. 운영 반영과 Android 실기기 검증은 별도다.
+
+변경 파일: `AGENTS.md`, `backend/supabase/functions/_shared/photon.ts`, `backend/tests/osm-photon.test.ts`, `backend/tests/photon.local.test.mjs`, `docs/API_SPEC.md`, `docs/OSM_TEST.md`, `docs/PRD.md`, `docs/REQUIREMENT.md`, `docs/TEST_CASE.md`, `docs/TRD.md`, `docs/prompts.md`, `frontend/e2e/photo-map.spec.ts`, `frontend/e2e/photon-autocomplete.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `frontend/screens/AppWorkspace.tsx`, `frontend/src/LocationPicker.tsx`, `frontend/src/SvgTravelMap.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/osmMapStyle.ts`, `frontend/src/regionalAssets.ts`
+
+## 2026-11-30 16:51 KST
+
+사용자 요청
+
+```text
+현재 여행가봥에 등록된 유저랑 사진을 모두 삭제할거야.
+초기화하고 다시 할거거든? CloudFlare 랑 supabase storage의 사진을 모두 없애고, db에서 유저 정보도 없애줘. 그리고 이제 최신 사진은 cloudflare s3에 쌓이도록하고, 용량이 9GB이상이 되면 일단 사진업로드가 안되게 막아.
+운영db에 바로 적용되게해줘
+```
+
+추가 확인에서 선택한 범위는 “여행 사진과 프로필 사진 모두”다.
+
+운영에서 기존 계정 12개·여행 기록 47개·등록 사진 119장과 두 저장소의 사진을 초기화했다. 비공개 R2에 여행·프로필 사진을 실제 저장하고 읽었고, 시험 자료까지 지운 후 계정·파일·예약 바이트 모두 0을 확인했다. 두 업로드 경로에 공용 9,000,000,000바이트 제한을 적용했다.
+
+변경 파일은 `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/R2_PHOTO_STORAGE.md`, `docs/prompts.md`, `backend/supabase/migrations/20261130073214_r2_photo_capacity.sql`, `backend/supabase/functions/_shared/r2.ts`, `backend/supabase/functions/_shared/r2-photo.ts`, `backend/supabase/functions/photo-upload/index.ts`, `backend/supabase/functions/profile-avatar/index.ts`, `backend/supabase/functions/profile-avatar-url/index.ts`, `backend/tests/r2-media.test.ts`다.
+
+## 2026-11-30 16:59 KST · 도감 타일 관리
+
+> 도감에서 타일로 보면 전체적으로 다 보여줘서, 한번에 확인하고, 한번에 설정이나 삭제를 할 수 있었으면 좋겠어. 아니면 이러한 설정은 my에서 하는게 나을까? 너가 판단해서 구현해줘.
+> 근데 타일로보면 현재 시간별로 나누니까, 시간별로 한눈에 파악할 수 있게해줘.
+> 지역을 선택하면 지역으로
+
+도감 타일의 기본 범위를 전체 기간으로 바꾸고 여행 시작 연월·지역별 묶음, 필터 결과와 묶음 전체 선택, 공개·비공개·삭제 및 대상 확인을 구현했다. 격리된 웹 테스트 계정에서 여러 페이지의 기록, 공개 범위 변경과 삭제 대상을 확인했다.
+
+변경 파일은 `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/FIGMA_WORKSPACE.md`, `docs/prompts.md`, `frontend/screens/AppWorkspace.tsx`, `frontend/src/RegionalArchive.tsx`, `frontend/src/PhotoBook.tsx`, `frontend/src/PhotoWall.tsx`, `frontend/src/Feedback.tsx`, `frontend/src/bulkJournal.ts`, `frontend/src/english.json`, `frontend/e2e/social-travel.spec.ts`, `backend/tests/album-bulk.test.ts`다.
+
+## 2026-11-30 19:19 KST · 지도 탭 복귀 속도
+
+> 현재 지도가 엄청 무겁고 느린거 같은데, 왜그런거야? 예전처럼 빠르지가 않은 거 같아
+
+이전 메인의 레이아웃 완료 시점과 현재 지도의 실제 윤곽 렌더 시점을 비교하고, 탭을 오갈 때 재시작하던 MapLibre 워커를 재사용했다. 오류 복구 및 유휴 워커 해제를 확인했다. 도형·타일·사진 핀의 표현과 첫 준비 조건은 유지했다. 390px와 1280px에서 복귀 중앙값은 723→492ms, 828→614ms였다.
+
+변경 파일은 `frontend/src/TileSurface.web.tsx`, `frontend/e2e/static-web.spec.ts`, `frontend/e2e/mascot.spec.ts`, `docs/TRD.md`, `docs/TEST_CASE.md`, `docs/prompts.md`다.
+
+## 2026-11-30 20:31 KST · 지도 이동과 해안선
+
+> [Image #1] 아직 느리니까, 맵을 이동하는 속도를 빠르게 하든 빠르게 바꿔줘. 그리고 사진이 하나라도 클릭하면 거기 세부타일이 보일정도만큼 적당히 확대해줘. 현재 중첩된 사진을 클릭했을때, 확대하는 범위만큼.
+> 그리고 현재 사진을 보면 끝선이 엄청 지저분한데, 선을 두껍게하지말고, 현재 선 굵기와 색을 유지한채로 지도 모형에 딱맞춰서 테두리를 만들어줘. 작은 섬같은 경우에는 안해도되
+>
+> /feedback 실제로 느리더라도 느리지않아보이는 효과를 넣어줘.
+
+지도 탭의 단일 여행 사진은 한 번 눌러 대표 위치의 일반 도로로 확대하며 동시에 요약을 연다. 카메라는 초반이 빠른 300ms 전환을 사용하고, 같은 배율로 이동할 때 사진을 다시 군집화하지 않는다. 상세 타일이 도착한 곳부터 육지와 같은 면으로 테두리를 그려 해안의 이중선을 제거했다. 웹 카메라 측정·해안 픽셀 대조·격리 Local 사진 입력을 확인했다.
+
+변경 파일은 `frontend/src/SvgTravelMap.tsx`, `frontend/src/osmMapStyle.ts`, `frontend/scripts/build-osm-tiles.mjs`, `frontend/src/data/maps/osm-version.json`, `frontend/public/boundary-tiles/osm-*`, `backend/tests/osm-photon.test.ts`, `frontend/e2e/photo-map.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `frontend/e2e/social-travel.spec.ts`, `AGENTS.md`, `docs/FIGMA_WORKSPACE.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/prompts.md`다.
+
+## 2026-11-30 21:18 KST · 운영·로컬 지도 속도 비교와 웹 지도 준비
+
+> https://mytraveldex-app.pages.dev/map 현재 메인브랜치인 해당 링크에서의 지도 속도차이랑 현재 로컬 속도차이를 봐줘.
+> 둘다 약간 버벅거림이 있는데, 특수효과나 미리 앱 시작부터 지도 로드를 해서 버벅거림없이 구현하고 싶은데
+
+운영과 8003의 실제 지도에서 첫 진입, 홈에서 열기, 재진입과 연속 확대·이동을 비교했다. 홈·로그인의 유휴 시간에 공개 지형을 그려 같은 캔버스를 지도 탭에 연결하고, 고밀도 배경의 그리기 비용과 같은 프레임의 휠 갱신을 줄였다. 8003에서 홈을 보고 지도를 눌러 실제 지형이 보일 때까지의 중앙값은 390px에서 1779→284ms, 1280px에서 1852→344ms였다.
+
+변경 파일은 `frontend/screens/AppWorkspace.tsx`, `frontend/src/registerApp.web.tsx`, `frontend/src/TravelMap.web.tsx`, `frontend/src/TravelMap.tsx`, `frontend/src/SvgTravelMap.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/TileSurface.types.ts`, `frontend/src/webAtlas.ts`, `frontend/e2e/mascot.spec.ts`, `frontend/e2e/static-web.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/FIGMA_WORKSPACE.md`, `docs/TEST_CASE.md`, `docs/prompts.md`다.
+
+## 2026-11-30 21:56 KST · 큰 도 전체에서 시군구 경계와 광역 지형 표시
+
+> 현재 작은 특별시들은 클릭하면 줌인이 많이되서 세부타일과 시군구 구역이 보이는데, 큰 도들은 눌러도 세부타일이 안보여. 세부타일 줌인 범위를 낮춰줘. 목표는 가장 큰 지역을 클릭했을때, 세부타일이 보이고 시군구가 보이는 범위까지.
+> 그리고 특별시/도로 이동하는 속도를 0.75로 해줘.
+
+시·도 선택을 0.75초로 맞추고 국내 상세 단계에서 OSM 시군구 경계와 큰 강·호수·공원을 줌 5부터 표시했다. 실제 8003에서 강원·경북을 한 번 선택해 도 전체와 세부 지형, 전국 복귀를 확인했다. 전국 첫 광역 타일 요청은 0건이었다.
+
+변경 파일은 `frontend/src/SvgTravelMap.tsx`, `frontend/src/TileSurface.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/TileSurface.types.ts`, `frontend/src/webAtlas.ts`, `frontend/src/osmMapStyle.ts`, `frontend/src/data/maps/osm-regional-version.json`, `frontend/public/boundary-tiles/regional-df9954ade84e/`의 XYZ 59개, `scripts/build-osm-regional-overview.py`, `frontend/e2e/map-fixture.ts`, `frontend/e2e/photo-map.spec.ts`, `frontend/e2e/simple-map.spec.ts`, `backend/tests/osm-photon.test.ts`, `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/FIGMA_WORKSPACE.md`, `docs/OSM_TEST.md`, `docs/prompts.md`다.
+
+## 2026-11-30 22:04 KST · 기존 지도 줌 범위 복원
+
+> 으 역시 디자인이 별로야. git 기록에서 지도 줌인 범위만 다시 롤백해줘.
+> 기존 지도 범위로
+
+`a54640f`의 지도 표시 배율과 타일 자료로 복원했다. 강원·경북을 선택하면 도 전체가 보이고 직접 확대하면 시군구 타일을 읽는다. 시·도 이동은 0.75초다.
+
+변경 파일은 `frontend/src/osmMapStyle.ts`, `frontend/src/TileSurface.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/TileSurface.types.ts`, `frontend/src/webAtlas.ts`, `frontend/src/SvgTravelMap.tsx`, `frontend/e2e/map-fixture.ts`, `frontend/e2e/simple-map.spec.ts`, `backend/tests/osm-photon.test.ts`, 삭제한 `frontend/src/data/maps/osm-regional-version.json`, `frontend/public/boundary-tiles/regional-df9954ade84e/`의 59개 XYZ와 `scripts/build-osm-regional-overview.py`, `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/FIGMA_WORKSPACE.md`, `docs/OSM_TEST.md`, `docs/prompts.md`다.

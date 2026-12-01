@@ -1,9 +1,12 @@
 import {t} from './translate';
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Easing, Pressable, StyleSheet, View} from 'react-native';
+import {Animated, Easing, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import Svg, {Circle, G, Path} from 'react-native-svg';
 import {useReducedMotion} from './Feedback';
 import Text from './FontText';
+import TravelSheet from './TravelSheet';
+import {useThemeColors} from './ThemeContext';
+import {JournalIcon} from './Journal';
 import MascotArt, {companions, CompanionPortrait, type Companion} from './MascotArt';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -13,7 +16,8 @@ const ink = '#48382D';
 const preferenceKey = 'home.mascot';
 const choices = Object.keys(companions) as Companion[];
 
-export default function TravelMascot() {
+export default function TravelMascot({compact=false}:{compact?:boolean}={}) {
+  const [open,setOpen]=useState(false),c=useThemeColors();
   const reduced = useReducedMotion();
   const [motion] = useState(() => ({idle:new Animated.Value(0), wave:new Animated.Value(0), photo:new Animated.Value(0), hop:new Animated.Value(0)}));
   const {idle,wave,photo,hop} = motion;
@@ -51,9 +55,9 @@ export default function TravelMascot() {
     const breathing = Animated.loop(Animated.timing(idle,{
       toValue:1, duration:5400, easing:Easing.linear, isInteraction:false, useNativeDriver:true,
     }));
-    if (!reduced) breathing.start();
+    if (!reduced && (!compact||open)) breathing.start();
     return () => {breathing.stop(); playing.current?.stop();};
-  },[reduced,idle,wave,photo,hop]);
+  },[reduced,idle,wave,photo,hop,compact,open]);
 
   function play(trick:Trick) {
     playing.current?.stop();
@@ -76,7 +80,7 @@ export default function TravelMascot() {
   const caption = reaction==='photo' ? t('찰칵! 렌즈를 봐요.') : reaction==='hop' ? t('폴짝! 출발할 준비 됐어요.') :
     reaction==='wave' ? t('반가워요, 여행자님!') : t(companions[companion].name);
 
-  return <View>
+  const stage=<View>
     <View testID="mascot-stage" style={styles.card}>
       <Pressable testID="travel-squirrel" accessibilityRole="button" accessibilityLabel={t(companions[companion].name)+t('에게 인사하기')}
         accessibilityHint={t("누르면 손을 흔들어요")}
@@ -109,6 +113,12 @@ export default function TravelMascot() {
       </View>
     </View>
   </View>;
+  if(!compact)return stage;
+  return <><Pressable accessibilityRole="button" accessibilityLabel={t('나의 여행 동행')} onPress={()=>setOpen(true)} style={{minHeight:68,flexDirection:'row',alignItems:'center',gap:14}}>
+    <View style={{width:52,height:52}}><CompanionPortrait kind={companion}/></View>
+    <View style={{flex:1}}><Text style={{color:c.ink,fontSize:17,fontWeight:'700'}}>{t(companions[companion].name)}</Text><Text style={{color:c.muted,fontSize:13}}>{t('나의 여행 동행')}</Text></View>
+    <JournalIcon name="next" size={17}/>
+  </Pressable>{open&&<TravelSheet title={t('나의 여행 동행')} onClose={()=>setOpen(false)}><ScrollView>{stage}</ScrollView></TravelSheet>}</>;
 }
 
 const styles = StyleSheet.create({
