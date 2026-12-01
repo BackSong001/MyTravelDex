@@ -4,11 +4,11 @@
 
 ## 검수와 발행
 
-후보에서 여행사 유치 인센티브·주민 전용 사업을 제외하고 누가 신청하는지 확인한다. 방문객 자격, 사전 승인, 사용처와 최소 지출, 지급 수단, 조기 마감 공지를 비교한다. 각 항목의 checkedAt은 실제 사람이 마지막으로 확인한 시간이다. 목록 수집 시각으로 이를 갱신하지 않는다. 승인한 문구는 frontend/public/benefits.json에 기록한다. 날짜 변경·접수 중지는 원문 확인 후 수정해 배포하며 조기 마감은 closedAt을 기록한다. 한 회차에 고정된 고유 ID를 사용한다. 기관 로고·사진과 신청자 정보를 복제하지 않는다.
+후보에서 여행사 유치 인센티브·주민 전용 사업을 제외하고 누가 신청하는지 확인한다. 방문객 자격, 사전 승인, 사용처와 최소 지출, 지급 수단, 조기 마감 공지를 비교한다. 각 항목의 checkedAt은 실제 사람이 마지막으로 확인한 시간이다. 목록 수집 시각으로 이를 갱신하지 않는다. 승인한 문구는 frontend/public/benefits.json에 기록한다. 날짜 변경·접수 중지는 원문 확인 후 수정해 배포하며 조기 마감은 closedAt을 기록한다. 한 회차에 고정된 고유 ID를 사용한다. 참여 명소는 주관기관 지정 목록과 TourAPI 주소·좌표를 함께 검수한다. 한국관광공사 사진 원문과 이용 유형을 뒷면에 표시한다. 제3유형은 원본 파일을 그대로 보관하고 전체 사진을 표시한다.
 
 ## 4주 시범
 
-무료 공고는 ‘지역 혜택’과 주관기관을 표시한다. 유료 계약이 있으면 ‘광고’ 옆에 광고주 이름을 표시하고 주관기관도 따로 적어 누가 혜택을 지급하는지 알 수 있게 한다.
+무료 공고는 ‘이벤트 · 지역 홍보’로 표시하고 뒷면에 주관기관을 적는다. 발견 첫 자리에서 명소를 넘길 수 있다. 지도는 전국에서 티켓과 해당 시군구 선을 기본 표시한다. 유료 계약이 있으면 ‘광고’ 옆에 광고주 이름을 표시하고 주관기관도 따로 적어 누가 혜택을 지급하는지 알 수 있게 한다.
 
 종료한 회차의 ID와 지역 정보는 집계 보고를 위해 카탈로그에 보관한다. 다음 회차에 새 ID를 발급하면 지난 회차의 노출·클릭과 구분해 조회할 수 있다.
 
@@ -32,7 +32,7 @@ npx wrangler pages dev /tmp/traveldex-benefits-web --ip 127.0.0.1 --port 8792 --
 ```bash
 node --test scripts/benefits/*.test.mjs
 npx vitest run backend/tests/regional-benefits.test.ts
-FEEDBACK_WEB_URL=http://127.0.0.1:8792 npx playwright test -c playwright.sns.config.ts -g '지역 혜택|TC-BM'
+FEEDBACK_WEB_URL=http://127.0.0.1:8792 npx playwright test -c playwright.sns.config.ts -g '지역 혜택|TC-BM|공개 목록 오류 재시도'
 node scripts/benefits/report.mjs 2026-12-01 > /tmp/traveldex-benefit-report.sql
 npx wrangler d1 execute BENEFIT_METRICS --config scripts/benefits/wrangler.jsonc --local --persist-to /tmp/traveldex-benefits-state --file /tmp/traveldex-benefit-report.sql
 ```
@@ -40,3 +40,7 @@ npx wrangler d1 execute BENEFIT_METRICS --config scripts/benefits/wrangler.jsonc
 실제 시범을 시작할 때 웹앱의 Cloudflare Pages 프로덕션 프로젝트에 전용 D1을 BENEFIT_METRICS로 바인딩하고 metrics.sql을 적용한다. 미리보기와 운영의 DB를 분리한다. 로컬 설정의 0000… ID는 로컬 실행에만 쓴다. 공개 집계 응답은 카운트나 보고서를 반환하지 않는다. 공식 링크의 클릭은 앱이 공식 페이지를 열도록 요청한 횟수다. 앱의 집계에는 쿠키·계정·IP·좌표를 쓰지 않으므로 사람 수나 자동화된 요청 여부는 판별할 수 없다. 운영 전 플랫폼 측 요청 제한과 비용 알림을 확인한다. 현재 지자체·관광재단과 유료 계약은 체결되지 않았다.
 
 거창의 12월 16일은 종료 시각을 명시하지 않은 접수 기한이고 경남 고성의 12월 13일은 18시 마감이다. 잔여 예산과 지역별 예외 및 인정 영수증은 주관기관이 판단한다. [거창 3차 공고](https://geochangtour.kr/notice/23) · [거창 참여 조건](https://geochangtour.kr/content/participation_info) · [경남 고성 4차 안내](https://www.healinggoseong.kr/apply-info.html)
+
+## 지정 관광지와 사진 출처
+
+거창 수승대(127696)와 거창창포원(2755874)은 거창 지정 관광지, 상족암군립공원(126232)과 당항포관광지(126142)는 경남 고성 지정 관광지다. 좌표·대표 주소와 사진은 한국관광공사 국문 관광정보의 같은 contentid를 대조했다. 개별 사진 원문은 공개 카탈로그의 source에 있다. 상족암 사진은 공공누리 제3유형 원본 JPEG, 나머지는 제1유형 WebP다. [거창 지정 목록](https://www.geochangtour.kr/intro/1) · [고성 지정 목록](https://www.healinggoseong.kr/travel-theme.html) · [제1유형](https://www.kogl.or.kr/info/licenseType1.do) · [제3유형](https://www.kogl.or.kr/info/licenseType3.do)

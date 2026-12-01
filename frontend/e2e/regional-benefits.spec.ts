@@ -57,75 +57,73 @@ async function readableLines(text:Locator){
  expect(lines.length).toBeGreaterThan(1);
  for(let i=1;i<lines.length;i++)expect(lines[i].top).toBeGreaterThanOrEqual(lines[i-1].bottom-1);
 }
-async function selectRegion(page:Page,name:string){
- const canvas=page.getByTestId('svg-map-canvas');await expect(canvas).toBeVisible();await expect(page.getByLabel('지도 준비 중')).toHaveCount(0);await canvas.focus();await canvas.press('Enter');
- await page.getByRole('button',{name:new RegExp('^'+name+' ·')}).first().click();
-}
+const featured=(p:Page)=>p.getByTestId('featured-event');
+const sheet=(p:Page)=>p.getByTestId('map-event-sheet');
+const toggle=(p:Page)=>p.getByRole('switch',{name:'이벤트 표시'});
+const pins=(p:Page)=>p.locator('g[id^="event-pin-"]');
+const official=(area:Locator)=>area.getByRole('link',{name:/공식 안내 보기|다시 시도/});
+async function mapReady(page:Page){await expect(page.getByTestId('svg-map-canvas')).toBeVisible();await expect(page.getByLabel('지도 준비 중')).toHaveCount(0);}
 for(const width of [320,390,1280]){
- test('지역 혜택 · 발견 및 지도 외부 이동과 복귀 '+width,async({page,context})=>{
-  await page.setViewportSize({width,height:width===1280?900:844});await guest(page);
-  const settleMap=observeTiles(page);
-  await context.route(/^https:\/\/(geochangtour\.kr|www\.healinggoseong\.kr)\//,r=>r.fulfill({body:'공식 안내 시험',contentType:'text/plain'}));
+ test('지역 혜택 · 발견 첫 명소에서 같은 지도 티켓과 공고까지 '+width,async({page,context},info)=>{
+  await page.setViewportSize({width,height:width===1280?900:844});await guest(page,width===390?0:7);
+  const settle=observeTiles(page);
   const events:{id:string;placement:string;kind:string}[]=[];
   page.on('response',r=>{if(r.url().endsWith('/api/benefit-events')&&r.status()===204)events.push(r.request().postDataJSON());});
-  await page.goto('/feed');
-  const card=page.locator('[data-testid^="benefit-feed-"]');await expect(card).toHaveCount(1);
-  await expect(card).toContainText('지역 혜택 ·');await expect(card).not.toContainText('광고');
-  await expect(page.getByTestId('feed-record-'+records[5].id)).toHaveCount(1);
-  expect(await card.evaluate((e,id)=>!!(document.querySelector('[data-testid="feed-record-'+id+'"]')!.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),records[5].id)).toBe(true);
-  await card.scrollIntoViewIfNeeded();await expect.poll(()=>events.filter(e=>e.placement==='feed'&&e.kind==='impression').length).toBe(1);
-  const link=card.getByRole('link');await link.focus();
-  const popup=context.waitForEvent('page');await link.press('Enter');const official=await popup;await official.waitForURL(/^https:\/\/(geochangtour\.kr|www\.healinggoseong\.kr)\//);
-  expect(catalog.some(b=>b.url===official.url())).toBe(true);expect(await official.evaluate(()=>window.opener===null)).toBe(true);await official.close();
-  await expect(link).toBeFocused();await expect.poll(()=>events.filter(e=>e.placement==='feed'&&e.kind==='click').length).toBe(1);
-  await expect.poll(()=>page.locator('[data-testid^="feed-record-"] img[src*="/test-benefit-photos/"]').evaluateAll(imgs=>imgs.filter(img=>(img as HTMLImageElement).naturalWidth>0).length)).toBeGreaterThanOrEqual(2);
-  await card.evaluate(e=>e.scrollIntoView({block:'center'}));
-  await expect.poll(()=>page.getByTestId('feed-record-'+records[6].id).locator('img[src*="/test-benefit-photos/"]').evaluateAll(imgs=>imgs.some(img=>(img as HTMLImageElement).naturalWidth>0))).toBe(true);
-  await page.screenshot({path:test.info().outputPath('feed-context-'+width+'.png')});
-  await card.screenshot({path:test.info().outputPath('feed-'+width+'.png')});
-  await page.getByRole('tab',{name:'지도',exact:true}).click();
-  await expect(page.getByTestId('map-benefits-trigger')).toHaveCount(0);
-  await selectRegion(page,'경상남도');
-  const trigger=page.getByRole('button',{name:'지역 혜택 2개'});await trigger.focus();await settleMap();
-  await page.screenshot({path:test.info().outputPath('map-before-'+width+'.png')});await trigger.press('Enter');
-  const sheet=page.getByTestId('map-benefit-sheet');await expect(sheet.getByRole('heading',{name:'경상남도 지역 혜택'})).toBeVisible();
-  await expect(sheet.getByRole('link')).toHaveCount(2);
-  const goseong=sheet.getByTestId('benefit-map-goseong-gn-2026-winter');
-  await expect(goseong).toContainText('18:00');await expect(goseong).toContainText('고성·창원');
-  await expect(sheet.getByTestId('benefit-map-geochang-2026-winter')).not.toContainText('23:59');
-  expect(await sheet.evaluate(e=>e.scrollWidth<=window.innerWidth)).toBe(true);
-  await page.screenshot({path:test.info().outputPath('map-'+width+'.png')});
-  const officialMap=context.waitForEvent('page');await goseong.getByRole('link').click();const out=await officialMap;await out.waitForURL(catalog[1].url);expect(out.url()).toBe(catalog[1].url);await out.close();
-  await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);await expect(trigger).toBeFocused();
-  await page.screenshot({path:test.info().outputPath('map-after-'+width+'.png')});
-  await selectRegion(page,'서울특별시');await page.getByRole('button',{name:'지역 혜택 0개'}).click();
-  await expect(page.getByText('현재 안내 중인 혜택이 없어요')).toBeVisible();
-  expect(events.filter(e=>e.placement==='feed'&&e.kind==='impression')).toHaveLength(1);
+  await context.route(/^https:\/\/(geochangtour\.kr|www\.healinggoseong\.kr)\//,r=>r.fulfill({contentType:'text/plain',body:'official'}));
+  await page.goto('/feed');const card=featured(page);
+  await expect(card.getByRole('heading')).toHaveText('거창 수승대');
+  await expect(card.getByText('여행 뒤 경비 환급',{exact:true})).toBeVisible();
+  await expect(card).toContainText('이벤트 · 지역 홍보');
+  await expect(page.getByRole('progressbar',{name:'여행가봥 시작 중'})).toHaveCount(0);
+  await expect.poll(()=>card.locator('img').evaluateAll(imgs=>imgs.some(i=>(i as HTMLImageElement).naturalWidth>500))).toBe(true);
+  if(width!==390){const post=page.getByTestId('feed-record-'+records[0].id);await expect(post).toBeAttached();expect(await post.evaluate(el=>!!(document.querySelector('[data-testid="featured-event"]')!.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);}
+  if(width===390)await expect(page.getByText('아직 공개된 여행 사진이 없어요.')).toBeVisible();
+  await page.screenshot({path:info.outputPath('featured-'+width+'.png')});
+  await expect.poll(()=>events.some(e=>e.id===catalog[0].id&&e.kind==='impression'&&e.placement==='feed')).toBe(true);
+  await card.getByRole('button',{name:'다음 명소'}).click();await expect(card.getByRole('heading')).toHaveText('상족암군립공원');
+  await card.getByRole('button',{name:'상족암군립공원 · 혜택 보기'}).click();
+  await expect(card).toContainText('모바일 고성사랑상품권으로 환급');await expect(card).toContainText('18:00');
+  if(width===1280){await expect(card.getByText('이벤트 · 지역 홍보',{exact:true})).toHaveCount(1);await expect.poll(()=>card.getByRole('img',{name:'상족암군립공원'}).evaluate((e:any)=>e.complete&&e.naturalWidth)).toBeGreaterThan(500);}
+  await page.screenshot({path:info.outputPath('reverse-'+width+'.png')});
+  const link=official(card);await link.focus();const opened=context.waitForEvent('page');await link.press('Enter');
+  const popup=await opened;await popup.waitForURL(catalog[1].url);expect(await popup.evaluate(()=>window.opener===null)).toBe(true);await popup.close();
+  await expect(link).toBeFocused();await expect.poll(()=>events.some(e=>e.id===catalog[1].id&&e.kind==='click')).toBe(true);
+  await card.getByRole('button',{name:'지도에서 보기',exact:true}).click();await mapReady(page);
+  await expect(sheet(page)).toContainText('상족암군립공원');await expect(official(sheet(page))).toHaveAttribute('href',catalog[1].url);
+  await settle();await page.screenshot({path:info.outputPath('detail-'+width+'.png')});
+  await page.keyboard.press('Escape');await expect(sheet(page)).toHaveCount(0);
+  const pin=page.getByTestId('event-pin-'+catalog[1].id+'-126232');await expect(pin).toBeFocused();
+  await page.getByRole('tab',{name:'피드',exact:true}).click();await expect(featured(page)).toContainText('상족암군립공원');await expect(official(featured(page))).toBeVisible();
  });
 }
-test('TC-BM-002 6건에는 빈 광고 칸과 카탈로그 요청이 없다',async({page})=>{
- await guest(page,6);let reads=0;page.on('request',r=>{if(r.url().endsWith('/benefits.json'))reads++;});
- await page.goto('/feed');await expect(page.getByTestId('feed-record-'+records[5].id)).toBeVisible();
- await expect(page.locator('[data-testid^="benefit-feed-"]')).toHaveCount(0);expect(reads).toBe(0);
+test('TC-BM-002 전국 티켓 한 번 선택, 시군구·기기 설정과 일시 보기',async({page},info)=>{
+ await guest(page);let reads=0;page.on('request',r=>{if(r.url().endsWith('/benefits.json'))reads++;});
+ await page.goto('/map');await mapReady(page);await expect(toggle(page)).toBeChecked();await expect(page.locator('[data-testid^="event-district-"]')).toHaveCount(2);
+ const group=pins(page).filter({has:page.locator('text')}).first();await expect(group).toBeVisible();
+ const canvas=page.getByTestId('svg-map-canvas'),g=await group.boundingBox();if(!g)throw Error('Missing group');
+ const transform=await group.getAttribute('transform'),groupId=await group.getAttribute('id');
+ await page.screenshot({path:info.outputPath('national.png')});
+ await page.mouse.click(g.x+g.width/2,g.y+g.height/2);const listing=sheet(page);
+ await expect(listing.getByRole('button',{name:'닫기'})).toBeVisible();await expect(listing.getByRole('heading',{name:'이벤트 명소'})).toBeVisible();
+ await page.screenshot({path:info.outputPath('group.png')});
+ await listing.getByRole('button').filter({hasText:/거창|상족암|당항포/}).first().click();await expect(official(listing)).toBeVisible();
+ await page.keyboard.press('Escape');await expect(listing).toHaveCount(0);await expect(page.locator('[id="'+groupId+'"]')).toBeFocused();expect(await group.getAttribute('transform')).toBe(transform);
+ const box=await canvas.boundingBox();if(!box)throw Error('Missing map');
+ await page.mouse.move(box.x+80,box.y+140);await page.mouse.down();await page.mouse.move(box.x+110,box.y+160,{steps:5});await page.mouse.up();await page.mouse.wheel(0,-120);expect(reads).toBe(1);
+ await toggle(page).click();await expect(pins(page)).toHaveCount(0);await expect(page.locator('[data-testid^="event-district-"]')).toHaveCount(0);
+ await page.reload();await mapReady(page);await expect(toggle(page)).not.toBeChecked();await expect(pins(page)).toHaveCount(0);
+ await page.getByRole('tab',{name:'피드',exact:true}).click();await featured(page).getByRole('button',{name:'혜택 보기',exact:true}).click();
+ await featured(page).getByRole('button',{name:'지도에서 보기'}).click();await expect(official(sheet(page))).toBeVisible();
+ await expect(pins(page)).toHaveCount(1);await page.keyboard.press('Escape');await expect(toggle(page)).not.toBeChecked();await expect(pins(page)).toHaveCount(0);
 });
-test('TC-BM-002 지도에서 지연·실패와 재시도, 열린 공고의 조기 종료',async({page})=>{
- await guest(page);let count=0,release!:()=>void;const pending=new Promise<void>(r=>release=r);
- await page.route('**/benefits.json',async route=>{count++;if(count===1){await pending;return route.fulfill({status:503,body:'Unavailable'});}
-  return route.fulfill({json:count===2?catalog:catalog.map(b=>({...b,closedAt:'2026-12-01T14:00:00+09:00'}))});});
- await page.goto('/map');await selectRegion(page,'경상남도');
- const trigger=page.getByTestId('map-benefits-trigger'),canvas=page.getByTestId('svg-map-canvas');
- await expect(trigger).toBeVisible();
- const rect=await canvas.boundingBox();if(!rect)throw Error('Missing map');
- await page.mouse.move(rect.x+rect.width*.5,rect.y+rect.height*.5);await page.mouse.down();await page.mouse.move(rect.x+rect.width*.5+35,rect.y+rect.height*.5,{steps:5});await page.mouse.up();await page.mouse.wheel(0,-120);
- expect(count).toBe(1);await trigger.click();await expect(page.getByText('지역 혜택을 확인하고 있어요.')).toBeVisible();release();
- await expect(page.getByText('지역 혜택을 불러오지 못했어요.')).toBeVisible();await expect(page.getByText('현재 안내 중인 혜택이 없어요')).toHaveCount(0);
- await page.getByRole('button',{name:'다시 시도',exact:true}).click();
- const sheet=page.getByTestId('map-benefit-sheet');await expect(sheet.getByRole('link')).toHaveCount(2);
+test('TC-BM-002 지도 실패 재시도 및 조회 중 회차 철회',async({page})=>{
+ await guest(page);let count=0;
+ await page.route('**/benefits.json',r=>{count++;return count===1?r.fulfill({status:503,body:'offline'}):r.fulfill({json:count===2?[{...catalog[0],venues:[catalog[0].venues[0]]}]:[]});});
+ await page.goto('/map');await mapReady(page);await page.getByRole('button',{name:/지역 혜택을 불러오지 못했어요.*다시 시도/}).click();
+ const pin=pins(page).first();await pin.focus();await pin.press('Enter');await expect(official(sheet(page))).toBeVisible();
  await page.clock.setFixedTime(new Date(time.getTime()+120000));await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
- await expect(sheet.getByText('신청 마감',{exact:true})).toHaveCount(2);
- await expect(sheet.getByRole('link')).toHaveCount(2);await page.keyboard.press('Escape');await expect(trigger).toHaveAccessibleName('지역 혜택 0개');
+ await expect(sheet(page)).toContainText('현재 안내 중인 혜택이 없어요');await expect(official(sheet(page))).toHaveCount(0);await page.keyboard.press('Escape');await expect(pins(page)).toHaveCount(0);
 });
-
 test('TC-BM-003 노출은 절반 이상 연속 1초, 링크는 실패 후 키보드 재시도',async({page,context})=>{
  await page.setViewportSize({width:390,height:844});await guest(page,12);
  await page.addInitScript(()=>{
@@ -135,14 +133,14 @@ test('TC-BM-003 노출은 절반 이상 연속 1초, 링크는 실패 후 키보
  await page.route('**/benefits.json',r=>r.fulfill({json:[{...catalog[0],sponsor:'시험 관광재단',availability:'verify',checkedAt:'2026-11-29T09:00:00+09:00'}]}));
  await context.route('https://geochangtour.kr/**',r=>r.fulfill({body:'official'}));
  const events:string[]=[];page.on('response',r=>{if(r.url().endsWith('/api/benefit-events')&&r.status()===204)events.push(r.request().postDataJSON().kind);});
- await page.goto('/feed');const card=page.getByTestId('benefit-feed-'+catalog[0].id),list=page.getByTestId('social-feed');
- await expect(card).toContainText('광고 · 시험 관광재단');await expect(card).toContainText('공식 안내에서 접수 여부 확인');
- await expect(card.getByText('주관 · '+catalog[0].issuer,{exact:true})).toBeVisible();
+ await page.goto('/feed');const card=featured(page),list=page.getByTestId('social-feed');
+ await expect(card).toContainText('광고 · 시험 관광재단');await expect(card.getByRole('button',{name:'혜택 보기',exact:true})).toBeVisible();
+
  await card.evaluate(e=>{new IntersectionObserver(([entry])=>e.setAttribute('data-visible',String(entry.intersectionRatio)),{threshold:[0,.3,.45,.5,.6,.75,1]}).observe(e);});
  async function expose(ratio:number){
   await list.evaluate((el,{id,ratio})=>{
-   const rect=document.querySelector('[data-testid="benefit-feed-'+id+'"]')!.getBoundingClientRect();
-   el.scrollTop+=rect.top-el.getBoundingClientRect().bottom+rect.height*ratio;
+   const rect=document.querySelector('[data-testid="featured-event"]')!.getBoundingClientRect();
+   el.scrollTop+=rect.bottom-el.getBoundingClientRect().top-rect.height*ratio;
   },{id:catalog[0].id,ratio});
  }
  await expose(.4);await expect.poll(async()=>Number(await card.getAttribute('data-visible'))).toBeLessThan(.5);
@@ -152,9 +150,10 @@ test('TC-BM-003 노출은 절반 이상 연속 1초, 링크는 실패 후 키보
  await page.waitForTimeout(1100);expect(events).toEqual([]);
  await expose(.8);await expect.poll(()=>events).toEqual(['impression']);await expose(.1);await card.scrollIntoViewIfNeeded();
  await card.screenshot({path:test.info().outputPath('sponsored-390.png')});
- const link=card.getByRole('link');await link.focus();await link.press('Enter');
+ await card.getByRole('button',{name:'혜택 보기',exact:true}).click();await expect(card).toContainText('공식 안내에서 접수 여부 확인');await expect(card).toContainText('주관 · '+catalog[0].issuer);
+ const link=official(card);await link.focus();await link.press('Enter');
  await expect(card.getByText('공식 안내를 열지 못했어요.')).toBeVisible();expect(events).toEqual(['impression']);
- const opened=context.waitForEvent('page');await link.press('Enter');const official=await opened;await official.waitForURL(catalog[0].url);await official.close();
+ const opened=context.waitForEvent('page');await link.press('Enter');const popup=await opened;await popup.waitForURL(catalog[0].url);await popup.close();
  await expect(link).toBeFocused();await expect.poll(()=>events).toEqual(['impression','click']);
 });
 test('TC-BM-002 느린 카탈로그에서도 피드를 끝까지 내려 다음 공개 여행을 읽는다',async({page})=>{
@@ -165,7 +164,7 @@ test('TC-BM-002 느린 카탈로그에서도 피드를 끝까지 내려 다음 �
   await expect(page.getByTestId('feed-record-'+records[6].id)).toBeAttached();
   await list.hover();await page.mouse.wheel(0,20000);
   await expect(page.getByTestId('feed-record-'+records[11].id)).toBeAttached();
-  await expect(page.locator('[data-testid^="benefit-feed-"]')).toHaveCount(0);
+  await expect(featured(page)).toHaveCount(0);
  }finally{release();}
 });
 test('TC-BM-002 320 큰 글씨 다크 모드에서도 신청 기한과 링크를 읽고 닫는다',async({baseURL},info)=>{
@@ -174,23 +173,101 @@ test('TC-BM-002 320 큰 글씨 다크 모드에서도 신청 기한과 링크를
   const page=await browser.newPage({baseURL,viewport:{width:320,height:690},reducedMotion:'reduce'});
   await page.addInitScript(()=>{localStorage.setItem('journal.theme','dark');});
   await guest(page);await page.goto('/feed');
-  const card=page.locator('[data-testid^="benefit-feed-"]');await expect(card).toBeAttached();
+  const card=featured(page);await expect(card).toBeAttached();
   await expect(page.getByRole('progressbar',{name:'여행가봥 시작 중'})).toHaveCount(0);
   await card.getByRole('heading').scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath('feed-320-large-top.png')});
-  await readableLines(card.getByText(/인정 경비/));
-  await card.getByRole('link').scrollIntoViewIfNeeded();
-  await expect(card.getByRole('link')).toBeInViewport();
+  await card.getByRole('button',{name:'혜택 보기',exact:true}).click();
+  for(const value of [catalog[0].summary,catalog[0].conditions])await readableLines(card.getByText(value,{exact:true}));
+  await official(card).scrollIntoViewIfNeeded();
+  await expect(official(card)).toBeInViewport();
   expect(await card.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
   await page.screenshot({path:info.outputPath('feed-320-large-dark.png')});
-  await page.getByRole('tab',{name:'지도',exact:true}).click();await selectRegion(page,'경상남도');
-  const trigger=page.getByTestId('map-benefits-trigger');await trigger.focus();await trigger.press('Enter');
-  const sheet=page.getByTestId('map-benefit-sheet'),last=sheet.getByRole('link').last();await last.scrollIntoViewIfNeeded();await last.focus();
-  await expect(sheet.getByTestId('travel-sheet')).toHaveCSS('background-color','rgb(34, 37, 38)');
-  await readableLines(sheet.getByText(/인정 경비/).last());
+  await card.getByRole('button',{name:'지도에서 보기'}).click();await mapReady(page);
+  const panel=sheet(page),last=official(panel);await last.scrollIntoViewIfNeeded();await last.focus();
+  await expect(panel.getByTestId('travel-sheet')).toHaveCSS('background-color','rgb(34, 37, 38)');
+  for(const value of [catalog[0].summary,catalog[0].conditions])await readableLines(panel.getByText(value,{exact:true}));
   await expect(last).toBeInViewport({ratio:.99});expect(await last.evaluate(e=>e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(48);
-  expect(await sheet.evaluate(e=>e.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(await panel.evaluate(e=>e.scrollWidth)).toBeLessThanOrEqual(320);
   await page.screenshot({path:info.outputPath('map-320-large-dark.png')});
-  await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
+  await page.keyboard.press('Escape');await expect(pins(page).first()).toBeFocused();
  }finally{await browser.close();}
 });
+
+test('TC-BM-002 실제 터치와 키보드로 명소만 넘기고 세로 읽기와 구분한다',async({browser,baseURL})=>{
+ const context=await browser.newContext({baseURL,viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ try{
+  const page=await context.newPage();await guest(page,0);await page.goto('/feed');
+  const card=featured(page),photo=card.getByRole('button',{name:'거창 수승대 · 혜택 보기'});await expect(photo).toBeVisible();
+  await expect(page.getByRole('progressbar',{name:'여행가봥 시작 중'})).toHaveCount(0);
+  const b=await photo.boundingBox();if(!b)throw Error('Photo not measured');
+  const cdp=await context.newCDPSession(page),x=Math.round(b.x+b.width*.65),y=Math.round(b.y+b.height*.45);
+  async function swipe(dx:number,dy:number){
+   const point=(px:number,py:number)=>({x:px,y:py,id:1});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(x,y)]});
+   for(const f of [.25,.5,.75,1])await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(x+dx*f,y+dy*f)]});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }
+  await swipe(-110,4);await expect(card.getByRole('heading')).toHaveText('상족암군립공원');await expect(official(card)).toHaveCount(0);
+  await swipe(3,-62);await expect(card.getByRole('heading')).toHaveText('상족암군립공원');await expect(official(card)).toHaveCount(0);
+  const next=card.getByRole('button',{name:'다음 명소'});await next.focus();await next.press('ArrowRight');await expect(card.getByRole('heading')).toHaveText('거창창포원');
+  await next.press('ArrowRight');await expect(card.getByRole('heading')).toHaveText('당항포관광지');await expect(next).toBeDisabled();
+ }finally{await context.close();}
+});
+
+test('TC-BM-002 명소 사진만 실패하면 현재 장에서 다시 받고 조건을 읽는다',async({page})=>{
+ await guest(page,0);let attempts=0;
+ await page.route('**/benefit-photos/127696.webp',route=>++attempts===1?route.fulfill({status:503,body:'offline'}):route.continue());
+ await page.goto('/feed');const card=featured(page);
+ await card.getByRole('button',{name:'사진 다시 불러오기'}).click();
+ await expect.poll(()=>card.locator('img').evaluateAll(imgs=>imgs.some(i=>(i as HTMLImageElement).naturalWidth>500))).toBe(true);
+ await expect(card.getByRole('heading')).toHaveText('거창 수승대');expect(attempts).toBe(2);
+ await card.getByRole('button',{name:'혜택 보기',exact:true}).click();await expect(official(card)).toHaveAttribute('href',catalog[0].url);
+});
+
+for(const width of [390,1280]){
+ test('TC-BM-002 카드 모션과 키보드 초점 '+width,async({page})=>{
+  await page.setViewportSize({width,height:900});
+  await guest(page);
+  for(const reduced of [false,true]){
+   await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
+   await page.goto('/feed');
+   const card=featured(page);
+   await expect(card.getByRole('heading')).toHaveText('거창 수승대');
+   await expect(page.getByRole('progressbar',{name:'여행가봥 시작 중'})).toHaveCount(0);
+   const photo=card.getByRole('img',{name:'거창 수승대'}),rect=await photo.boundingBox();
+   if(!rect)throw Error('Photo not measured');
+   const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-25,y,{steps:3});
+   await expect.poll(async()=>Math.round((await photo.boundingBox())!.x-rect.x)).toBe(reduced?0:-25);
+   await page.mouse.up();await expect(card.getByRole('heading')).toHaveText('거창 수승대');
+   async function observe(button:Locator){
+    await button.focus();
+    await card.evaluate(el=>{(el as any).motionFrames=new Promise(resolve=>{
+     el.addEventListener('keydown',()=>{
+      const start=performance.now(),samples:{x:number;opacity:number;cardX:number}[]=[];
+      function sample(){
+       const style=getComputedStyle(el.querySelector('[data-testid="featured-event-surface"]')??el);
+       samples.push({x:style.transform==='none'?0:new DOMMatrix(style.transform).m41,opacity:Number(style.opacity),cardX:el.getBoundingClientRect().x});
+       if(performance.now()-start<340)requestAnimationFrame(sample);else resolve(samples);
+      }
+      requestAnimationFrame(sample);
+     },{capture:true,once:true});
+    });});
+    await button.press('Enter');
+    return card.evaluate(el=>(el as any).motionFrames as Promise<{x:number;opacity:number;cardX:number}[]>);
+   }
+   const next=card.getByRole('button',{name:'다음 명소'});
+   const slide=await observe(next);
+   await expect(card.getByRole('heading')).toHaveText('상족암군립공원');
+   expect(slide.some(f=>Math.abs(f.x)>.1)).toBe(!reduced);
+   expect(new Set(slide.map(f=>f.cardX)).size).toBe(1);
+   await expect(next).toBeFocused();
+   const flip=await observe(card.getByRole('button',{name:'혜택 보기',exact:true}));
+   await expect(official(card)).toBeVisible();
+   expect(flip.some(f=>f.opacity>0&&f.opacity<.995)).toBe(!reduced);
+   expect(flip.at(-1)?.opacity).toBe(1);
+   await expect(card.getByRole('button',{name:'사진 앞면 보기',exact:true})).toBeFocused();
+  }
+ });
+}

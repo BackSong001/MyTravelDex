@@ -1828,8 +1828,8 @@ test('TC-BM-002 로그인한 발견 피드에서만 지역 혜택을 열고 원�
  for(let i=0;i<6;i++)await record(author,'겨울 여행 '+i,'public');
  await context.route(/^https:\/\/(geochangtour\.kr|www\.healinggoseong\.kr)\//,r=>r.fulfill({body:'official'}));
  await login(page);await page.getByRole('tab',{name:'피드',exact:true}).click();
- const card=page.locator('[data-testid^="benefit-feed-"]');await expect(card).toHaveCount(1);
- const link=card.getByRole('link');await link.scrollIntoViewIfNeeded();await link.focus();
+ const card=page.getByTestId('featured-event');await expect(card).toHaveCount(1);
+ await card.getByRole('button',{name:'혜택 보기',exact:true}).click();const link=card.getByRole('link',{name:/공식 안내 보기/});await link.scrollIntoViewIfNeeded();await link.focus();
  const popup=context.waitForEvent('page');await link.press('Enter');const official=await popup;await official.waitForURL(/^https:\/\/(geochangtour\.kr|www\.healinggoseong\.kr)\//);
  expect(['https://geochangtour.kr/notice/23','https://www.healinggoseong.kr/apply-info.html']).toContain(official.url());await official.close();
  await expect(link).toBeFocused();
@@ -1837,4 +1837,24 @@ test('TC-BM-002 로그인한 발견 피드에서만 지역 혜택을 열고 원�
   await page.getByRole('button',{name:mode,exact:true}).click();await expect(card).toHaveCount(0);
  }
  await page.getByRole('button',{name:'발견',exact:true}).click();await expect(card).toHaveCount(1);
+});
+
+test('TC-BM-002 같은 좌표의 티켓이 먼저 열리고 끄면 실제 내 여행 사진을 연다',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-01T14:00:00+09:00'));
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const place={latitude:35.7609216853,longitude:127.8336755631,place_name:'거창 수승대'};
+ const trip=await record(viewer,'수승대에서 보낸 오후','private',1,'frontend/e2e/fixtures/social-thumbnail.jpg',place);
+ await login(page);await page.getByRole('tab',{name:'지도',exact:true}).click();
+ const pin=page.getByTestId('map-photo-'+trip.id);
+ await expect(pin).toBeVisible();await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
+ async function tap(){
+  const rect=await pin.locator('rect').first().boundingBox();if(!rect)throw Error('Missing photo');
+  await page.mouse.click(rect.x+rect.width/2,rect.y+rect.height*.65);
+ }
+ const original=await pin.getAttribute('transform');
+ await tap();const panel=page.getByTestId('map-event-sheet');await expect(panel).toContainText('거창 수승대');await expect(page.getByTestId('map-photo-sheet')).toHaveCount(0);
+ await page.keyboard.press('Escape');await expect(panel).toHaveCount(0);expect(await pin.getAttribute('transform')).toBe(original);
+ await page.getByRole('switch',{name:'이벤트 표시'}).click();await tap();
+ await expect.poll(()=>pin.getAttribute('aria-label')).toContain('사진 보기');
+ await tap();await expect(page.getByTestId('map-photo-sheet')).toContainText(trip.title);await expect(panel).toHaveCount(0);
 });

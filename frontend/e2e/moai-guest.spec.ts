@@ -212,9 +212,9 @@ test('공개 목록 오류 재시도와 빈 결과에서도 도감 이동',async
  await page.route('**/rest/v1/rpc/social_ranked_feed',route=>++attempts===1?route.fulfill({status:503,json:{message:'Service unavailable'}}):route.fulfill({json:{items:[],next_cursor:null}}));
  await page.getByRole('tab',{name:'피드',exact:true}).click();
  await expect(page.getByRole('alert')).toBeVisible();
- await expect(page.getByText('아직 표시할 내용이 없어요.')).toHaveCount(0);
+ await expect(page.getByText('아직 공개된 여행 사진이 없어요.')).toHaveCount(0);
  await page.getByRole('button',{name:'다시 불러오기'}).click();
- await expect(page.getByText('아직 표시할 내용이 없어요.')).toBeVisible();
+ await expect(page.getByText('아직 공개된 여행 사진이 없어요.')).toBeVisible();
  await page.getByRole('button',{name:'지역 스탬프 보기'}).click();
  await expect(page.getByRole('textbox',{name:'지역 이름 검색'})).toBeVisible();
 });

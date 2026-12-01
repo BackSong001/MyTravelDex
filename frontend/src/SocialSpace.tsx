@@ -1,6 +1,7 @@
-import {BenefitCard,useBenefitVisibility} from './benefits/BenefitCard';
+import {FeaturedEvent,type EventPage} from './benefits/FeaturedEvent';
+import {useBenefitVisibility} from './benefits/BenefitCard';
 import {useBenefits} from './benefits/useBenefits';
-import {benefitRow,statusOf,type Benefit} from './benefits/catalog';
+import {openVenues,type VenueEvent} from './benefits/catalog';
 import {OutfitBadge} from './MascotArt';
 import {PrintReader,PrintTile,nativeBackdrop,usePrints,usePrintLayout,type PrintSource,type PrintPosition} from './PhotoWall';
 import {bookType,PaperSkeleton} from './AlbumPage';
@@ -22,7 +23,7 @@ import {TravelApi} from './api';
 import {Action,IconAction,Notice,PageTail,ReadingAction,RecordShare,SocialAvatar,SocialModal,SocialPhoto,failure,useSocialStyles,useSocialPage,type PageSnapshot} from './SocialUI';
 type Props={googlePhoto?:string|null;api:TravelApi;owner?:string;disabled?:boolean;revision:number;onChanged:(discardFeed?:boolean)=>void;onLogin:()=>void;onOpen:(record:any)=>void};
 export type Overlay={kind:'comments'|'profile'|'report'|'search'|'notifications'|'people';id?:string;record?:any;target?:'record'|'comment'|'profile';people?:string};
-export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.MutableRefObject<string>;snapshot:React.MutableRefObject<PageSnapshot|null>}){
+export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;eventPage:React.MutableRefObject<EventPage|null>;onStamps?:()=>void;seed:React.MutableRefObject<string>;snapshot:React.MutableRefObject<PageSnapshot|null>}){
  const colors=useThemeColors();
 
  const [mode,setMode]=useState(props.snapshot.current?.key?.includes('social_saved')?'saved':props.snapshot.current?.key?.includes('following')?'following':'public'),[overlay,setOverlay]=useState<Overlay|null>(null);
@@ -35,6 +36,7 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
   if(page.loading)return;
   cancelRestore();
   if(mode==='saved'){void page.load();return;}
+  props.eventPage.current=null;
   props.seed.current=Crypto.randomUUID();
   setSeed(props.seed.current);
  }
@@ -55,7 +57,7 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  }:{};
  const [now,setNow]=useState(()=>new Date());
  useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),60000);return()=>clearInterval(timer);},[]);
- const list=useRef<FlatList<(typeof rows)[number]|Benefit>>(null);
+ const list=useRef<FlatList<(typeof rows)[number]|'featured'>>(null);
  function restoreAfterLayout(){
   if(restoreOffset.current>0&&!page.refreshing&&page.items.length)list.current?.scrollToOffset({offset:restoreOffset.current,animated:false});
  }
@@ -64,16 +66,10 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
  const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,page.items);
  const covers=useMemo(()=>prints.filter(photo=>photo.index===0),[prints]);
  const {rows,gap,padding,noteRatio,measure,maxWidth}=usePrintLayout(covers,'feed');
- const slot=mode==='public'?benefitRow(rows):-1;
- const benefits=useBenefits(slot>=0),seenBenefits=useRef(new Set<string>()).current;
+ const benefits=useBenefits(mode==='public'),seenBenefits=useRef(new Set<string>()).current;
  const nativeBenefits=useBenefitVisibility();
- const feedRows=useMemo(()=>{
-  if(slot<0)return rows;
-  const active=benefits.items?.filter(b=>statusOf(b,benefits.now)==='open');
-  if(!active?.length)return rows;
-  const campaign=active[parseInt(seed.slice(0,8),16)%active.length];
-  return [...rows.slice(0,slot+1),campaign,...rows.slice(slot+1)];
- },[slot,rows,benefits.items,benefits.now,seed]);
+ const events=useMemo(()=>mode==='public'?openVenues(benefits.items??[],benefits.now):[],[benefits.items,benefits.now,mode]);
+ const feedRows=useMemo(()=>events.length?['featured' as const,...rows]:rows,[rows,events.length]);
  const {width:screenWidth}=useWindowDimensions(),margin=screenWidth<=340?16:18;
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
  const feedActions=(record:any,quick=false)=><FeedActions key={record.id} {...props} quick={quick} now={now} record={record} onOverlay={next=>{setOverlay(next);}}/>;
@@ -95,7 +91,7 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
    <Text style={{flexShrink:1,color:colors.ink,fontSize:16,fontWeight:'600'}}>{t("공개 여행 사진")}</Text>
    <Action label={t("지역 스탬프 보기")} onPress={props.onStamps}/>
   </View>}
-  <FlatList<(typeof rows)[number]|Benefit> {...webPull} {...nativeBenefits.props} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" onLayout={e=>measure(e.nativeEvent.layout.width-2*margin)} contentContainerStyle={{paddingHorizontal:margin,paddingTop:16}} data={feedRows} keyExtractor={r=>Array.isArray(r)?r[0].photo.id:'benefit:'+r.id} initialNumToRender={3} onContentSizeChange={restoreAfterLayout} onScrollBeginDrag={cancelRestore} onScroll={e=>{
+  <FlatList<(typeof rows)[number]|'featured'> {...webPull} {...nativeBenefits.props} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" onLayout={e=>measure(e.nativeEvent.layout.width-2*margin)} contentContainerStyle={{paddingHorizontal:margin,paddingTop:16}} data={feedRows} keyExtractor={r=>r==='featured'?'benefit:featured':r[0].photo.id} initialNumToRender={3} onContentSizeChange={restoreAfterLayout} onScrollBeginDrag={cancelRestore} onScroll={e=>{
    if(!list.current)return;
    const {contentOffset,contentSize,layoutMeasurement}=e.nativeEvent;
    scrollY.current=contentOffset.y;
@@ -103,10 +99,10 @@ export default function SocialFeed(props:Props&{onStamps?:()=>void;seed:React.Mu
    if(!restoreOffset.current&&!page.refreshing&&props.snapshot.current)props.snapshot.current.offset=contentOffset.y;
    const remaining=contentSize.height-contentOffset.y-layoutMeasurement.height;
    if(remaining<=1&&page.cursor&&!page.loading&&!page.error)void page.load(true);
-  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=>!Array.isArray(item)?<BenefitCard item={item} placement="feed" now={benefits.now} seen={seenBenefits} active={!position&&!overlay} nativeVisible={nativeBenefits.visible.includes('benefit:'+item.id)}/>:<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-evenly',gap,marginBottom:gap+18}}>
+  }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=>item==='featured'?<FeaturedEvent key={seed} events={events} memory={props.eventPage} now={benefits.now} seen={seenBenefits} active={!position&&!overlay} visible={nativeBenefits.visible.includes('benefit:featured')} failed={benefits.failed} onMap={props.onEventMap}/>:<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-evenly',gap,marginBottom:gap+18}}>
    {item.map(cell=><View key={cell.photo.id} style={{width:cell.width}}><PrintTile photo={cell.photo} api={props.api} feed
     ratio={cell.ratio} padding={padding} noteRatio={noteRatio} lifted={position?.origin===cell.photo.id} blurred={Platform.OS!=='web'&&!!position} onOpen={showPrint}/></View>)}
-  </View>} ListFooterComponent={<>{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic/></>}/>
+  </View>} ListFooterComponent={<>{mode==='public'&&benefits.failed&&<Notice message={t('지역 혜택을 불러오지 못했어요.')} retry={benefits.retry}/ >}{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic emptyLabel={mode==='public'?t('아직 공개된 여행 사진이 없어요.'):undefined}/></>}/>
   {position&&<PrintReader canViewMap source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
    actions={feedActions} quickActions={r=>feedActions(r,true)}/>}
   {overlay&&<SocialOverlay {...props} overlay={overlay} onClose={()=>setOverlay(null)} onOverlay={setOverlay}/>}
