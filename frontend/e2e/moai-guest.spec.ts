@@ -45,8 +45,9 @@ test('비로그인 첫 도감은 지연된 화면 다운로드와 개인 조회 
   await page.getByRole('button',{name:'설정 닫기'}).click();
   await page.getByRole('tab',{name:'피드',exact:true}).click();
   await page.getByRole('button',{name:'지역 스탬프 보기'}).click();
+  await page.getByRole('button',{name:'지역 지도 보기',exact:true}).click();
   const rows=page.getByTestId('region-stamp');
-  await expect(rows).toHaveCount(17);
+  await expect(rows).toHaveCount(16);
   const search=page.getByRole('textbox',{name:'지역 이름 검색'});
   await search.fill('제주');
   await expect(rows).toHaveCount(1);
@@ -58,9 +59,9 @@ test('비로그인 첫 도감은 지연된 화면 다운로드와 개인 조회 
   await search.fill('없는 지역');
   await expect(page.getByText('검색 결과가 없어요')).toBeVisible();
   await search.fill('');
-  await expect(rows).toHaveCount(17);
+  await expect(rows).toHaveCount(16);
   await expect(page.getByLabel('스탬프 확인 중')).toHaveCount(0);
-  await expect(page.getByText('로그인하면 내 방문 기록을 확인할 수 있어요.')).toBeVisible();
+  await expect(page.getByText('로그인하고 나만의 여행도감을 채워보세요.')).toBeVisible();
  }finally{chunk.release();}
 });
 

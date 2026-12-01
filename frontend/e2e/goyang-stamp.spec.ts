@@ -3,7 +3,7 @@ import {build} from 'esbuild';
 import path from 'node:path';
 import {nativeImageAssets} from './native-image-assets';
 
-test('Goyang artwork belongs to Gyeonggi in both stamp tabs',async({page})=>{
+test('Stamp collection preserves artwork, ownership, regional search and layout preferences',async({page})=>{
  const bundle=await build({
   bundle:true,write:false,format:'iife',platform:'browser',plugins:[nativeImageAssets],
   define:{'process.env.NODE_ENV':'"test"'},
@@ -18,6 +18,8 @@ test('Goyang artwork belongs to Gyeonggi in both stamp tabs',async({page})=>{
    import StampCatalog from './src/StampCatalog';
    import {REGION_DATE} from './src/regions';
    import {groupProvinceRecords} from './src/provinces';
+   import {setPreference} from './src/preferences';
+   window.darkMode=()=>setPreference('theme','dark');
    const root=createRoot(document.getElementById('root'));
    window.showVisit=(codes,guest=false)=>root.render(<StampCatalog guest={guest} groups={groupProvinceRecords(
     [].concat(codes||[]).map(code=>({status:'complete',locations:{
@@ -27,63 +29,76 @@ test('Goyang artwork belongs to Gyeonggi in both stamp tabs',async({page})=>{
    window.showVisit();
   `},
  });
- await page.route('http://stamp.test/',route=>route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width"><div id="root"></div>'}));
- await page.goto('http://stamp.test/');
+ await page.route('http://127.0.0.1:55321/stamp-test',route=>route.fulfill({contentType:'text/html',body:'<style>*{box-sizing:border-box}body{margin:0}</style><meta name="viewport" content="width=device-width"><div id="root"></div>'}));
+ await page.goto('http://127.0.0.1:55321/stamp-test');
  await page.setViewportSize({width:320,height:600});
  await page.addScriptTag({content:bundle.outputFiles[0].text});
  const rows=page.getByTestId('region-stamp');
- const gyeonggi=rows.filter({has:page.getByText('경기',{exact:true})});
- await expect(rows).toHaveCount(17);
- await expect(page.getByText('스탬프 0 / 22',{exact:true})).toBeVisible();
- await expect(gyeonggi.getByLabel('고양시 여행 스탬프, 미획득',{exact:true})).toBeVisible();
- const artwork=gyeonggi.locator('img[alt^="고양시 여행 스탬프"]');
- await artwork.evaluate(image=>(image as HTMLImageElement).decode());
- const preview=await artwork.getAttribute('src');
+ const art=(label:string)=>page.getByAltText(label,{exact:true});
+ const tab=(name:string)=>page.getByRole('tab',{name,exact:true});
+ const button=(name:string)=>page.getByRole('button',{name,exact:true});
+ const choose=async(name:string)=>{await button('스탬프 정렬').click();await page.getByRole('radio',{name,exact:true}).click();};
+ const query=page.getByRole('textbox',{name:'지역 이름 검색'});
+ await expect(rows).toHaveCount(22);
+ await expect(page.getByTestId('stamp-total')).toHaveText('0 / 22');
+ const preview=await art('고양시 여행 스탬프, 미획득').getAttribute('src');
  await page.evaluate(()=>(window as any).showVisit('41285'));
- await page.getByRole('tab',{name:'모은 스탬프 1',exact:true}).click();
+ await tab('모은 스탬프 1').click();
  await expect(rows).toHaveCount(1);
- await expect(gyeonggi.getByLabel('고양시 여행 스탬프',{exact:true})).toBeVisible();
- await artwork.evaluate(image=>(image as HTMLImageElement).decode());
- expect(await artwork.getAttribute('src')).not.toBe(preview);
- const sort=page.getByRole('button',{name:'스탬프 정렬'});
- const choose=async(name:string)=>{await sort.click();await page.getByRole('radio',{name,exact:true}).click();};
+ await expect(art('고양시 여행 스탬프')).not.toHaveAttribute('src',preview!);
  await choose('최근 획득순');
- await page.getByRole('tab',{name:'모든 지역'}).click();
- await sort.click();
+ await tab('전체 스탬프').click();
+ await button('스탬프 정렬').click();
  await expect(page.getByRole('radio',{name:'최근 획득순'})).toHaveCount(0);
  await page.getByRole('radio',{name:'가나다순',exact:true}).click();
- await expect(rows.first().getByRole('heading')).toHaveText('강원');
+ await expect(rows.first().getByRole('heading')).toHaveText('거제');
  await choose('행정구역별');
- await expect(page.getByRole('heading',{name:'특별시·광역시·특별자치시'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'특별시·통합특별시·광역시·특별자치시'})).toBeVisible();
  await choose('수집률 높은 순');
- await expect(rows.first().getByRole('heading')).toHaveText('경기');
- await page.reload();
- await page.addScriptTag({content:bundle.outputFiles[0].text});
- await sort.click();
+ await expect(rows.first().getByRole('heading')).toHaveText('고양시');
+ await button('지역 지도 보기').click();
+ await page.reload();await page.addScriptTag({content:bundle.outputFiles[0].text});
+ await expect(rows).toHaveCount(16);
+ await button('스탬프 정렬').click();
  await expect(page.getByRole('radio',{name:'수집률 높은 순'})).toBeChecked();
  await page.getByRole('radio',{name:'권역별',exact:true}).click();
- await page.getByRole('tab',{name:/모은 스탬프/}).click();
- await sort.click();
- await expect(page.getByRole('radio',{name:'최근 획득순'})).toBeChecked();
- await page.getByRole('radio',{name:'권역별',exact:true}).click();
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await page.evaluate(()=>(window as any).showVisit('41111'));
- await expect(rows).toHaveCount(1);
- await expect(gyeonggi.getByLabel('수원 여행 스탬프',{exact:true})).toBeVisible();
- await expect(gyeonggi.getByText(/고양시/)).toHaveCount(0);
- await page.evaluate(()=>(window as any).showVisit(['12110','44131','44133','44150','47111','47113','47940','41111','41113','41115','41117','43130','47130','41210']));
- await expect(page.getByRole('tab',{name:'모은 스탬프 9',exact:true})).toBeVisible();
- for (const name of ['목포','천안','공주','포항','울릉도','수원','충주','경주','광명']) {
-  const artwork=page.getByAltText(name+' 여행 스탬프',{exact:true});
-  await expect(artwork).toHaveCount(1);
-  await artwork.evaluate(image=>(image as HTMLImageElement).decode());
+ await button('전라권').click();
+ await expect(rows).toHaveCount(2);
+ for(const term of ['전남광주통합특별시','전남광주','광주광역시','광주','전라남도','전남','목포','여수']){
+  await query.fill(term);await expect(rows).toHaveCount(1);
+  await expect(rows.getByRole('heading')).toHaveText('전남광주');
  }
+ await rows.click();await expect(page.getByRole('heading',{name:'전남광주통합특별시'})).toBeVisible();
+ await page.getByRole('button',{name:/목포/}).click();
+ await expect(page.getByText('목포 지역에서 여행 기록을 완료하면 획득해요.')).toBeVisible();
+ await button('닫기').last().click();
+ await query.fill('');await button('전체').click();await button('스탬프 보기').click();
+ await page.getByRole('button',{name:/수도권.*수집|수도권.*\//}).click();
+ await query.fill('고양');await expect(rows).toHaveCount(1);
+ await query.fill('없는 지역');await expect(page.getByText('검색 결과가 없어요')).toBeVisible();
+ await query.fill('');
+ await page.evaluate(()=>(window as any).showVisit(['12110','44131','44133','44150','47111','47113','47940','41111','41113','41115','41117','43130','47130','41210']));
+ await tab('모은 스탬프 9').click();
+ await button('스탬프 정렬').click();
+ await expect(page.getByRole('radio',{name:'최근 획득순'})).toBeChecked();
+ await page.getByRole('radio',{name:'가나다순',exact:true}).click();
+ for(const name of ['목포','천안','공주','포항','울릉도','수원','충주','경주','광명'])await art(name+' 여행 스탬프').evaluate(img=>(img as HTMLImageElement).decode());
  await page.evaluate(()=>(window as any).showVisit(null,true));
- await expect(rows).toHaveCount(17);
- await page.getByRole('textbox',{name:'지역 이름 검색'}).fill('제주');
- await expect(rows).toHaveCount(1);
- await expect(rows.getByLabel('제주 스탬프 미리보기',{exact:true})).toBeVisible();
+ await expect(rows).toHaveCount(0);
+ await tab('전체 스탬프').click();
+ await query.fill('제주');await expect(art('제주 스탬프 미리보기')).toBeVisible();
  await expect(page.getByTestId('stamp-total')).toHaveCount(0);
- await page.getByRole('textbox',{name:'지역 이름 검색'}).fill('없는 지역');
- await expect(page.getByText('검색 결과가 없어요')).toBeVisible();
+ await query.fill('');
+ await page.getByRole('button',{name:/수도권.*스탬프/}).click();
+ await page.evaluate(()=>(window as any).showVisit(['41285','11110','12110']));
+ for(const [width,height,label,columns] of [[390,844,'mobile',3],[1280,900,'desktop',6]] as const){
+  await page.setViewportSize({width,height});
+  const grid=rows.first().locator('..');
+  await expect.poll(async()=>grid.getByTestId('region-stamp').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().top===nodes[0].getBoundingClientRect().top).length)).toBe(Math.min(columns,5));
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.evaluate(()=>window.scrollTo(0,0));
+
+ }
+ await page.evaluate(()=>(window as any).darkMode());
+ await expect(page.getByTestId('stamp-total')).toHaveCSS('color','rgb(199, 215, 202)');
 });

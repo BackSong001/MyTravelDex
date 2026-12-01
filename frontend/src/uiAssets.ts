@@ -14,7 +14,7 @@ export const uiAssets = {
   'KR-50': require('../assets/ui/sejong-bells-stamp-v1.png'),
  },
  districtStamps: {
-  '12110': {province: 'KR-46', districtCodes: ['12110'], name: '목포', source: require('../assets/ui/mokpo-stamp.png')},
+  '12110': {province: 'KR-12', districtCodes: ['12110'], name: '목포', source: require('../assets/ui/mokpo-stamp.png')},
   '44130': {province: 'KR-44', districtCodes: ['44131', '44133'], name: '천안', source: require('../assets/ui/cheonan-stamp.png')},
   '44150': {province: 'KR-44', districtCodes: ['44150'], name: '공주', source: require('../assets/ui/gongju-stamp.png')},
   '47110': {province: 'KR-47', districtCodes: ['47111', '47113'], name: '포항', source: require('../assets/ui/pohang-stamp.png')},

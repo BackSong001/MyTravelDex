@@ -263,6 +263,12 @@ TC-ALBUM-05는 320·390·1280px에서 여행 열람실 지면과 갈색 양장�
 - 재현은 격리 앱 8086에서 `npx playwright test -c playwright.sns.config.ts moai-guest.spec.ts moai-first-record.spec.ts`, 소개 사이트는 `node scripts/test-site-home.mjs http://127.0.0.1:8097 http://localhost:8086`를 사용한다. 공유 반복은 `npx playwright test -c playwright.sns.config.ts social-travel.spec.ts -g TC-MOAI-006 --repeat-each=2 --workers=1`, 별도 정적 검사는 `WEB_EXPORT_DIR=/path/to/export npx playwright test frontend/e2e/static-web.spec.ts -g 'TC-MOAI-003|callback serves actual'`이다.
 
 
+## 스탬프 컬렉션 (2026-12-01)
+
+TC-STAMP-COLLECTION-01. 16개 지도 경계의 권역별 유일성, 통합 지역 검색, 중복 방문 집계, 보기 복원 및 모바일·PC 그리드를 검증한다.
+
+2026-12-01. TypeScript와 Expo Web export 통과. 스탬프·행정구역·추첨·SVG 단위/정적 렌더 27건, Chromium 4건 통과. 기존 경계 16개와 원본 링, 구·신 목포 코드 중복 방지, 지역 별칭 검색, 정렬과 보기 복원, 조회 실패·재시도 및 계정 전환을 검증했다. Local 55321용 정적 빌드에 테스트용 HTTP 응답을 연결해 설정 메뉴에서 도감을 열고 정사각형 이미지 비율을 측정했다. [모바일 웹](design/verification/stamp-collection-mobile.png) · [데스크톱 웹](design/verification/stamp-collection-desktop.png). 실제 Supabase 및 Android 기기 검증은 이번 실행 범위에서 제외했다.
+
 ## 스탬프 도감 정렬 (2026-11-26)
 
 본인 목록 응답 지연·실패·재시도와 계정 변경 시 미리보기 이미지 로드 및 상태 전환을 검증한다.
@@ -2246,7 +2252,7 @@ FR-JOURNAL-REFRESH-02는 신규 설정 저장, 동시 저장·재시도, 기존 
 
 ## 2026-11-26 경기 스탬프 분류
 
-현재 도감은 17개 표시 지역에 스탬프 22종을 제공한다. 신규 9종은 각 시·군의 완료 기록으로 획득하며 같은 도시의 복수 구는 한 종으로 집계한다.
+이 시점의 도감은 17개 표시 지역에 스탬프 22종을 제공한다. 신규 9종은 각 시·군의 완료 기록으로 획득하며 같은 도시의 복수 구는 한 종으로 집계한다.
 
 당시 전체 목록은 16개 시·도 행을 표시했다. 경기 행의 고양시 배지는 덕양구·일산동구·일산서구 중 한 곳에서 완료한 내 여행이 있을 때 획득하며, 방문 지역 수에는 경기 한 곳으로 집계한다.
 

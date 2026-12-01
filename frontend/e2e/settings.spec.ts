@@ -24,6 +24,26 @@ async function fixture(page:Page,signedIn:boolean,social=false,readOwn?:(route:R
  });
  await page.goto('/');
 }
+for(const [label,width,height] of [['mobile',390,844],['desktop',1280,900]] as const){
+ test('스탬프 도감 실제 앱 레이아웃 '+label,async({page})=>{
+  await page.setViewportSize({width,height});
+  await fixture(page,true,false,route=>route.fulfill({json:[record,{...record,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',locations:{...record.locations,district_code:'41285',place_name:'고양시'}}],headers:{'Content-Range':'0-1/2','Access-Control-Expose-Headers':'Content-Range'}}));
+  await button(page,'설정').click();
+  await page.getByRole('dialog').getByRole('button',{name:'스탬프 도감',exact:true}).click();
+  await expect(page.getByTestId('stamp-total')).toHaveText('2 / 22');
+  const cards=page.getByTestId('region-stamp');
+  await expect(cards).toHaveCount(22);
+  await cards.locator('img').evaluateAll(async images=>{await Promise.all(images.map(image=>(image as HTMLImageElement).decode()));});
+  const bounds=await cards.first().locator('img').boundingBox();
+  expect(bounds!.width).toBeGreaterThan(60);
+  expect(bounds!.height).toBeCloseTo(bounds!.width,0);
+  await expect(cards.first().getByRole('heading')).toBeInViewport();
+  const firstGroup=cards.first().locator('..');
+  const topRow=await firstGroup.getByTestId('region-stamp').evaluateAll(nodes=>nodes.filter(node=>(node as HTMLElement).offsetTop===(nodes[0] as HTMLElement).offsetTop).length);
+  expect(topRow).toBe(label==='mobile'?3:5);
+  await page.screenshot({path:'docs/design/verification/stamp-collection-'+label+'.png'});
+ });
+}
 async function openMenu(page:Page){
  await button(page,'설정').click();
  for(const name of ['여행 즐기기','설정','고객 지원'])await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
@@ -51,16 +71,16 @@ test('스탬프 미리보기는 본인 기록 지연·실패·재시도와 계�
   const images=page.getByTestId('region-stamp').locator('img');
   const seoul=page.getByTestId('region-stamp').filter({has:page.getByRole('heading',{name:'서울',exact:true})}).locator('img');
   await expect(total).toHaveText('확인 중');
-  await expect(images).toHaveCount(13);
+  await expect(images).toHaveCount(22);
   await images.evaluateAll(async nodes=>{await Promise.all(nodes.map(node=>(node as HTMLImageElement).decode()));});
   const preview=await seoul.getAttribute('src');
   release();
   await expect(total).toHaveText('확인 필요');
-  await expect(images).toHaveCount(13);
+  await expect(images).toHaveCount(22);
   await expect(seoul).toHaveAttribute('src',preview!);
   failed=false;
   await button(page,'목록 다시 불러오기').click();
-  await expect(total).toHaveText('1 / 16');
+  await expect(total).toHaveText('1 / 22');
   await expect(seoul).not.toHaveAttribute('src',preview!);
   await seoul.evaluate(node=>(node as HTMLImageElement).decode());
   await expect(page.getByLabel('제주 여행 스탬프, 미획득',{exact:true})).toBeVisible();

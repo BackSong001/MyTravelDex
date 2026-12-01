@@ -1201,7 +1201,7 @@ test('TC-ALBUM-08 album tools lead to search, sorting, stamps, drafts and record
  await expect(shelf.getByRole('heading',{name:'임시저장'})).toBeVisible();
  await shelf.getByRole('button',{name:'완료된 여행 보기'}).click();
  await shelf.getByRole('button',{name:'스탬프 도감'}).click();
- await expect(page.getByRole('heading',{name:'여행 스탬프',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'스탬프 도감',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'여행 기록으로 돌아가기',exact:true}).click();
  await filterAlbum(page,'서울');
  await ownPrintBack(page);
