@@ -76,7 +76,7 @@ export type TravelMapProps = {
   navigation?: {current:MapNavigation|null};
   navigationOwner?: string|null;
   records: any[];
-  focus?: {latitude:number;longitude:number;label?:string;bounds?:number[];kind?:'photo'|'device'|'place'};
+  focus?: {latitude:number;longitude:number;label?:string;bounds?:number[];kind?:'photo'|'device'|'place'|'event';eventId?:string};
   covers?: Record<string, string>;
   authors?: Record<string, {display_name: string | null; avatar_url: string | null}>;
   ownerColors?:Record<string,string>;

@@ -5,7 +5,8 @@ import Svg,{Path,G,Circle,Line,Rect,Image as SvgImage,Text as SvgText,TSpan} fro
 import {geoMercator,type GeoProjection} from 'd3-geo';
 import Text from './FontText';
 import {MapDrawButton} from './Journal';
-import MapBenefits from './benefits/MapBenefits';
+import {EventPin,MapBenefits,eventPinName,pinEvents,useEventMap} from './benefits/MapBenefits';
+import {eventLine} from './benefits/BenefitCard';
 import Pressable,{useReducedMotion} from './Feedback';
 import PhotoSummarySheet from './PhotoSummarySheet';
 import TravelSheet from './TravelSheet';
@@ -120,6 +121,12 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const ratio=p.scale()/base.scale(),origin=p([0,0])!,baseOrigin=base([0,0])!,tx=origin[0]-baseOrigin[0]*ratio,ty=origin[1]-baseOrigin[1]*ratio;
  const layoutRatio=layoutP.scale()/base.scale(),layoutOrigin=layoutP([0,0])!;
  const layoutX=layoutOrigin[0]-baseOrigin[0]*layoutRatio,layoutY=layoutOrigin[1]-baseOrigin[1]*layoutRatio;
+ const mainEvents=!!(homeMap&&fullScreen&&onDraw);
+ const eventMap=useEventMap(mainEvents&&measured,focus?.eventId,base,layoutRatio);
+ const eventPins=useMemo(()=>eventMap.groups.map(group=>({group,x:group.x*ratio+tx,y:group.y*ratio+ty}))
+  .filter(pt=>pt.x>=-24&&pt.x<=size.width+24&&pt.y>=0&&pt.y<=size.height+44),[eventMap.groups,ratio,tx,ty,size]);
+ const eventTouch=useRef({pins:eventPins,map:eventMap});eventTouch.current={pins:eventPins,map:eventMap};
+ function hitEvent(point:Point){return eventTouch.current.pins.find(pin=>Math.abs(pin.x-point[0])<=24&&point[1]>=pin.y-43&&point[1]<=pin.y+4);}
  const geometryBounds=useMemo(()=>{return new Map((measured?[...regions,...(finder?districts:[])]:[]).map(f=>[f.properties.code,projectedBounds(f,base)]));},[base,finder,measured]);
  const intersects=(b:number[][]|undefined)=>!!b&&b[1][0]*ratio+tx>=0&&b[0][0]*ratio+tx<=size.width&&b[1][1]*ratio+ty>=0&&b[0][1]*ratio+ty<=size.height;
  const mountTiles=measured&&!failed;
@@ -389,7 +396,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const handlers=useRef({updateGesture,choose,activatePhoto,country});handlers.current={updateGesture,choose,activatePhoto,country};
  const responder=useMemo(()=>PanResponder.create({
   onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,
-  onPanResponderGrant:e=>{stopAnimation();const point=touch(e.nativeEvent);setPressedPhoto(!current.current.reduced&&e.nativeEvent.touches.length===1?[...groupsRef.current].reverse().find(g=>hitPrint(g,point))?.records[0].id??null:null);const touches=[...e.nativeEvent.touches].sort((a,b)=>String(a.identifier).localeCompare(String(b.identifier))),points=touches.map(touch);gesture.current={base:current.current.p,latest:current.current.p,points,last:points,ids:touches.map(t=>t.identifier).join(','),moved:touches.length>1};if(touches.length>1)setMoving(true);},
+  onPanResponderGrant:e=>{stopAnimation();const point=touch(e.nativeEvent);setPressedPhoto(!hitEvent(point)&&!current.current.reduced&&e.nativeEvent.touches.length===1?[...groupsRef.current].reverse().find(g=>hitPrint(g,point))?.records[0].id??null:null);const touches=[...e.nativeEvent.touches].sort((a,b)=>String(a.identifier).localeCompare(String(b.identifier))),points=touches.map(touch);gesture.current={base:current.current.p,latest:current.current.p,points,last:points,ids:touches.map(t=>t.identifier).join(','),moved:touches.length>1};if(touches.length>1)setMoving(true);},
   onPanResponderStart:e=>handlers.current.updateGesture(e.nativeEvent.touches),
   onPanResponderMove:e=>handlers.current.updateGesture(e.nativeEvent.touches),
   onPanResponderEnd:e=>{
@@ -404,7 +411,9 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   onPanResponderRelease:e=>{
    const g=gesture.current;gesture.current=null;flushDrag();setPressedPhoto(null);setMoving(false);if(!g||g.moved)return;
    if(Platform.OS==='web')measurePosition();
-   const tapped=touch(e.nativeEvent.changedTouches?.[0]??e.nativeEvent),group=[...groupsRef.current].reverse().find(g=>hitPrint(g,tapped));if(group&&!current.current.onCoordinate){
+   const tapped=touch(e.nativeEvent.changedTouches?.[0]??e.nativeEvent),event=hitEvent(tapped);
+   if(event){e.preventDefault();pinEvents(event.group,eventTouch.current.map);return;}
+   const group=[...groupsRef.current].reverse().find(g=>hitPrint(g,tapped));if(group&&!current.current.onCoordinate){
     // touchend 뒤의 브라우저 합성 클릭이 방금 열린 요약의 버튼을 누르지 않게 한다.
     if(Platform.OS==='web'&&'type' in e.nativeEvent&&e.nativeEvent.type==='touchend')e.preventDefault();
     handlers.current.activatePhoto(group);return;
@@ -448,7 +457,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    stopAnimation();change({detail:true,labelRevealed:!onCoordinate,camera:{center:[Number(lng),Number(lat)],scale:onCoordinate?70000:zoomToScale(15)}});
   }
  },[lat,lng,!!onCoordinate,destination,homeMap,homeMap&&destination?.kind==='device'&&measured,destination?.bounds?size.width:0,destination?.bounds?size.height:0]);
- const destinationPoint=destination&&!onCoordinate&&destination.kind!=='photo'?p([destination.longitude,destination.latitude]):null;
+ const destinationPoint=destination&&!onCoordinate&&destination.kind!=='photo'&&destination.kind!=='event'?p([destination.longitude,destination.latitude]):null;
  const zoom=(factor:number,wheel=false)=>{if(!wheel){gesture.current=null;stopAnimation();}const projection=current.current.p,center=projection.invert!([size.width/2,size.height/2])!;saveCamera(geoMercator().center(center).scale(Math.max(30,Math.min(zoomToScale(18),projection.scale()*factor))).translate([size.width/2,size.height/2]),true,wheel);};
  const wheelZoom=useRef(zoom);wheelZoom.current=zoom;
  useEffect(()=>{
@@ -505,6 +514,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     <View style={{flexDirection:'row',alignItems:'center',gap:6,padding:6}}>{button(t('지도 확대'),()=>zoom(1.5),false,'＋')}{button(t('지도 축소'),()=>zoom(1/1.5),false,'−')}<Text style={{flex:1,color:c.muted,fontSize:11}}>{onCoordinate?t('지도를 눌러 위치 선택'):t('지역이나 사진을 선택하세요')}</Text></View>
     {!onCoordinate&&<>
      <ScrollView horizontal style={{height:56,flexGrow:0,flexShrink:0}}>{photoGroups.map(g=><React.Fragment key={g.records[0].id}>{button(g.country?msg`전체 여행 · ${g.records.length}개 · 대한민국 전국 보기`:msg`${g.records[0].title||t('여행')} · ${g.records.length}개 ${regionForPin(g)||clusterTarget(g)?t('지역 확대'):onPhotoOpen&&g.records.length===1?t('사진 보기'):t('요약')}`,()=>activatePhoto(g))}</React.Fragment>)}</ScrollView>
+     {eventPins.map(({group})=><React.Fragment key={group.records[0].id}>{button(eventPinName(group),()=>{setFinder(false);pinEvents(group,eventMap);})}</React.Fragment>)}
      <View style={{gap:6,padding:6}}>{regionItems}</View>
      <View style={{minHeight:50,paddingHorizontal:6}}>{onRegion&&<Pressable accessibilityRole="button" accessibilityLabel={t("선택한 지역 도감에서 보기")} disabled={!province&&selected!=='other'} onPress={()=>{setFinder(false);if(selected==='other')onRegion('',t('해외·지역 미배정'),'other');else if(province)onRegion(legacyCodes[province],activeName??'',selected??undefined);}}><Text style={{color:province?c.ink:c.muted}}>{t("선택한 지역 도감에서 보기")}</Text></Pressable>}</View>
     </>}
@@ -516,6 +526,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     {mountTiles&&tileStyle&&<TileBoundary onFailure={()=>setBackground('failed')}><TileSurface primary={homeMap&&!!fullScreen} style={tileStyle} filters={filters} labelsVisible={labelsVisible} camera={tileCamera} motionCamera={motionCamera} onWorldCoverage={covered=>{if(underlay.current)underlay.current.style.opacity=covered?'0':'1';}} onReady={()=>{retryAttempt.current=0;setBackground('ready');}} onFailure={()=>setBackground('failed')}/></TileBoundary>}
     <Svg style={{position:'relative',zIndex:1}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} accessible={false}>
      {!webMap&&showOutline&&<><Rect testID="map-overview-cover" width={size.width} height={size.height} fill="#AED9EC"/>{geography}</>}
+     {!!eventMap.outlines.length&&<G pointerEvents="none" transform={`translate(${tx},${ty}) scale(${ratio})`}>{eventMap.outlines.filter(f=>intersects(f.bounds)).map(f=><Path key={f.code} testID={'event-district-'+f.code} d={f.d} transform={f.transform} fill="none" stroke={eventLine} strokeWidth={webMap?1.25:1.25/(ratio*f.strokeScale)} vectorEffect={webMap?'non-scaling-stroke':undefined} strokeLinejoin="round"/>)}</G>}
      <G pointerEvents="none" accessible={false}>{labels.map(label=><G key={label.code}>
      {Math.hypot(label.x-label.anchor[0],label.y-label.anchor[1])>label.fontSize&&<Line x1={label.anchor[0]} y1={label.anchor[1]} x2={label.x} y2={label.y} stroke={c.muted} strokeWidth={.7} opacity={.5}/>}
      {[true,false].map(halo=><SvgText key={String(halo)} testID={halo?undefined:`map-label-${label.code}`} x={label.x} y={label.y-(label.lines.length-1)*(label.fontSize+2)/2+label.fontSize*.35} fontSize={label.fontSize} fontFamily="sans-serif" fontWeight="500" textAnchor="middle" fill={halo?'#FFFFFF':'#7D868B'} stroke={halo?'#FFFFFF':'none'} strokeWidth={halo?3:0} strokeLinejoin="round">{label.lines.map((line,i)=><TSpan key={i} x={label.x} dy={i?label.fontSize+2:0}>{line}</TSpan>)}</SvgText>)}
@@ -528,16 +539,16 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
       {(g.anchorX!==g.x||g.anchorY!==g.y)&&<Line x1={g.anchorX-g.x} y1={g.anchorY-g.y} x2={0} y2={0} stroke={color} strokeWidth={2}/>}
       <PhotoPrint id={record.id} count={g.records.length} source={covers[record.id]} color={color} thick={active||!!ownerColors?.[record.owner_id]} land={c.map.landDefault}/>
      </PinGroup>;
-    })}{destinationPoint&&<G pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></G>}</Svg>
+    })}{destinationPoint&&<G pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></G>}{eventPins.map(({group,x,y})=><EventPin key={group.records[0].id} group={group} x={x} y={y} open={()=>pinEvents(group,eventMap)}/>)}</Svg>
 
    </View>
     {mapControls}
+    {mainEvents&&<View pointerEvents="box-none" style={{position:'absolute',left:10,bottom:34,maxWidth:'78%',flexDirection:'row',alignItems:'center',gap:6}}><MapBenefits map={eventMap}/></View>}
     {finder&&<TravelSheet rail={homeMap&&!!onPhotoOpen} title={t('지역 찾기')} onClose={()=>setFinder(false)} maxWidth={520} height={viewport.height*.75}>
      <ScrollView ref={regionList} testID="map-region-options" keyboardShouldPersistTaps="handled" onContentSizeChange={restoreRegionScroll} scrollEventThrottle={16} onScroll={e=>{if(finderOpen.current)remember({regionOffset:e.nativeEvent.contentOffset.y});}}>{panel}</ScrollView>
     </TravelSheet>}
   </View>
   {drawButton&&<View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end'}}>
-   {province&&fullScreen&&<MapBenefits key={province} province={province} name={regions.find(r=>r.properties.code===province)?.properties.name??province}/>}
    <View style={{flex:1}}/>{drawButton}
   </View>}
   {!!summary.length&&<PhotoSummarySheet expanded={view.summaryExpanded??false} offset={view.summaryOffset??0} onExpanded={value=>change({summaryExpanded:value})} onScroll={value=>remember({summaryOffset:value})} ids={summary} records={entries} covers={covers} authors={authors} onClose={()=>setSummary([])} onSelect={record=>{if(onPhotoOpen)onPhotoOpen(record);else onSelect?.(record);}} onFit={()=>{const chosen=entries.filter(r=>summary.includes(r.id));fitPhotos(chosen);setSummary([]);}}/>}

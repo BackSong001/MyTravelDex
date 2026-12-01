@@ -7,8 +7,8 @@
     "issuer": "거창군",
     "title": "거창 반값치유여행",
     "kind": "refund",
-    "summary": "경비의 50%를 모바일 거창상품권으로 환급",
-    "conditions": "여행 3일 전 신청 · 관광지 2곳 · 인정 경비 10만 원 이상",
+    "summary": "여행 뒤 인정 경비의 50%를 모바일 거창상품권으로 환급",
+    "conditions": "여행 3일 전 신청 · 지정 관광지 2곳 · 인정 경비 10만 원 이상",
     "eligibility": "관외 방문객 · 거주지와 이전 참여 이력 제한",
     "applyFrom": "2026-11-27T10:00",
     "applyUntil": "2026-12-16",
@@ -18,7 +18,29 @@
     "closedAt": null,
     "sponsor": null,
     "url": "https://geochangtour.kr/notice/23",
-    "availability": "accepting"
+    "availability": "accepting",
+    "venues": [
+      {
+        "id": "127696",
+        "name": "거창 수승대",
+        "address": "경상남도 거창군 위천면 은하리길 2",
+        "longitude": 127.8336755631,
+        "latitude": 35.7609216853,
+        "photo": "/benefit-photos/127696.webp",
+        "source": "https://tong.visitkorea.or.kr/cms/resource/42/4094942_image2_1.JPG",
+        "license": "Type1"
+      },
+      {
+        "id": "2755874",
+        "name": "거창창포원",
+        "address": "경상남도 거창군 남상면 창포원길 21-1",
+        "longitude": 127.9395730186,
+        "latitude": 35.6549568241,
+        "photo": "/benefit-photos/2755874.webp",
+        "source": "https://tong.visitkorea.or.kr/cms/resource/46/4111646_image2_1.JPG",
+        "license": "Type1"
+      }
+    ]
   },
   {
     "id": "goseong-gn-2026-winter",
@@ -28,7 +50,7 @@
     "issuer": "경남 고성군",
     "title": "힐링해 고성반값여행",
     "kind": "refund",
-    "summary": "경비의 50%를 모바일 고성사랑상품권으로 환급",
+    "summary": "여행 뒤 인정 경비의 50%를 모바일 고성사랑상품권으로 환급",
     "conditions": "여행 전 승인 · 지정 관광지 2곳 · 인정 경비 10만 원 이상",
     "eligibility": "고성·창원·진주·사천·통영 외 거주자",
     "applyFrom": "2026-11-25T09:00",
@@ -39,6 +61,28 @@
     "closedAt": null,
     "sponsor": null,
     "url": "https://www.healinggoseong.kr/apply-info.html",
-    "availability": "accepting"
+    "availability": "accepting",
+    "venues": [
+      {
+        "id": "126232",
+        "name": "상족암군립공원",
+        "address": "경상남도 고성군 하이면 덕명5길 42-23",
+        "longitude": 128.1543,
+        "latitude": 34.9091,
+        "photo": "/benefit-photos/126232.jpg",
+        "source": "https://tong.visitkorea.or.kr/cms/resource/36/3521836_image2_1.jpg",
+        "license": "Type3"
+      },
+      {
+        "id": "126142",
+        "name": "당항포관광지",
+        "address": "경상남도 고성군 회화면 당항만로 1116",
+        "longitude": 128.39967476720415,
+        "latitude": 35.06019056868558,
+        "photo": "/benefit-photos/126142.webp",
+        "source": "https://tong.visitkorea.or.kr/cms/resource/07/3537807_image2_1.jpg",
+        "license": "Type1"
+      }
+    ]
   }
 ]

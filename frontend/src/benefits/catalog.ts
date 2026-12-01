@@ -1,8 +1,12 @@
+export type BenefitVenue={
+ id:string;name:string;address:string;latitude:number;longitude:number;photo:string;source:string;license:'Type1'|'Type3';
+};
+export type VenueEvent={id:string;benefit:Benefit;venue:BenefitVenue};
 export type Benefit={
  id:string;provinceCode:string;districtCode:string;district:string;issuer:string;title:string;
  kind:'refund'|'discount';summary:string;conditions:string;eligibility:string;applyFrom:string;
  applyUntil:string|null;travelFrom:string;travelUntil:string;checkedAt:string;closedAt:string|null;
- sponsor:string|null;url:string;availability:'accepting'|'verify';
+ venues?:BenefitVenue[];sponsor:string|null;url:string;availability:'accepting'|'verify';
 };
 export type Placement='feed'|'map';
 
@@ -28,6 +32,18 @@ export function parseCatalog(value:unknown):Benefit[]{
     b.travelFrom.length!==10||b.travelUntil.length!==10||!(kstTime(b.travelUntil,true)>kstTime(b.travelFrom)))throw Error('Invalid benefit dates');
   const url=new URL(b.url);
   if(url.protocol!=='https:'||url.username||url.password||url.port||!(/^([a-z0-9-]+\.)+go\.kr$/.test(url.hostname)||['geochangtour.kr','www.healinggoseong.kr','korean.visitkorea.or.kr','plus.gov.kr','www.gov.kr'].includes(url.hostname)))throw Error('Unapproved official website');
+  const places=new Set<string>();
+  if(b.venues!==undefined){
+   if(!Array.isArray(b.venues)||b.venues.length>200)throw Error('Invalid benefit venues');
+   for(const v of b.venues){
+    if(!v||typeof v.id!=='string'||!/^\d{1,12}$/.test(v.id)||places.has(v.id)||
+     ![v.name,v.address].every(s=>typeof s==='string'&&s.trim()&&s.length<=200)||
+     !Number.isFinite(v.latitude)||v.latitude<33||v.latitude>39||!Number.isFinite(v.longitude)||v.longitude<124||v.longitude>132||
+     !['Type1','Type3'].includes(v.license)||![`/benefit-photos/${v.id}.jpg`,`/benefit-photos/${v.id}.webp`].includes(v.photo)||
+     typeof v.source!=='string'||!/^https:\/\/tong\.visitkorea\.or\.kr\/cms\/resource\/[a-z0-9_./-]+$/i.test(v.source)||v.source.includes('..'))throw Error('Invalid benefit venue');
+    places.add(v.id);
+   }
+  }
   ids.add(b.id);
  }
  return value;
@@ -38,14 +54,16 @@ export function statusOf(b:Benefit,now:number){
  return now<kstTime(b.applyFrom)?'upcoming':'open';
 }
 
-export function benefitRow(rows:ReadonlyArray<ReadonlyArray<unknown>>){
- let seen=0,index=-1;
- for(let i=0;i<rows.length;i++){
-  seen+=rows[i].length;
-  if(index<0&&seen>=6)index=i;
-  if(seen>=7)return index;
+export function openVenues(catalog:readonly Benefit[],now:number):VenueEvent[]{
+ const events:VenueEvent[]=[];
+ const open=catalog.filter(b=>statusOf(b,now)==='open');
+ // 인접한 카드에서 서로 다른 지역의 혜택을 둘러볼 수 있다.
+ const rounds=Math.max(0,...open.map(b=>b.venues?.length??0));
+ for(let i=0;i<rounds;i++)for(const benefit of open){
+  const venue=benefit.venues?.[i];
+  if(venue)events.push({id:benefit.id+'-'+venue.id,benefit,venue});
  }
- return -1;
+ return events;
 }
 
 export function needsConfirmation(b:Benefit,now:number){

@@ -1,8 +1,8 @@
-import {useEffect,useState,useSyncExternalStore} from 'react';
+import {useEffect,useMemo,useState,useSyncExternalStore} from 'react';
 import {AppState,NativeModules,Platform} from 'react-native';
 import {parseCatalog,kstTime,type Benefit,type Placement} from './catalog';
 
-function appUrl(path:string){
+export function benefitUrl(path:string){
  if(Platform.OS==='web')return path;
  if(process.env.EXPO_PUBLIC_APP_ENV==='production')return 'https://mytraveldex-app.pages.dev'+path;
  const source=NativeModules.SourceCode;
@@ -24,12 +24,14 @@ async function load(force=false){
  publish({...state,loading:true});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{
-  const response=await fetch(appUrl('/benefits.json'),{credentials:'omit',signal:controller.signal});
+  const response=await fetch(benefitUrl('/benefits.json'),{credentials:'omit',signal:controller.signal});
   if(!response.ok)throw Error('Catalog unavailable');
-  publish({items:parseCatalog(await response.json()),failed:false,loading:false});
+  const next=parseCatalog(await response.json());
+  publish({items:JSON.stringify(next)===JSON.stringify(state.items)?state.items:next,failed:false,loading:false});
  }catch{publish({...state,failed:true,loading:false});}
  finally{clearTimeout(timer);}
 }
+const retry=()=>void load(true);
 export function useBenefits(enabled:boolean){
  const catalog=useSyncExternalStore(subscribe,snapshot,snapshot);
  const [now,setNow]=useState(Date.now);
@@ -54,10 +56,10 @@ export function useBenefits(enabled:boolean){
   if(Platform.OS==='web')document.addEventListener('visibilitychange',update);
   return()=>{sub.remove();if(Platform.OS==='web')document.removeEventListener('visibilitychange',update);clearTimeout(timer);};
  },[enabled,catalog.items]);
- return {...catalog,now,retry:()=>void load(true)};
+ return useMemo(()=>({...catalog,now,retry}),[catalog,now]);
 }
 export async function recordBenefit(id:string,placement:Placement,kind:'click'|'impression'){
  try{
-  await fetch(appUrl('/api/benefit-events'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,placement,kind}),credentials:'omit',...(Platform.OS==='web'?{keepalive:true,referrerPolicy:'no-referrer' as const}:{})});
+  await fetch(benefitUrl('/api/benefit-events'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,placement,kind}),credentials:'omit',...(Platform.OS==='web'?{keepalive:true,referrerPolicy:'no-referrer' as const}:{})});
  }catch{/* 집계 오류가 공고 열람을 막지 않는다. */}
 }
