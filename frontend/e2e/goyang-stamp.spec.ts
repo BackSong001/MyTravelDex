@@ -34,13 +34,28 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
  await page.setViewportSize({width:320,height:600});
  await page.addScriptTag({content:bundle.outputFiles[0].text});
  const rows=page.getByTestId('region-stamp');
+ async function verifyTransparentCorners(){
+  const counts=await rows.locator('img').evaluateAll(async nodes=>{
+   const canvas=document.createElement('canvas');
+   canvas.width=canvas.height=64;
+   const ctx=canvas.getContext('2d')!;
+   await Promise.all(nodes.map(node=>(node as HTMLImageElement).decode()));
+   return nodes.map(node=>{
+    ctx.clearRect(0,0,64,64);
+    ctx.drawImage(node as HTMLImageElement,0,0,64,64);
+    return [[0,0],[63,0],[0,63],[63,63]].filter(([x,y])=>ctx.getImageData(x,y,1,1).data[3]===0).length;
+   });
+  });
+  expect(counts).toEqual(Array(23).fill(4));
+ }
  const art=(label:string)=>page.getByAltText(label,{exact:true});
  const tab=(name:string)=>page.getByRole('tab',{name,exact:true});
  const button=(name:string)=>page.getByRole('button',{name,exact:true});
  const choose=async(name:string)=>{await button('스탬프 정렬').click();await page.getByRole('radio',{name,exact:true}).click();};
  const query=page.getByRole('textbox',{name:'지역 이름 검색'});
- await expect(rows).toHaveCount(22);
- await expect(page.getByTestId('stamp-total')).toHaveText('0 / 22');
+ await expect(rows).toHaveCount(23);
+ await verifyTransparentCorners();
+ await expect(page.getByTestId('stamp-total')).toHaveText('0 / 23');
  const preview=await art('고양시 여행 스탬프, 미획득').getAttribute('src');
  await page.evaluate(()=>(window as any).showVisit('41285'));
  await tab('모은 스탬프 1').click();
@@ -83,6 +98,11 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
  await expect(page.getByRole('radio',{name:'최근 획득순'})).toBeChecked();
  await page.getByRole('radio',{name:'가나다순',exact:true}).click();
  for(const name of ['목포','천안','공주','포항','울릉도','수원','충주','경주','광명'])await art(name+' 여행 스탬프').evaluate(img=>(img as HTMLImageElement).decode());
+ await page.evaluate(()=>(window as any).showVisit(['12210','12240','12270','12300','12330','41610']));
+ await expect(rows).toHaveCount(1);
+ await expect(art('광주 여행 스탬프')).toBeVisible();
+ await page.evaluate(()=>(window as any).showVisit('41610'));
+ await expect(rows).toHaveCount(0);
  await page.evaluate(()=>(window as any).showVisit(null,true));
  await expect(rows).toHaveCount(0);
  await tab('전체 스탬프').click();
@@ -90,6 +110,7 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
  await expect(page.getByTestId('stamp-total')).toHaveCount(0);
  await query.fill('');
  await page.getByRole('button',{name:/수도권.*스탬프/}).click();
+ await verifyTransparentCorners();
  await page.evaluate(()=>(window as any).showVisit(['41285','11110','12110']));
  for(const [width,height,label,columns] of [[390,844,'mobile',3],[1280,900,'desktop',6]] as const){
   await page.setViewportSize({width,height});
