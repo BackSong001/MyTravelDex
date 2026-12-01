@@ -14,10 +14,13 @@ import StampCatalog from '../../frontend/src/StampCatalog';
 import {provinceFeatures,polygons} from '../../frontend/src/provinces';
 test('TC-FIGMA-STAMP-001: every original geographic ring keeps its shape inside the local viewport',()=>{
  const markup=renderToStaticMarkup(React.createElement(StampCatalog,{groups:{},confirmed:true,failed:false,onBack:()=>{}}));
- const regions=[...markup.matchAll(/<svg data-testid="stamp-geography" viewBox="([^"]+)"><path d="([^"]+)"/g)];expect(regions).toHaveLength(provinceFeatures.length);
+ const visibleShapes=provinceFeatures.filter(f=>f.properties.shapeISO!=='KR-12');
+ const order=['KR-41','KR-11','KR-28','KR-42','KR-30','KR-50','KR-44','KR-43','KR-45','KR-48','KR-47','KR-27','KR-26','KR-31','KR-49'];
+ visibleShapes.sort((a,b)=>order.indexOf(a.properties.shapeISO)-order.indexOf(b.properties.shapeISO));
+ const regions=[...markup.matchAll(/<svg data-testid="stamp-geography" viewBox="([^"]+)"><path d="([^"]+)"/g)];expect(regions).toHaveLength(visibleShapes.length);
  regions.forEach((region,index)=>{
   const [left,top,width,height]=region[1].split(' ').map(Number),numbers=region[2].match(/-?\d+(?:\.\d+)?/g)!.map(Number);
-  if(index<provinceFeatures.length){const rings=polygons(provinceFeatures[index].geometry).flatMap(polygon=>polygon);
+  {const rings=polygons(visibleShapes[index].geometry).flatMap(polygon=>polygon);
   expect((region[2].match(/Z/g)||[]).length).toBe(rings.length);}
   expect(numbers.length).toBeGreaterThan(6);
   numbers.forEach((value,i)=>{expect(Number.isFinite(value)).toBe(true);expect(value).toBeGreaterThanOrEqual(i%2?top:left);expect(value).toBeLessThanOrEqual(i%2?top+height:left+width);});
@@ -55,5 +58,30 @@ test.each(['41281','41285','41287','41111'])('경기 방문 지역 %s에 따라 
  }));
  const label=district_code==='41111'?'고양시 여행 스탬프, 미획득':'고양시 여행 스탬프';
  expect(markup).toContain(`alt="${label}"`);
- expect(markup).toContain('모은 스탬프 1');
+ expect(markup).toContain('모은 스탬프 '+(district_code==='41111'?0:1));
+});
+import {catalogProvinces,catalogSections} from '../../frontend/src/stampOrder';
+
+test('17개 표시 지역을 고정 권역과 가나다순으로 나누고 제작된 스탬프만 집계한다',()=>{
+ const travel=(district_code:string,created_at:string)=>({created_at,locations:{district_code,boundary_date:REGION_DATE}});
+ const provinces=catalogProvinces({
+  'KR-41':[travel('41610','2026-09-01')],
+  'KR-11':[travel('11110','2026-09-10')],
+  'KR-48':[travel('48170','2026-09-20'),travel('48310','2026-09-01'),travel('48310','2026-10-01')],
+ });
+ const sections=catalogSections(provinces,'zone',false);
+ expect(sections.map(s=>[s.title,s.rows.map(p=>p.name)])).toEqual([
+  ['수도권',['경기','서울','인천']],['강원권',['강원']],['충청권',['대전','세종','충남','충북']],
+  ['전라권',['광주','전남','전북']],['경상권',['경남','경북','대구','부산','울산']],['제주권',['제주']],
+ ]);
+ expect(provinces.find(p=>p.name==='광주')).toMatchObject({id:'KR-29',earned:0,total:0});
+ expect(provinces.find(p=>p.name==='경기')).toMatchObject({id:'KR-41',earned:0,total:1});
+ const collected=catalogSections(provinces,'zone',true);
+ expect(collected.map(s=>[s.title,s.earned,s.total])).toEqual([['수도권',1,2],['경상권',2,2]]);
+ expect(collected.flatMap(s=>s.rows.map(p=>p.name))).toEqual(['서울','경남']);
+ expect(collected[1].rows[0].stamps.map(s=>s.name)).toEqual(['거제','진주']);
+ expect(catalogSections(provinces,'recent',true)[0].rows.map(p=>p.stamps[0].name)).toEqual(['진주','서울','거제']);
+ expect(catalogSections(provinces,'rate',false)[0].rows.slice(0,2).map(p=>p.name)).toEqual(['경남','서울']);
+ expect(catalogSections(provinces,'admin',false).map(s=>s.rows.length)).toEqual([8,9]);
+ expect(catalogSections(provinces,'zone',true)).toEqual(collected);
 });

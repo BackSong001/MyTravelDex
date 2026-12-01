@@ -1,5 +1,10 @@
 # MyTravelDex 기술 요구사항 문서
 
+## 스탬프 도감 정렬 (2026-11-26)
+
+고정 KR 지역 ID와 기존 이미지 카탈로그를 연결한다. 권역 및 행정유형 내부와 수집률 동률은 ko-KR 이름순이다. 획득 시각 전용 필드가 없어 현재 조건을 만족하는 완료 기록의 최초 created_at을 최근순 기준으로 사용한다. 날짜 미상은 마지막이다. 탭별 정렬은 journal.* 기기 설정에 저장한다.
+
+
 ## 아이콘 테마 (2026-11-25)
 
 FR-ICON-THEME-001은 기존 AsyncStorage 환경설정에 journal.iconTheme을 추가한다. picnic, spring, ocean, plum 중 유효한 값만 복원하고 누락·알 수 없는 값은 spring으로 처리한다. journal.theme과 독립적이며 공통 에셋에서 탭·설정·지도·미리보기를 렌더링한다.
