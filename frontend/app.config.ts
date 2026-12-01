@@ -1,6 +1,6 @@
 import type {ConfigContext, ExpoConfig} from 'expo/config';
 
-export default ({config}: ConfigContext): ExpoConfig => ({
+module.exports = ({config}: ConfigContext): ExpoConfig => ({
   ...config,
   name: '여행가봥',
   slug: config.slug ?? 'mytraveldex',
