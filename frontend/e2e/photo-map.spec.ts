@@ -510,3 +510,56 @@ test('photo region, street, map home and current position share the province fli
  const c=(await state()).camera;
  expect(c.center[0]).toBeCloseTo(126.9501,6);expect(c.center[1]).toBeCloseTo(37.5501,6);
 });
+
+for(const removeFriend of [false,true])test('TC-MAP-MOTION-01 pinch keeps the print anchored until release'+(removeFriend?' and drops a removed traveler immediately':''),async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const canvas=page.getByTestId('svg-map-canvas');
+ await page.evaluate(()=>(window as any).hide());await expect(canvas).toHaveCount(0);
+ await page.evaluate(()=>{
+  const w=window as any,scale=512*2**12/(2*Math.PI);
+  w.navigation.current={province:'11',detail:true,camera:{center:[126.978,37.5665],scale}};
+  w.motionRows=['a','b','friend'].map((id,i)=>({id,owner_id:i<2?'me':'friend',status:'complete',created_at:'2026-01-03',locations:{source:'manual',latitude:37.5665+(i===2?.016:0),longitude:126.978+(i===1?45*180/(Math.PI*scale):0)}}));
+  return w.update({records:w.motionRows,homeMap:true,ownerColors:{friend:'#3068AE'},onPhotoOpen:()=>{}});
+ });
+ const marker=page.getByTestId('map-photo-a'),friend=page.getByTestId('map-photo-friend');
+ await expect(marker.locator('text')).toHaveText('2');await expect(friend).toBeVisible();
+ const cdp=await page.context().newCDPSession(page),box=(await canvas.boundingBox())!;
+ const x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height/2);
+ const initialPaper=(await marker.locator('rect').first().boundingBox())!;
+ const fingers=(offset:number)=>[{id:1,x:x-offset,y},{id:2,x:x+offset,y}];
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:fingers(25)});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:fingers(70)});
+ await expect.poll(()=>page.evaluate(()=>(window as any).renderer.getZoom())).toBeGreaterThan(13);
+ await expect(marker.locator('text')).toHaveText('2',{timeout:1200});
+ const paper=(await marker.locator('rect').first().boundingBox())!,pin=(await page.getByTestId('map-pin-tail-a').boundingBox())!;
+ expect(paper.width).toBeCloseTo(initialPaper.width,3);
+ const projected=await page.evaluate(()=>{const {x,y}=(window as any).renderer.project([126.978,37.5665]);return [x,y];});
+ expect(Math.abs(pin.x+pin.width/2-box.x-projected[0])).toBeLessThan(1);
+ expect(Math.abs(pin.y+pin.height-box.y-projected[1])).toBeLessThan(1);
+ if(removeFriend){
+  await page.evaluate(()=>{const w=window as any;return w.update({records:w.motionRows.slice(0,2),ownerColors:undefined});});
+  await expect(friend).toHaveCount(0);
+ }
+ const zoom=await page.evaluate(()=>(window as any).renderer.getZoom());
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await expect(page.getByTestId('map-photo-b')).toBeVisible();
+ expect(await page.evaluate(()=>(window as any).renderer.getZoom())).toBeCloseTo(zoom,6);
+ if(removeFriend)await expect(friend).toHaveCount(0);
+});
+
+test('TC-MAP-MOTION-01 release preserves the final pointer position between frames',async({page})=>{
+ const canvas=page.getByTestId('svg-map-canvas'),box=(await canvas.boundingBox())!;
+ const x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height/2);
+ const position=()=>page.evaluate(()=>(window as any).renderer.project([126.978,37.5665]).x);
+ await expect(page.getByTestId('map-overview-cover')).toHaveCount(0);
+ const start=await position(),cdp=await page.context().newCDPSession(page);
+ await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+18,y);
+ await expect.poll(position).toBeCloseTo(start+18,1);
+ await cdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:x+39,y,button:'left',buttons:0});
+ await expect.poll(position,{timeout:1500}).toBeCloseTo(start+39,1);
+ // RN Web은 브라우저의 dragstart도 종료로 통지하지만 이벤트 좌표는 드래그의 출발점이다.
+ await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+23,y);
+ await expect.poll(position).toBeCloseTo(start+62,1);
+ await canvas.dispatchEvent('dragstart',{clientX:x,clientY:y,buttons:1});await page.mouse.up();
+ await expect.poll(position,{timeout:1500}).toBeCloseTo(start+62,1);
+});

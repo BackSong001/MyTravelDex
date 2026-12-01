@@ -24,8 +24,8 @@ for(const photo of [false,true])test(`TC-MAP-SIMPLE-001 live terrain after one $
  await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer,n=(window as any).navigation.current.camera;return n?Math.abs(r.getZoom()-Math.log2(2*Math.PI*n.scale/512)):100;})).toBeLessThan(.001);
  const alignment=()=>page.evaluate(()=>{
   const tail=document.querySelector<SVGGraphicsElement>('[data-testid="map-pin-tail-one"]');if(!tail)return Infinity;
-  const bounds=tail.getBBox(),point=(window as any).renderer.project([126.978,37.5665]);
-  return Math.hypot(bounds.x+bounds.width/2-point.x,bounds.y+bounds.height-point.y);
+  const map=(window as any).renderer,frame=map.getCanvasContainer().getBoundingClientRect(),bounds=tail.getBoundingClientRect(),point=map.project([126.978,37.5665]);
+  return Math.hypot(bounds.x+bounds.width/2-frame.x-point.x,bounds.bottom-frame.y-point.y);
  });
  await expect.poll(alignment).toBeLessThan(1);
  await page.setViewportSize({width:430,height:844});await expect.poll(alignment).toBeLessThan(1);
@@ -178,15 +178,20 @@ test('TC-MAP-OFM-001 province fits, other photo navigation and snapshot preserve
  // 경남 선택을 유지하고 부산 사진이 보이는 위치까지 이동한다.
  await finder();await page.getByRole('button',{name:'경상남도 · 1개',exact:true}).click();
  await expect(page.getByTestId('map-region-name')).toHaveText('경상남도');
+ const fitted=()=>page.evaluate(()=>{const n=(window as any).navigation.current;return n.camera?Math.abs(n.camera.scale-n.fitScale):Infinity;});
+ await expect.poll(fitted).toBeLessThan(.1);
  const box=(await page.getByTestId('svg-map-canvas').boundingBox())!;
  for(let i=0;i<30&&!await page.getByTestId('map-photo-busan').count();i++){
   const offset=await page.evaluate(()=>{const r=(window as any).renderer,p=r.project([129.0756,35.1796]);return [r.getCanvas().clientWidth/2-p.x,r.getCanvas().clientHeight/2-p.y];});
   const x=box.x+box.width/2,y=box.y+box.height/2;
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+Math.max(-140,Math.min(140,offset[0])),y+Math.max(-180,Math.min(180,offset[1])),{steps:2});await page.mouse.up();
  }
+ await finder();await page.getByRole('button',{name:'부산 기록 · 1개 지역 확대',exact:true}).click();
+ await expect(page.getByTestId('map-region-name')).toHaveText('부산광역시');
+ await expect.poll(fitted).toBeLessThan(.1);
+ await expect(page.getByTestId('photo-summary-list')).toHaveCount(0);
  await finder();await page.getByRole('button',{name:'부산 기록 · 1개 요약',exact:true}).click();
  await expect(page.getByRole('button',{name:'부산 기록 자세히 보기',exact:true})).toBeVisible();
- await expect(page.getByTestId('map-region-name')).toHaveText('부산광역시');
  await expect.poll(()=>page.evaluate(()=>{
   const camera=(window as any).navigation.current.camera;
   return Math.hypot(camera.center[0]-129.0756,camera.center[1]-35.1796,Math.log2(camera.scale*2*Math.PI/512)-12);
@@ -262,7 +267,7 @@ test('TC-MAP-READABILITY-001 selection hides names until user zoom, domestic gly
  test.setTimeout(120000);await page.evaluate(()=>(window as any).update({records:[]}));const canvas=page.getByTestId('svg-map-canvas');
  for(const name of ['서울특별시','부산광역시','제주특별자치도']){
   await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:new RegExp('^'+name+' ·')}).click();
-  await expect.poll(()=>page.evaluate(()=>{const n=(window as any).navigation.current;return Math.abs(n.camera.scale-n.fitScale);})).toBeLessThan(.1);
+  await expect.poll(()=>page.evaluate(()=>{const n=(window as any).navigation.current;return n.camera?Math.abs(n.camera.scale-n.fitScale):Infinity;})).toBeLessThan(.1);
   expect(await page.evaluate(()=>(window as any).navigation.current.labelRevealed)).toBe(false);
   await expect.poll(()=>page.evaluate(()=>{const r=(window as any).renderer;return r.isStyleLoaded()&&r.areTilesLoaded();}),{timeout:30000}).toBe(true);
   expect(await page.evaluate(()=>(window as any).renderer.queryRenderedFeatures().filter((f:any)=>f.layer.type==='symbol').length)).toBe(0);

@@ -18,6 +18,7 @@ import {osmMapStyle,osmFilters,streetZoom} from './osmMapStyle';
 export {osmMapStyle};
 import MapAttribution from './MapAttribution';
 import TileSurface from './TileSurface';
+import type {CameraPaint} from './TileSurface.types';
 import {scheduleMapRetry} from './mapRetry';
 import WorldOverview from './WorldOverview';
 
@@ -30,12 +31,21 @@ import {regionLabelAnchor,layoutMapLabels} from './mapLabels';
 const webMap=Platform.OS==='web';
 // RN Web은 button 역할의 G를 HTML button으로 바꾸므로 실제 SVG 그룹을 유지한다.
 const PinGroup=(webMap?'g':G) as typeof G;
+const PhotoPrint=React.memo(function PhotoPrint({id,count,source,color,thick,land}:{id:string;count:number;source?:string;color:string;thick:boolean;land:string}){
+ const badgeWidth=Math.max(20,String(count).length*8+9);
+ return <>
+  <Path testID={`map-pin-tail-${id}`} d="M-5,-13 L0,0 L5,-13Z" fill={color}/>
+  <Rect x={-23} y={-49} width={46} height={38} rx={2} fill="#FFF" stroke={color} strokeWidth={thick?2.5:1}/>
+  {source?<SvgImage href={{uri:source}} x={-20} y={-46} width={40} height={30} preserveAspectRatio="xMidYMid slice"/>:<Rect x={-20} y={-46} width={40} height={30} fill={land}/>}
+  {count>1&&<><Rect x={26-badgeWidth} y={-54} width={badgeWidth} height={19} rx={8} fill="#202720" stroke="#FFF" strokeWidth={1.4}/><SvgText x={26-badgeWidth/2} y={-40} textAnchor="middle" fill="#FFF" fontSize={12} fontWeight="700">{String(count)}</SvgText></>}
+ </>;
+});
 type Point=[number,number];
 function hitPrint(pin:{x:number;y:number},point:Point){return Math.abs(pin.x-point[0])<=27&&point[1]>=pin.y-52&&point[1]<=pin.y+3;}
 
 const eastAsiaCoasts:Point[]=[[120.38,36.07],[130.4,33.59]]; // 칭다오와 후쿠오카
 type Touch={identifier:string|number;pageX:number;pageY:number};
-type Gesture={base:GeoProjection;latest:GeoProjection;points:Point[];ids:string;moved:boolean};
+type Gesture={base:GeoProjection;latest:GeoProjection;points:Point[];last:Point[];ids:string;moved:boolean};
 const maxTapZooms=3;
 const emptyNavigation=():MapNavigation=>({province:null,selected:null,camera:null,detail:false,island:null,tapZoomCount:0,fitScale:null,labelRevealed:false,regionOffset:0,recordOffset:0});
 export default function TravelMap({onCanvasReady,records,covers={},authors={},ownerColors,selectedRecordId,onPhotoOpen,onPhotoGroup,onHome,onSelect,onRegion,onCoordinate,focus,onDraw,fullScreen,navigation,navigationOwner,homeMap=false}:TravelMapProps){
@@ -50,22 +60,25 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  useEffect(()=>{if(background==='ready'&&measured)onCanvasReady?.();},[background,measured,onCanvasReady]);
  const [moving,setMoving]=useState(false),[pressedPhoto,setPressedPhoto]=useState<string|null>(null);
  const reduced=useReducedMotion(),animation=useRef<number|null>(null),animationVersion=useRef(0),[summary,updateSummary]=useState<string[]>(()=>navigation?.current?.summaryIds??[]);
- const cancelWheel=useRef<(()=>void)|undefined>(undefined);
- const stopAnimation=()=>{cancelWheel.current?.();animationVersion.current++;if(animation.current!==null)cancelAnimationFrame(animation.current);animation.current=null;setMoving(false);};
+ const [finder,setFinder]=useState(false);
+ const viewport=useWindowDimensions(),labelFont=12*viewport.fontScale;
+ const c=useThemeColors(),host=useRef<View>(null),underlay=useRef<SVGSVGElement>(null);
+ const [size,setSize]=useState({width:320,height:300}),[view,setView]=useState(()=>navigation?.current??emptyNavigation());
+ const live=useRef(view),owner=useRef(navigationOwner),regionList=useRef<ScrollView>(null);
+ const motionCamera=useRef<CameraPaint|null>(null);
+ const cameraFrame=useRef<number|null>(null),pendingCamera=useRef(false),cancelWheel=useRef<(()=>void)|undefined>(undefined);
+ const publishCamera=()=>{if(cameraFrame.current!==null)cancelAnimationFrame(cameraFrame.current);cameraFrame.current=null;pendingCamera.current=false;setView(live.current);};
+ const flushDrag=()=>{if(pendingCamera.current)publishCamera();};
+ const stopAnimation=()=>{cancelWheel.current?.();animationVersion.current++;if(animation.current!==null)cancelAnimationFrame(animation.current);animation.current=null;flushDrag();setMoving(false);};
  useEffect(()=>()=>stopAnimation(),[]);
  useEffect(()=>{if(reduced)stopAnimation();},[reduced]);
  useLayoutEffect(()=>{stopAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);},[homeMap]);
- const [finder,setFinder]=useState(false);
- const viewport=useWindowDimensions(),labelFont=12*viewport.fontScale;
- const c=useThemeColors(),host=useRef<View>(null);
- const [size,setSize]=useState({width:320,height:300}),[view,setView]=useState(()=>navigation?.current??emptyNavigation());
- const live=useRef(view),owner=useRef(navigationOwner),regionList=useRef<ScrollView>(null);
  const restored=useRef(false);
  const remember=(patch:Partial<MapNavigation>)=>{live.current={...live.current,...patch};if(navigation)navigation.current=live.current;};
  const change=(patch:Partial<MapNavigation>)=>{remember(patch);setView(live.current);};
  const setSummary=(ids:string[])=>{updateSummary(ids);change({summaryIds:ids,...(!ids.length?{summaryExpanded:false,summaryOffset:0}:{})});};
  const {province,selected,camera,island}=view;
- useEffect(()=>{if(owner.current!==navigationOwner){owner.current=navigationOwner;stopAnimation();setSummary([]);change(emptyNavigation());restored.current=false;}},[navigationOwner]);
+ useLayoutEffect(()=>{if(owner.current!==navigationOwner){owner.current=navigationOwner;gesture.current=null;stopAnimation();setPressedPhoto(null);setSummary([]);change(emptyNavigation());restored.current=false;}},[navigationOwner]);
  const previousFinder=useRef(false),finderOpen=useRef(finder);
  finderOpen.current=finder;
  useEffect(()=>{
@@ -88,11 +101,24 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const bounded=atlasCamera(center,projection.scale(),size.width,size.height,externalFocus);
   return geoMercator().center(bounded.center).scale(bounded.scale).translate(midpoint);
  };
- const p=useMemo(()=>constrain(camera?geoMercator().center(camera.center).scale(camera.scale).translate([size.width/2,size.height/2]):base),[base,camera,size,externalFocus]);
+ const prepared=useRef<{camera:MapNavigation['camera'];p:GeoProjection;base:GeoProjection;externalFocus:boolean}|null>(null);
+ const p=useMemo(()=>{
+  const last=prepared.current;
+  if(last&&last.camera===camera&&last.base===base&&last.externalFocus===externalFocus)return last.p;
+  return constrain(camera?geoMercator().center(camera.center).scale(camera.scale).translate([size.width/2,size.height/2]):base);
+ },[base,camera,size,externalFocus]);
  const mapZoom=scaleToZoom(p.scale()),fitZoom=scaleToZoom(base.scale()),national=!(view.detail??(!!province||mapZoom>=fitZoom+1));
 
+ // 이동 중에도 새 권한·기록은 바로 반영하고, 배치 계산에 쓰는 투영만 고정한다.
+ const settled=useRef({p,base,national,labelsVisible:!!view.labelRevealed});
+ const hold=webMap&&moving&&settled.current.base===base;
+ const layoutP=hold?settled.current.p:p,layoutNational=hold?settled.current.national:national;
+ const labelsVisible=!!view.labelRevealed&&(!hold||settled.current.labelsVisible);
+ useLayoutEffect(()=>{if(!hold)settled.current={p,base,national,labelsVisible};},[hold,p,base,national,labelsVisible]);
  const tileCamera=useMemo(()=>({center:p.invert!([size.width/2,size.height/2]) as Point,zoom:scaleToZoom(p.scale())}),[p,size]);
  const ratio=p.scale()/base.scale(),origin=p([0,0])!,baseOrigin=base([0,0])!,tx=origin[0]-baseOrigin[0]*ratio,ty=origin[1]-baseOrigin[1]*ratio;
+ const layoutRatio=layoutP.scale()/base.scale(),layoutOrigin=layoutP([0,0])!;
+ const layoutX=layoutOrigin[0]-baseOrigin[0]*layoutRatio,layoutY=layoutOrigin[1]-baseOrigin[1]*layoutRatio;
  const geometryBounds=useMemo(()=>{return new Map((measured?[...regions,...(finder?districts:[])]:[]).map(f=>[f.properties.code,projectedBounds(f,base)]));},[base,finder,measured]);
  const intersects=(b:number[][]|undefined)=>!!b&&b[1][0]*ratio+tx>=0&&b[0][0]*ratio+tx<=size.width&&b[1][1]*ratio+ty>=0&&b[0][1]*ratio+ty<=size.height;
  const mountTiles=measured&&!failed;
@@ -114,17 +140,17 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  },[finder,geometryBounds,ratio,tx,ty,size,moving]);
  // 전국 맞춤 화면에서는 가로로 넓은 기기도 지역별 사진을 유지한다.
  const focusedPhoto=focus?.kind==='photo';
- const eastAsiaOverview=!focusedPhoto&&homeMap&&measured&&ratio<=0.75&&regions.every(region=>{
+ const eastAsiaOverview=!focusedPhoto&&homeMap&&measured&&layoutRatio<=0.75&&regions.every(region=>{
   const b=geometryBounds.get(region.properties.code)!;
-  return b[0][0]*ratio+tx>=-0.5&&b[0][1]*ratio+ty>=-0.5&&
-   b[1][0]*ratio+tx<=size.width+0.5&&b[1][1]*ratio+ty<=size.height+0.5;
+  return b[0][0]*layoutRatio+layoutX>=-0.5&&b[0][1]*layoutRatio+layoutY>=-0.5&&
+   b[1][0]*layoutRatio+layoutX<=size.width+0.5&&b[1][1]*layoutRatio+layoutY<=size.height+0.5;
  })&&eastAsiaCoasts.every(coordinate=>{
-  const point=p(coordinate);
+  const point=layoutP(coordinate);
   return point&&point[0]>=0&&point[1]>=0&&point[0]<=size.width&&point[1]<=size.height;
  });
  const countryRecords=useMemo(()=>eastAsiaOverview?latestRecords(entries):[],[eastAsiaOverview,entries]);
  const overviewGroups=useMemo(()=>{
-  if((homeMap&&onPhotoOpen)||focusedPhoto||eastAsiaOverview||!national||onCoordinate||!fullScreen)return [];
+  if((homeMap&&onPhotoOpen)||focusedPhoto||eastAsiaOverview||!layoutNational||onCoordinate||!fullScreen)return [];
   return [...homeMainlands,...homeIslands].flatMap(feature=>{
    const isIsland=feature.properties.level==='island';
    const provinceCode=isIsland?feature.properties.parentCode!:feature.properties.code;
@@ -132,52 +158,69 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    const records=latestRecords(indexed.filter(x=>x.region?.properties.parentCode===provinceCode&&(x.island?.properties.code??null)===islandCode).map(x=>x.record));
    return records.length?[{provinceCode,islandCode,records,anchor:regionLabelAnchor(feature).point}]:[];
   });
- },[homeMap,onPhotoOpen,focusedPhoto,eastAsiaOverview,national,onCoordinate,fullScreen,indexed]);
+ },[homeMap,onPhotoOpen,focusedPhoto,eastAsiaOverview,layoutNational,onCoordinate,fullScreen,indexed]);
  const photoPoints=useMemo(()=>{
   if(!measured||onCoordinate||!fullScreen||eastAsiaOverview)return [];
-  return indexed.filter(x=>homeMap&&!!onPhotoOpen||focusedPhoto||!x.region||!national).map(({record,region,island})=>{
+  return indexed.filter(x=>homeMap&&!!onPhotoOpen||focusedPhoto||!x.region||!layoutNational).map(({record,region,island})=>{
    const [x,y]=base([Number(record.locations.longitude),Number(record.locations.latitude)])!;
    return {...record,mapArea:island?.properties.code??region?.properties.parentCode??'world',mapProvince:region?.properties.parentCode,mapIsland:island?.properties.code,x,y};
   });
- },[indexed,base,measured,onCoordinate,fullScreen,eastAsiaOverview,homeMap,onPhotoOpen,focusedPhoto,national]);
+ },[indexed,base,measured,onCoordinate,fullScreen,eastAsiaOverview,homeMap,onPhotoOpen,focusedPhoto,layoutNational]);
  // 평행 이동은 핀 사이 거리를 바꾸지 않는다. 같은 배율에서는 군집을 그대로 옮긴다.
- const coordinateGroups=useMemo(()=>clusterPhotos(photoPoints,photoClusterDistance/ratio,r=>ownerColors?r.mapArea+':'+r.owner_id:r.mapArea),[photoPoints,ratio,ownerColors]);
+ const coordinateGroups=useMemo(()=>clusterPhotos(photoPoints,photoClusterDistance/layoutRatio,r=>ownerColors?r.mapArea+':'+r.owner_id:r.mapArea),[photoPoints,layoutRatio,ownerColors]);
  const targetPhotoGroups=useMemo<{x:number;y:number;records:any[];provinceCode?:string;islandCode?:string|null;country?:boolean}[]>(()=>{
   if(!measured||onCoordinate||!fullScreen)return [];
   if(countryRecords.length){
-   const [x,y]=p(base.invert!([size.width/2,size.height/2])!)!;
+   const [x,y]=layoutP(base.invert!([size.width/2,size.height/2])!)!;
    return [{country:true,x,y,records:countryRecords}];
   }
   const overview=overviewGroups.flatMap(({anchor,...group})=>{
-   const point=p(anchor as [number,number]);
+   const point=layoutP(anchor as [number,number]);
    return point?[{...group,x:point[0],y:point[1]}]:[];
   });
-  const points=coordinateGroups.map(g=>({...g,x:g.x*ratio+tx,y:g.y*ratio+ty}));
-  return [...overview,...points].filter(g=>g.x>=0&&g.y>=0&&g.x<=size.width&&g.y<=size.height);
- },[countryRecords,overviewGroups,coordinateGroups,ratio,tx,ty,p,base,size,onCoordinate,fullScreen,measured]);
- const pins=useMemo(()=>ownerColors&&!eastAsiaOverview?separateOwnerPins(targetPhotoGroups,size.width,size.height):targetPhotoGroups,[targetPhotoGroups,ownerColors,size,eastAsiaOverview]);
- const photoGroups=usePhotoGroupMotion(pins,reduced);
- const labels=useMemo(()=>{
+  const points=coordinateGroups.map(g=>({...g,x:g.x*layoutRatio+layoutX,y:g.y*layoutRatio+layoutY}));
+  return [...overview,...points];
+ },[countryRecords,overviewGroups,coordinateGroups,layoutRatio,layoutX,layoutY,layoutP,base,size,onCoordinate,fullScreen,measured]);
+ const inFrame=(pin:{x:number;y:number})=>pin.x>=0&&pin.y>=0&&pin.x<=size.width&&pin.y<=size.height;
+ const layoutPins=useMemo(()=>{
+  if(!ownerColors||eastAsiaOverview)return targetPhotoGroups;
+  const visible=targetPhotoGroups.filter(inFrame);
+  return [...separateOwnerPins(visible,size.width,size.height),...targetPhotoGroups.filter(g=>!inFrame(g))];
+ },[targetPhotoGroups,ownerColors,eastAsiaOverview,size]);
+ const k=ratio/layoutRatio,dx=tx-layoutX*k,dy=ty-layoutY*k;
+ const pins=useMemo(()=>layoutPins.map(g=>{
+  const ax='anchorX' in g?Number(g.anchorX):g.x,ay='anchorY' in g?Number(g.anchorY):g.y;
+  const x=ax*k+dx,y=ay*k+dy;
+  return {...g,anchorX:x,anchorY:y,x:x+(g.x-ax),y:y+(g.y-ay)};
+ }).filter(inFrame),[layoutPins,k,dx,dy,size]);
+ const photoGroups=usePhotoGroupMotion(pins,reduced||hold);
+ const placedLabels=useMemo(()=>{
   const feature=province&&!island?homeArea(province):undefined;
-  return feature?layoutMapLabels([feature],p,size.width,size.height,photoGroups.map(g=>({x:g.x,y:g.y,width:60,height:60})),labelFont,false):[];
- },[province,island,p,size,photoGroups,labelFont]);
+  return feature?layoutMapLabels([feature],layoutP,size.width,size.height,layoutPins.filter(inFrame).map(g=>({x:g.x,y:g.y,width:60,height:60})),labelFont,false):[];
+ },[province,island,layoutP,size,layoutPins,labelFont]);
+ const labels=placedLabels.map(l=>{
+  const anchor:Point=[l.anchor[0]*k+dx,l.anchor[1]*k+dy];
+  return {...l,anchor,x:anchor[0]+l.x-l.anchor[0],y:anchor[1]+l.y-l.anchor[1]};
+ });
  const groupsRef=useRef(photoGroups);groupsRef.current=photoGroups;
  const outlineFeatures=webMap||fallback?osmProvinces:regions;
  const drawOutline=webMap||showOutline;
  const paths=useMemo(()=>(measured&&drawOutline?outlineFeatures:[]).map(f=>({f,...regionPath(f,base),bounds:projectedBounds(f,base)})),[base,drawOutline,outlineFeatures,measured]);
  // 같은 배율로 이동할 때는 보이는 시도의 기존 SVG 요소를 재사용한다.
+ const strokeRatio=webMap?1:ratio;
  const provincePaths=useMemo(()=>paths.map(({f,d,transform,strokeScale,bounds})=>({bounds,element:(
-  <Path key={f.properties.code} testID={`map-region-${f.properties.code}`} d={d} transform={transform} fill="#F2EFE7" stroke="#B2C0C1" strokeWidth={1/(ratio*strokeScale)} fillRule="evenodd"/>
- )})),[paths,ratio]);
+  <Path key={f.properties.code} testID={`map-region-${f.properties.code}`} d={d} transform={transform} fill="#F2EFE7" stroke="#B2C0C1" vectorEffect={webMap?"non-scaling-stroke":undefined} strokeWidth={webMap?1:1/(strokeRatio*strokeScale)} fillRule="evenodd"/>
+ )})),[paths,strokeRatio]);
  const geography=drawOutline&&measured&&<>
   {(webMap||fallback)&&<WorldOverview base={base} scale={ratio} x={tx} y={ty} width={size.width} height={size.height}/>}
   <G transform={`translate(${tx},${ty}) scale(${ratio})`}>
    {provincePaths.filter(({bounds})=>intersects(bounds)).map(({element})=>element)}
-   {province&&paths.filter(({f})=>f.properties.code===province).map(({f,d,transform,strokeScale})=><Path key={f.properties.code} testID="map-selection" pointerEvents="none" d={d} transform={transform} fill="#3B82F6" fillOpacity={.18} stroke="#2563EB" strokeWidth={2/(ratio*strokeScale)} fillRule="evenodd"/>)}
+   {province&&paths.filter(({f})=>f.properties.code===province).map(({f,d,transform,strokeScale})=><Path key={f.properties.code} testID="map-selection" pointerEvents="none" d={d} transform={transform} fill="#3B82F6" fillOpacity={.18} stroke="#2563EB" vectorEffect={webMap?"non-scaling-stroke":undefined} strokeWidth={webMap?2:2/(ratio*strokeScale)} fillRule="evenodd"/>)}
   </G>
  </>;
  // 공통 Mercator 변환으로 제스처마다 경계 경로를 다시 생성하지 않는다.
- const current=useRef({p,size,onCoordinate,onSelect,entries,reduced});current.current={p,size,onCoordinate,onSelect,entries,reduced};
+ const current=useRef({p,size,onCoordinate,onSelect,entries,reduced});
+ current.current={p:camera===live.current.camera?p:current.current.p,size,onCoordinate,onSelect,entries,reduced};
  const gesture=useRef<Gesture|null>(null),position=useRef({x:0,y:0});
  const measurePosition=()=>{
   if(Platform.OS==='web'){
@@ -185,7 +228,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    if(rect)position.current={x:rect.left+window.scrollX,y:rect.top+window.scrollY};
   }else host.current?.measure((_x,_y,_w,_h,x,y)=>{position.current={x,y};});};
  const touch=(t:Pick<Touch,'pageX'|'pageY'>):Point=>[t.pageX-position.current.x,t.pageY-position.current.y];
- const saveCamera=(projection:GeoProjection,userZoom=false)=>{
+ const saveCamera=(projection:GeoProjection,userZoom=false,schedule=false)=>{
   projection=constrain(projection);const {size}=current.current,center=projection.invert!([size.width/2,size.height/2]);
   if(!center||!center.every(Number.isFinite))return;
   let patch:Partial<MapNavigation>={};
@@ -194,9 +237,16 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    const previous=current.current.p.scale(),next=projection.scale(),threshold=live.current.fitScale??base.scale();
    const labelRevealed=detail&&next>threshold*(1+1e-6)&&(live.current.labelRevealed===true||next>previous*(1+1e-6));
    patch={detail,labelRevealed,...(!detail?{province:null,selected:null,island:null,fitScale:null,tapZoomCount:0,summaryIds:[],summaryExpanded:false,summaryOffset:0}:{})};
-   if(!detail)updateSummary([]);
+   if(!detail&&live.current.summaryIds?.length)updateSummary([]);
   }
-  current.current.p=projection;change({...patch,camera:{center,scale:projection.scale()}});
+  const camera={center,scale:projection.scale()};
+  current.current.p=projection;prepared.current={camera,p:projection,base,externalFocus};remember({...patch,camera});
+  if(webMap&&schedule){
+   // 타일과 핀이 같은 프레임을 낸다. 그래픽 복구 중에는 SVG가 동일한 카메라를 이어받는다.
+   pendingCamera.current=true;
+   if(motionCamera.current)motionCamera.current({center,zoom:scaleToZoom(camera.scale)},flushDrag);
+   else if(cameraFrame.current===null)cameraFrame.current=requestAnimationFrame(flushDrag);
+  }else publishCamera();
  };
  const fly=(target:GeoProjection,{provinceFit=false,onComplete}:{provinceFit?:boolean;onComplete?:()=>void}={})=>{
   stopAnimation();
@@ -220,7 +270,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    }
    const progress=provinceFit&&national&&!homeMap?t*t*(3-2*t):1-Math.pow(1-t,3);
    const center:Point=[from[0]+(to[0]-from[0])*progress,from[1]+(to[1]-from[1])*progress];
-   saveCamera(intermediate.center(center).scale(startScale*Math.pow(scaleRatio,progress)));
+   saveCamera(intermediate.center(center).scale(startScale*Math.pow(scaleRatio,progress)),false,true);
    animation.current=requestAnimationFrame(frame);
   };
   animation.current=requestAnimationFrame(frame);
@@ -255,13 +305,17 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const g=gesture.current;if(!g||!touches.length)return;
   const sorted=[...touches].sort((a,b)=>String(a.identifier).localeCompare(String(b.identifier))),ids=sorted.map(t=>t.identifier).join(','),points=sorted.map(touch);
   // 손가락 수/ID 전환은 현재 투영에서 다시 시작하고 이후 release를 선택으로 처리하지 않는다.
-  if(ids!==g.ids){setPressedPhoto(null);g.base=g.latest;g.points=points;g.ids=ids;g.moved=true;return;}
-  const a=g.points[0],b=points[0];if(Math.hypot(b[0]-a[0],b[1]-a[1])>6||points.length>1)g.moved=true;
-  if(!g.moved)return;setPressedPhoto(null);setMoving(true);
+  if(ids!==g.ids){setPressedPhoto(null);setMoving(true);g.base=g.latest;g.points=g.last=points;g.ids=ids;g.moved=true;return;}
+  if(points.every(([x,y],i)=>x===g.last[i][0]&&y===g.last[i][1]))return;
+  const a=g.points[0],b=points[0];g.last=points;
+  if(!g.moved){
+   if(points.length===1&&Math.hypot(b[0]-a[0],b[1]-a[1])<=6)return;
+   g.moved=true;setPressedPhoto(null);setMoving(true);
+  }
   let scale=g.base.scale(),from=a,to=b;
   if(points.length>1){const dist=(v:Point[])=>Math.hypot(v[1][0]-v[0][0],v[1][1]-v[0][1]);scale=Math.max(30,Math.min(zoomToScale(18),scale*dist(points)/Math.max(1,dist(g.points))));from=[(a[0]+g.points[1][0])/2,(a[1]+g.points[1][1])/2];to=[(b[0]+points[1][0])/2,(b[1]+points[1][1])/2];}
   const anchor=g.base.invert!(from),next=geoMercator().center(g.base.center()).scale(scale).translate(g.base.translate());if(!anchor)return;
-  const at=next(anchor)!;next.translate([next.translate()[0]+to[0]-at[0],next.translate()[1]+to[1]-at[1]]);saveCamera(next,Math.abs(next.scale()-g.base.scale())>1e-6);g.latest=current.current.p;
+  const at=next(anchor)!;next.translate([next.translate()[0]+to[0]-at[0],next.translate()[1]+to[1]-at[1]]);saveCamera(next,Math.abs(next.scale()-g.latest.scale())>1e-6,true);g.latest=current.current.p;
  };
  const country=()=>{previousDestination.current=false;onHome?.();stopAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);setSummary([]);const start=live.current.camera;change({...emptyNavigation(),camera:start});fly(base,{onComplete:()=>change({camera:null})});regionList.current?.scrollTo({x:0,y:0,animated:false});};
  const photoToCenter=(group:typeof photoGroups[number])=>homeMap&&!focusedPhoto&&!group.provinceCode&&group.records.length===1?group.records[0]:undefined;
@@ -331,15 +385,23 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   else if(onPhotoGroup)onPhotoGroup(group.records,()=>fitPhotos(group.records));
   else setSummary(group.records.map(r=>r.id));
  };
- const handlers=useRef({updateGesture,choose,saveCamera,activatePhoto});handlers.current={updateGesture,choose,saveCamera,activatePhoto};
+ const handlers=useRef({updateGesture,choose,activatePhoto,country});handlers.current={updateGesture,choose,activatePhoto,country};
  const responder=useMemo(()=>PanResponder.create({
   onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,
-  onPanResponderGrant:e=>{stopAnimation();const point=touch(e.nativeEvent);setPressedPhoto(!current.current.reduced&&e.nativeEvent.touches.length===1?[...groupsRef.current].reverse().find(g=>hitPrint(g,point))?.records[0].id??null:null);const touches=[...e.nativeEvent.touches].sort((a,b)=>String(a.identifier).localeCompare(String(b.identifier)));gesture.current={base:current.current.p,latest:current.current.p,points:touches.map(touch),ids:touches.map(t=>t.identifier).join(','),moved:touches.length>1};},
+  onPanResponderGrant:e=>{stopAnimation();const point=touch(e.nativeEvent);setPressedPhoto(!current.current.reduced&&e.nativeEvent.touches.length===1?[...groupsRef.current].reverse().find(g=>hitPrint(g,point))?.records[0].id??null:null);const touches=[...e.nativeEvent.touches].sort((a,b)=>String(a.identifier).localeCompare(String(b.identifier))),points=touches.map(touch);gesture.current={base:current.current.p,latest:current.current.p,points,last:points,ids:touches.map(t=>t.identifier).join(','),moved:touches.length>1};if(touches.length>1)setMoving(true);},
   onPanResponderStart:e=>handlers.current.updateGesture(e.nativeEvent.touches),
   onPanResponderMove:e=>handlers.current.updateGesture(e.nativeEvent.touches),
-  onPanResponderEnd:e=>handlers.current.updateGesture(e.nativeEvent.touches),
+  onPanResponderEnd:e=>{
+   const {touches,changedTouches}=e.nativeEvent;
+   if(webMap&&'type' in e.nativeEvent){
+    // dragstart·touchcancel에는 출발점이 전달될 수 있다. 마지막으로 그린 위치를 유지한다.
+    if(e.nativeEvent.type!=='mouseup'&&e.nativeEvent.type!=='touchend')return;
+    if(changedTouches.length)handlers.current.updateGesture([...touches,...changedTouches]);
+   }
+   handlers.current.updateGesture(touches);
+  },
   onPanResponderRelease:e=>{
-   const g=gesture.current;gesture.current=null;setPressedPhoto(null);setMoving(false);if(!g||g.moved)return;
+   const g=gesture.current;gesture.current=null;flushDrag();setPressedPhoto(null);setMoving(false);if(!g||g.moved)return;
    if(Platform.OS==='web')measurePosition();
    const tapped=touch(e.nativeEvent.changedTouches?.[0]??e.nativeEvent),group=[...groupsRef.current].reverse().find(g=>hitPrint(g,tapped));if(group&&!current.current.onCoordinate){
     // touchend 뒤의 브라우저 합성 클릭이 방금 열린 요약의 버튼을 누르지 않게 한다.
@@ -354,7 +416,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     current.current.onCoordinate(coordinate[1],coordinate[0]);return;
    }
    const area=regionAt(coordinate[1],coordinate[0],osmProvinces);if(area){const island=homeAreaAt(coordinate[1],coordinate[0]);handlers.current.choose(island?.properties.level==='island'&&island.properties.parentCode===area.properties.code?island.properties.code:area.properties.code);}
-  },onPanResponderTerminate:()=>{gesture.current=null;setPressedPhoto(null);setMoving(false);},
+  },onPanResponderTerminate:()=>{gesture.current=null;flushDrag();setPressedPhoto(null);setMoving(false);},
  }),[]);
  const destination=focus?.label?focus:null;
  const previousDestination=useRef(false);
@@ -386,36 +448,54 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   }
  },[lat,lng,!!onCoordinate,destination,homeMap,homeMap&&destination?.kind==='device'&&measured,destination?.bounds?size.width:0,destination?.bounds?size.height:0]);
  const destinationPoint=destination&&!onCoordinate&&destination.kind!=='photo'?p([destination.longitude,destination.latitude]):null;
- const zoom=(factor:number)=>{stopAnimation();const projection=current.current.p,center=projection.invert!([size.width/2,size.height/2])!;saveCamera(geoMercator().center(center).scale(Math.max(30,Math.min(zoomToScale(18),projection.scale()*factor))).translate([size.width/2,size.height/2]),true);};
+ const zoom=(factor:number,wheel=false)=>{if(!wheel){gesture.current=null;stopAnimation();}const projection=current.current.p,center=projection.invert!([size.width/2,size.height/2])!;saveCamera(geoMercator().center(center).scale(Math.max(30,Math.min(zoomToScale(18),projection.scale()*factor))).translate([size.width/2,size.height/2]),true,wheel);};
  const wheelZoom=useRef(zoom);wheelZoom.current=zoom;
  useEffect(()=>{
   if(!webMap)return;
   const canvas=host.current as unknown as HTMLElement;
-  let frame=0,pending:number[]=[];
-  const cancel=()=>{if(frame)cancelAnimationFrame(frame);frame=0;pending=[];};
+  let frame=0,pending:number[]=[],end:ReturnType<typeof setTimeout>|undefined;
+  const cancel=()=>{if(frame)cancelAnimationFrame(frame);frame=0;pending=[];clearTimeout(end);end=undefined;};
   cancelWheel.current=cancel;
   const flush=()=>{
    const steps=pending;pending=[];frame=0;
    // 방향이 바뀌는 순서를 보존해야 최대·최소 배율에서 역방향 입력이 정확하다.
-   for(const delta of steps)wheelZoom.current(1.25**(-delta/120));
-   if(steps.length)frame=requestAnimationFrame(flush);
+   for(const delta of steps)wheelZoom.current(1.25**(-delta/120),true);
   };
   const wheel=(event:WheelEvent)=>{
    event.preventDefault();
    if(!event.deltaY)return;
    const unit=event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1;
    const delta=Math.max(-120,Math.min(120,event.deltaY*unit));
+   if(end===undefined){gesture.current=null;stopAnimation();}
+   setMoving(true);clearTimeout(end);
+   end=setTimeout(()=>{end=undefined;setMoving(false);},100);
    if(!frame){
-    wheelZoom.current(1.25**(-delta/120));
+    wheelZoom.current(1.25**(-delta/120),true);
     frame=requestAnimationFrame(flush);
    }else if(pending.length&&Math.sign(pending[pending.length-1])===Math.sign(delta))pending[pending.length-1]+=delta;
    else pending.push(delta);
   };
+  const suspend=()=>{
+   if(!document.hidden)return;
+   if(frame)cancelAnimationFrame(frame);
+   flush();stopAnimation();gesture.current=null;setPressedPhoto(null);
+  };
   canvas.addEventListener('wheel',wheel,{passive:false});
-  return ()=>{canvas.removeEventListener('wheel',wheel);cancel();cancelWheel.current=undefined;};
+  document.addEventListener('visibilitychange',suspend);
+  return ()=>{canvas.removeEventListener('wheel',wheel);document.removeEventListener('visibilitychange',suspend);cancel();cancelWheel.current=undefined;};
  },[]);
  const activeName=island?homeIslands.find(f=>f.properties.code===island)?.properties.name:selected==='other'?t('해외·지역 미배정'):selected?districts.find(d=>d.properties.code===selected)?.properties.name:province?regions.find(r=>r.properties.code===province)?.properties.name:t('대한민국');
  const button=(label:string,action:()=>void,active=false,display=label)=><Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={action} style={{minWidth:48,minHeight:48,padding:10,borderRadius:10,justifyContent:'center',backgroundColor:active?c.primary:c.surface,borderWidth:1,borderColor:c.line}}><Text style={{color:active?c.onPrimary:c.ink,fontSize:13,textAlign:'center'}}>{display}</Text></Pressable>;
+ const homeLabel=t('홈');
+ const mapControls=useMemo(()=>{
+  const reset=()=>handlers.current.country();
+  return <>
+   <View style={{position:'absolute',bottom:3,left:4,right:66,alignItems:'flex-start',zIndex:1}}><MapAttribution/></View>
+   <View pointerEvents="box-none" style={{position:'absolute',zIndex:1,top:homeMap?68:10,left:10,right:66,flexDirection:'row',alignItems:'center',gap:8}}>{button(t('대한민국'),reset)}<Text testID="map-region-name" numberOfLines={2} style={{color:c.map.mapLabel,fontSize:13,flex:1}}>{activeName}</Text></View>
+   <View style={{position:'absolute',zIndex:1,right:10,bottom:10,gap:6}}>{button(t('지도 홈'),reset,false,homeLabel)}</View>
+  </>;
+ },[homeMap,activeName,c,homeLabel]);
+ const drawButton=useMemo(()=>homeMap&&onDraw?<MapDrawButton onPress={onDraw}/>:null,[homeMap,onDraw]);
  const restoreRegionScroll=()=>{if(!restored.current){restored.current=true;regionList.current?.scrollTo({y:live.current.regionOffset,animated:false});}};
  const regionItems=finder&&<>
       {[...regions,...visibleDistricts,...homeIslands].map(f=><React.Fragment key={f.properties.code}>{button(msg`${f.properties.name} · ${indexed.filter(x=>f.properties.level==='province'?x.region?.properties.parentCode===f.properties.code:f.properties.level==='island'?x.island?.properties.code===f.properties.code:x.region?.properties.code===f.properties.code).length}개`,()=>{choose(f.properties.code);setFinder(false);},selected===f.properties.code)}</React.Fragment>)}{button(t('해외·지역 미배정'),()=>{stopAnimation();change({province:null,selected:'other',island:null,tapZoomCount:0,recordOffset:0});},selected==='other')}
@@ -430,9 +510,9 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  </>;
  return <View testID="svg-travel-map" style={{flex:fullScreen?1:undefined,height:fullScreen?undefined:320,minHeight:0,backgroundColor:c.surface,borderRadius:16,overflow:'hidden'}}>
   <View style={{flex:1,minHeight:0,flexDirection:'column'}}>
-   <View ref={host} nativeID={homeMap?'travel-photo-map-canvas':undefined} testID="svg-map-canvas" accessible accessibilityRole={Platform.OS!=='web'?'button':undefined} accessibilityLabel={msg`지도 지역 및 사진 목록${Platform.OS==='web'?t('. Enter 또는 Space 키로 열기'):''}`} accessibilityKeyShortcuts={Platform.OS==='web'?'Enter Space':undefined} accessibilityHint={t("활성화하거나 Enter 또는 Space 키로 지도 도구 열기")} accessibilityActions={[{name:'activate',label:'지도 도구 열기'}]} onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate')setFinder(true);}} {...responder.panHandlers} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width&&height){setMeasured(true);setSize(previous=>previous.width===width&&previous.height===height?previous:{width,height});}measurePosition();}} onTouchStart={measurePosition} {...(Platform.OS==='web'?{role:'application',tabIndex:0,onClick:(e:any)=>{if(e.detail===0){e.preventDefault();e.stopPropagation();setFinder(true);}},onKeyDown:(e:any)=>{if(['+','=','-'].includes(e.key)){e.preventDefault();zoom(e.key==='-'?1/1.5:1.5);return;}if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)setFinder(true);}},onPointerDown:measurePosition} as any:{})} style={{flex:1,minHeight:120,height:fullScreen?undefined:260,backgroundColor:'#AED9EC',...(Platform.OS==='web'?{touchAction:'none'} as any:{})}}>
-    {webMap&&<Svg aria-hidden testID={showOutline?'map-overview-cover':undefined} pointerEvents="none" accessible={false} style={{position:'absolute',inset:0}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`}>{geography}</Svg>}
-    {mountTiles&&tileStyle&&<TileBoundary onFailure={()=>setBackground('failed')}><TileSurface primary={homeMap&&!!fullScreen} style={tileStyle} filters={filters} labelsVisible={!!view.labelRevealed} camera={tileCamera} onReady={()=>{retryAttempt.current=0;setBackground('ready');}} onFailure={()=>setBackground('failed')}/></TileBoundary>}
+   <View ref={host} nativeID={homeMap?'travel-photo-map-canvas':undefined} testID="svg-map-canvas" accessible accessibilityRole={Platform.OS!=='web'?'button':undefined} accessibilityLabel={msg`지도 지역 및 사진 목록${Platform.OS==='web'?t('. Enter 또는 Space 키로 열기'):''}`} accessibilityKeyShortcuts={Platform.OS==='web'?'Enter Space':undefined} accessibilityHint={t("활성화하거나 Enter 또는 Space 키로 지도 도구 열기")} accessibilityActions={[{name:'activate',label:'지도 도구 열기'}]} onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate')setFinder(true);}} {...responder.panHandlers} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width&&height){setMeasured(true);setSize(previous=>previous.width===width&&previous.height===height?previous:{width,height});}measurePosition();}} onTouchStart={measurePosition} {...(Platform.OS==='web'?{role:'application',tabIndex:0,onClick:(e:any)=>{if(e.detail===0){e.preventDefault();e.stopPropagation();setFinder(true);}},onKeyDown:(e:any)=>{if(['+','=','-'].includes(e.key)){e.preventDefault();zoom(e.key==='-'?1/1.5:1.5);return;}if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)setFinder(true);}},onPointerDown:measurePosition} as any:{})} style={{flex:1,minHeight:120,height:fullScreen?undefined:260,backgroundColor:'#AED9EC',...(Platform.OS==='web'?{touchAction:'none',userSelect:'none'} as any:{})}}>
+    {webMap&&<svg ref={underlay} aria-hidden="true" data-testid={showOutline?'map-overview-cover':undefined} style={{position:'absolute',inset:0,pointerEvents:'none'}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`}>{geography}</svg>}
+    {mountTiles&&tileStyle&&<TileBoundary onFailure={()=>setBackground('failed')}><TileSurface primary={homeMap&&!!fullScreen} style={tileStyle} filters={filters} labelsVisible={labelsVisible} camera={tileCamera} motionCamera={motionCamera} onWorldCoverage={covered=>{if(underlay.current)underlay.current.style.opacity=covered?'0':'1';}} onReady={()=>{retryAttempt.current=0;setBackground('ready');}} onFailure={()=>setBackground('failed')}/></TileBoundary>}
     <Svg style={{position:'relative',zIndex:1}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} accessible={false}>
      {!webMap&&showOutline&&<><Rect testID="map-overview-cover" width={size.width} height={size.height} fill="#AED9EC"/>{geography}</>}
      <G pointerEvents="none" accessible={false}>{labels.map(label=><G key={label.code}>
@@ -441,28 +521,21 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     </G>)}</G>{onCoordinate||!fullScreen?<>{entries.map(record=>{const point=p([Number(record.locations.longitude),Number(record.locations.latitude)]);return point?<Circle key={record.id} testID={`map-location-${record.id}`} cx={point[0]} cy={point[1]} r={6} fill={c.primary} stroke="#FFFFFF" strokeWidth={2}/>:null;})}{lat!=null&&lng!=null&&!entries.some(r=>Number(r.locations.latitude)===Number(lat)&&Number(r.locations.longitude)===Number(lng))&&p([Number(lng),Number(lat)])&&<Circle cx={p([Number(lng),Number(lat)])![0]} cy={p([Number(lng),Number(lat)])![1]} r={9} fill={c.primary} stroke="#FFFFFF" strokeWidth={3}/>}</>:null}{photoGroups.map(g=>{
      const record=g.records[0],active=g.records.some(r=>r.id===selectedRecordId||summary.includes(r.id));
      const color=ownerColors?.[record.owner_id]??(active?c.focus:c.ink);
-     const source=covers[record.id],left=g.x-23,top=g.y-49;
-     const count=String(g.records.length),badgeWidth=Math.max(20,count.length*8+9);
      return <PinGroup key={record.id} pointerEvents="none" opacity={g.opacity}
       {...(webMap&&onPhotoOpen?{id:'map-pin-'+record.id,role:'button',tabIndex:0,'aria-label':(record.title||t('여행'))+' · '+g.records.length+' · '+(g.country?t('대한민국 전국 보기'):regionForPin(g)?t('지역 확대'):g.records.length===1?t('사진 보기'):t('사진 묶음')),onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();activatePhoto(g);}}} as any:{})} {...(webMap?{'data-testid':'map-photo-'+record.id}:{testID:'map-photo-'+record.id})}
-      transform={pressedPhoto===record.id&&!reduced?`translate(${g.x},${g.y}) scale(1.04) translate(${-g.x},${-g.y})`:undefined}>
-      {'anchorX' in g&&'anchorY' in g&&(g.anchorX!==g.x||g.anchorY!==g.y)&&<Line x1={Number(g.anchorX)} y1={Number(g.anchorY)} x2={g.x} y2={g.y} stroke={color} strokeWidth={2}/>}
-      <Path testID={`map-pin-tail-${record.id}`} d={`M${g.x-5},${g.y-13} L${g.x},${g.y} L${g.x+5},${g.y-13}Z`} fill={color}/>
-      <Rect x={left} y={top} width={46} height={38} rx={2} fill="#FFF" stroke={color} strokeWidth={active||ownerColors?.[record.owner_id]?2.5:1}/>
-      {source?<SvgImage href={{uri:source}} x={left+3} y={top+3} width={40} height={30} preserveAspectRatio="xMidYMid slice"/>:<Rect x={left+3} y={top+3} width={40} height={30} fill={c.map.landDefault}/>}
-      {g.records.length>1&&<><Rect x={g.x+26-badgeWidth} y={top-5} width={badgeWidth} height={19} rx={8} fill="#202720" stroke="#FFF" strokeWidth={1.4}/><SvgText x={g.x+26-badgeWidth/2} y={top+9} textAnchor="middle" fill="#FFF" fontSize={12} fontWeight="700">{count}</SvgText></>}
+      transform={`translate(${g.x},${g.y})${pressedPhoto===record.id&&!reduced?' scale(1.04)':''}`}>
+      {(g.anchorX!==g.x||g.anchorY!==g.y)&&<Line x1={g.anchorX-g.x} y1={g.anchorY-g.y} x2={0} y2={0} stroke={color} strokeWidth={2}/>}
+      <PhotoPrint id={record.id} count={g.records.length} source={covers[record.id]} color={color} thick={active||!!ownerColors?.[record.owner_id]} land={c.map.landDefault}/>
      </PinGroup>;
     })}{destinationPoint&&<G pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></G>}</Svg>
 
    </View>
-    <View style={{position:'absolute',bottom:3,left:4,right:66,alignItems:'flex-start',zIndex:1}}><MapAttribution/></View>
-    <View pointerEvents="box-none" style={{position:'absolute',zIndex:1,top:homeMap?68:10,left:10,right:66,flexDirection:'row',alignItems:'center',gap:8}}>{button(t('대한민국'),country)}<Text testID="map-region-name" numberOfLines={2} style={{color:c.map.mapLabel,fontSize:13,flex:1}}>{activeName}</Text></View>
-    <View style={{position:'absolute',zIndex:1,right:10,bottom:10,gap:6}}>{button(t('지도 홈'),country,false,t('홈'))}</View>
+    {mapControls}
     {finder&&<TravelSheet rail={homeMap&&!!onPhotoOpen} title={t('지역 찾기')} onClose={()=>setFinder(false)} maxWidth={520} height={viewport.height*.75}>
      <ScrollView ref={regionList} testID="map-region-options" keyboardShouldPersistTaps="handled" onContentSizeChange={restoreRegionScroll} scrollEventThrottle={16} onScroll={e=>{if(finderOpen.current)remember({regionOffset:e.nativeEvent.contentOffset.y});}}>{panel}</ScrollView>
     </TravelSheet>}
   </View>
-  {homeMap&&onDraw&&<MapDrawButton onPress={onDraw}/>}
+  {drawButton}
   {!!summary.length&&<PhotoSummarySheet expanded={view.summaryExpanded??false} offset={view.summaryOffset??0} onExpanded={value=>change({summaryExpanded:value})} onScroll={value=>remember({summaryOffset:value})} ids={summary} records={entries} covers={covers} authors={authors} onClose={()=>setSummary([])} onSelect={record=>{if(onPhotoOpen)onPhotoOpen(record);else onSelect?.(record);}} onFit={()=>{const chosen=entries.filter(r=>summary.includes(r.id));fitPhotos(chosen);setSummary([]);}}/>}
 
  </View>;

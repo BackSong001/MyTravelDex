@@ -2,14 +2,26 @@ import React,{useEffect,useLayoutEffect,useRef} from 'react';
 import type * as gl from 'maplibre-gl';
 import {scheduleMapRetry} from './mapRetry';
 import type {TileCamera,TileSurfaceProps} from './TileSurface.types';
+const flushSync:(publish:()=>void)=>void=require('react-dom').flushSync;
 
 export default function TileSurface(props:TileSurfaceProps){
  const host=useRef<HTMLDivElement>(null),map=useRef<gl.Map|null>(null),live=useRef(props);live.current=props;
- const activeStyle=useRef(props.style),painted=useRef<TileCamera|null>(null);
+ const activeStyle=useRef(props.style);
+ const painted=useRef<TileCamera|null>(null),covered=useRef(false);
+ const afterPaint=useRef<(()=>void)|undefined>(undefined);
+ const coverage=(next:boolean)=>{
+  if(next===covered.current)return;
+  covered.current=next;live.current.onWorldCoverage?.(next);
+ };
  useEffect(()=>{
   let active=true,failed=false,announced=false;
   let dispose:(()=>void)|undefined;
-  const fail=()=>{if(active){active=false;failed=true;live.current.onFailure();}};
+  const fail=()=>{
+   if(!active)return;
+   active=false;failed=true;coverage(false);
+   if(live.current.motionCamera)live.current.motionCamera.current=null;
+   const publish=afterPaint.current;afterPaint.current=undefined;publish?.();live.current.onFailure();
+  };
   const startup=setTimeout(fail,30000);
   void import('./webAtlas').then(({attachAtlas,detachAtlas})=>{
    if(!active)return;
@@ -17,6 +29,8 @@ export default function TileSurface(props:TileSurfaceProps){
    const atlas=attachAtlas(host.current!,owner),instance=atlas.map;
    dispose=()=>detachAtlas(atlas,owner,false);
    map.current=instance;
+   const move=(camera:TileCamera,paint:()=>void)=>{afterPaint.current=paint;instance.jumpTo(camera);};
+   if(owner.motionCamera)owner.motionCamera.current=move;
    const decorate=()=>{
     for(const l of live.current.style.layers)if(l.type==='symbol'&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',live.current.labelsVisible===false?'none':'visible');
     for(const [id,f] of Object.entries(live.current.filters??{}))if(instance.getLayer(id))instance.setFilter(id,f);
@@ -29,7 +43,10 @@ export default function TileSurface(props:TileSurfaceProps){
      painted.current={center:instance.getCenter().toArray(),zoom:instance.getZoom()};
      const canvas=instance.getCanvas();
      if(canvas.style.transform)canvas.style.transform='';
-     if(active&&!announced&&atlas.worldReceived&&instance.isSourceLoaded('world')&&instance.getLayer('world-land')&&instance.getLayer('province-overview')){
+     const complete=atlas.worldReceived&&!!instance.getSource('world')&&instance.isSourceLoaded('world')&&!missing.has('world');
+     if(active)coverage(complete);
+     if(active&&afterPaint.current){const publish=afterPaint.current;afterPaint.current=undefined;flushSync(publish);}
+     if(active&&!announced&&complete&&instance.getLayer('world-land')&&instance.getLayer('province-overview')){
       announced=true;
       clearTimeout(startup);
       instance.getContainer().style.visibility='';
@@ -65,9 +82,11 @@ export default function TileSurface(props:TileSurfaceProps){
    observer.observe(host.current!);
    instance.triggerRepaint();
    dispose=()=>{
+    if(owner.motionCamera?.current===move)owner.motionCamera.current=null;
+    afterPaint.current=undefined;
     cancelRetry?.();observer.disconnect();
     subscriptions.forEach(subscription=>subscription.unsubscribe());
-    map.current=null;painted.current=null;
+    map.current=null;painted.current=null;coverage(false);
     detachAtlas(atlas,owner,announced&&!failed);
    };
   }).catch(fail);
@@ -76,7 +95,7 @@ export default function TileSurface(props:TileSurfaceProps){
  useEffect(()=>{
   const instance=map.current;
   if(!instance||activeStyle.current===props.style)return;
-  activeStyle.current=props.style;painted.current=null;
+  activeStyle.current=props.style;painted.current=null;coverage(false);
   void import('./webAtlas').then(({atlasStyle})=>{
    if(map.current===instance&&activeStyle.current===props.style)instance.setStyle(atlasStyle(props.style,live.current.labelsVisible));
   });
@@ -87,12 +106,15 @@ export default function TileSurface(props:TileSurfaceProps){
   const instance=map.current;if(!instance)return;
   const {center,zoom}=props.camera,current=instance.getCenter();
   if(instance.getZoom()===zoom&&Math.abs(current.lng-center[0])<1e-10&&Math.abs(current.lat-center[1])<1e-10)return;
+  afterPaint.current=undefined;
   instance.jumpTo({...props.camera,bearing:0,pitch:0});
   const last=painted.current;
-  if(!last)return;
-  // 다음 GL 프레임까지 직전 화면을 현재 핀과 같은 평면 Mercator 좌표로 이동한다.
-  const before=instance.project(last.center),after=instance.project(center);
-  instance.getCanvas().style.transform=`translate(${before.x-after.x}px, ${before.y-after.y}px) scale(${2**(zoom-last.zoom)})`;
+  if(last&&Math.abs(last.zoom-zoom)<1e-10){
+   // 평행 이동은 같은 해상도의 기존 화면을 핀과 함께 옮긴 뒤 다음 GL 프레임에 교체한다.
+   const oldCenter=instance.project(last.center),newCenter=instance.project(center);
+   instance.getCanvas().style.transform=`translate3d(${oldCenter.x-newCenter.x}px,${oldCenter.y-newCenter.y}px,0)`;
+   coverage(false);
+  }else if(instance.getLayer('world-land'))instance.redraw();
  },[props.camera]);
  return <div ref={host} data-testid="tile-surface" aria-hidden style={{position:'absolute',inset:0,pointerEvents:'none'}}/>;
 }
