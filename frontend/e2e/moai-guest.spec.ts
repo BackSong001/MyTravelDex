@@ -42,8 +42,9 @@ test('비로그인 첫 도감은 지연된 화면 다운로드와 개인 조회 
   await expect(gangwon).toHaveCount(0);
   await page.getByRole('button',{name:'여행지 뽑기',exact:true}).click();
   await expect(page.getByTestId('destination-result')).toBeVisible();
-  await page.getByRole('dialog').getByRole('tab',{name:'도감',exact:true}).click();
-  await page.getByRole('button',{name:'스탬프 도감',exact:true}).click();
+  await page.getByRole('button',{name:'설정 닫기'}).click();
+  await page.getByRole('tab',{name:'피드',exact:true}).click();
+  await page.getByRole('button',{name:'지역 스탬프 보기'}).click();
   const rows=page.getByTestId('region-stamp');
   await expect(rows).toHaveCount(17);
   const search=page.getByRole('textbox',{name:'지역 이름 검색'});
