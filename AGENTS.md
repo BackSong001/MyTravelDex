@@ -1,5 +1,7 @@
 # AGENTS.md
 
+웹 지도 손동작 성능은 FR-MAP-MOTION-01을 따른다. 같은 로컬 정적 빌드 조건에서 이동 중 프레임 간격·합성 프레임과 CPU 작업 시간을 비교한다.
+
 시·도 전체 선택은 750ms에 이동하고, 지형·시군구 표시 배율은 `a54640f`를 따른다. [지도 선택 기준](docs/FIGMA_WORKSPACE.md#fr-map-region-01)
 
 웹 시작 시 공개 기본 지도의 준비와 재사용은 [FR-MAP-WARM-01](docs/FIGMA_WORKSPACE.md#fr-map-warm-01)을 따른다. 운영 URL과 로컬 웹은 같은 입력에서 첫 지도 표시와 실제 지형 렌더를 따로 잰다.
