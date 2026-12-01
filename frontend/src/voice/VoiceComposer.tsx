@@ -54,18 +54,20 @@ export default function VoiceComposer(p: Props) {
     setPhase('sending');
     setMessage('');
     try {
-      if (!d.uploadStarted) {
-        d = {...d, uploadStarted: true};
-        await keep(d);
-      }
-      await submitVoice(p.api, p.owner, d, () => live.current);
+      await submitVoice(p.api, p.owner, d, () => live.current, async () => {
+        const pending = {...d, uploadStarted: true};
+        await savePending(p.owner, pending);
+        if (live.current) show(pending);
+      });
       await clearPending(p.owner, d.recordId);
       if (!d.registered) cleanupPickedPhotos([d.photo.asset]);
       if (live.current) p.onQueued();
     } catch (e) {
       if (live.current) {
         setPhase('retry');
-        setMessage(e instanceof Error ? t(e.message) : t('접수하지 못했어요.'));
+        setMessage(e instanceof ApiError && e.serverCode === 'PGRST202'
+          ? t('음성 기록을 접수할 수 없어요. 사진으로 직접 작성하거나 나중에 다시 시도해 주세요.')
+          : e instanceof Error ? t(e.message) : t('접수하지 못했어요.'));
       }
     } finally {
       saving.current = false;
@@ -282,6 +284,7 @@ export default function VoiceComposer(p: Props) {
   }
   async function leave(manual: boolean) {
     if (saving.current) return;
+    saving.current = true;
     generation.current++;
     handle.current?.cancel();
     handle.current = null;
@@ -290,22 +293,26 @@ export default function VoiceComposer(p: Props) {
     try {
       let record;
       if (d && (d.uploadStarted || d.registered)) {
-        let state;
-        try {
-          state = await p.api.rpc('voice_cancel', {clip_key: d.clipId});
-        } catch (error) {
-          if (!(error instanceof ApiError) || error.serverCode !== 'PT404') throw error;
-        }
-        if (state === 'complete') {
-          await clearPending(p.owner, d.recordId);
-          if (live.current) p.onQueued();
-          return;
-        }
         record = (
           await p.api.request('/rest/v1/travel_records?select=*,locations(*),photos(*)&id=eq.' + d.recordId)
         )[0];
-        if (record && (record.owner_id !== p.owner || record.status !== 'draft'))
-          throw Error('Draft unavailable');
+        if (!live.current) return;
+        if (record && record.owner_id !== p.owner) throw Error('Draft unavailable');
+        // 구버전은 첫 조회 전에도 uploadStarted를 남겼다. 여행이 없으면 취소할 서버 작업도 없다.
+        if (record && d.uploadStarted) {
+          let state;
+          try {
+            state = await p.api.rpc('voice_cancel', {clip_key: d.clipId});
+          } catch (error) {
+            if (!(error instanceof ApiError) || error.serverCode !== 'PT404') throw error;
+          }
+          if (state === 'complete' || record.status === 'complete') {
+            await clearPending(p.owner, d.recordId);
+            if (live.current) p.onQueued();
+            return;
+          }
+        }
+        if (record && record.status !== 'draft') throw Error('Draft unavailable');
       }
       if (!live.current) return;
       if (manual) {
@@ -318,16 +325,19 @@ export default function VoiceComposer(p: Props) {
           throw Error('Draft unavailable');
         }
         if (d && !needed && !d.registered) cleanupPickedPhotos([d.photo.asset]);
+        if (d) await clearPending(p.owner, d.recordId);
       } else {
+        if (d) await clearPending(p.owner, d.recordId);
         if (d && !d.registered) cleanupPickedPhotos([d.photo.asset]);
-        p.onExit();
+        if (live.current) p.onExit();
       }
-      if (d) await clearPending(p.owner, d.recordId);
     } catch {
       if (live.current) {
         setPhase(d?.audio ? 'retry' : 'ready');
         setMessage(t('연결을 확인하고 다시 시도해 주세요.'));
       }
+    } finally {
+      saving.current = false;
     }
   }
   const canLeave = !['sending', 'loading', 'leaving'].includes(phase);
@@ -360,7 +370,7 @@ export default function VoiceComposer(p: Props) {
                     )}
       </Text>
       {phase === 'camera' && (
-        <Text style={{color: c.muted}}>{t('음성은 받아쓰기에 사용하고, 처리가 끝나면 삭제해요.')}</Text>
+        <Text style={{color: c.muted}}>{t('최대 30초 녹음해 춘천의 여행가봥 서버에서 받아써요. 완성된 여행은 비공개로 저장하고 녹음은 처리 후 삭제해요.')}</Text>
       )}
       {!!message && <Notice message={message} />}
       {phase === 'loadError' && <Action label={t('다시 불러오기')} onPress={() => void load()} />}

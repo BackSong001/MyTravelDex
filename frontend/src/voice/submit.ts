@@ -2,7 +2,7 @@ import {ApiError, type TravelApi} from '../api';
 import {matchingTripPhoto, registerTripPhoto} from '../tripPhotoUpload';
 import type {VoiceDraft} from './types';
 
-export async function submitVoice(api: TravelApi, owner: string, draft: VoiceDraft, active: () => boolean) {
+export async function submitVoice(api: TravelApi, owner: string, draft: VoiceDraft, active: () => boolean, beforeUpload: () => Promise<void>) {
   const {recordId, clipId, photo, audio, place, day} = draft;
   if (!audio || !place) throw Error('사진과 음성, 대표 위치를 확인해 주세요.');
   const guard = async <T>(_stage: string, fn: () => Promise<T>): Promise<T> => {
@@ -24,6 +24,9 @@ export async function submitVoice(api: TravelApi, owner: string, draft: VoiceDra
     await get('/rest/v1/travel_records?id=eq.' + recordId + '&select=id,status,owner_id,visibility')
   )[0];
   if (!trip && draft.registered) throw Error('저장한 초안을 확인해 주세요.');
+  if (trip && (trip.owner_id !== owner || trip.status !== 'draft' || trip.visibility !== 'private'))
+    throw Error('비공개 초안만 음성으로 완성할 수 있어요.');
+  if (!draft.uploadStarted) await guard('checkpoint', beforeUpload);
   if (!trip) {
     // 같은 UUID를 재사용해 응답 유실 후 장소·여행·사진이 중복되지 않게 한다.
     const post = async (table: string, values: object) => {
@@ -42,8 +45,7 @@ export async function submitVoice(api: TravelApi, owner: string, draft: VoiceDra
       end_date: day,
       visibility: 'private',
     });
-  } else if (trip.owner_id !== owner || trip.status !== 'draft' || trip.visibility !== 'private')
-    throw Error('비공개 초안만 음성으로 완성할 수 있어요.');
+  }
   const linked = (
     await get(
       '/rest/v1/photos?id=eq.' +

@@ -1464,6 +1464,7 @@ test('TC-ALBUM-12 opening a feed map preserves the map tab camera and friend lay
 });
 
 test('TC-ALBUM-12 friends keep distinct selectable colors alongside my photos and GPS respects permission',async({page,context})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
  await viewer.api.request('/rest/v1/friend_requests','POST',{requester_id:viewer.id,recipient_id:author.id});
  await author.api.request('/rest/v1/friend_requests?requester_id=eq.'+viewer.id+'&recipient_id=eq.'+author.id,'PATCH',{status:'accepted'});
  await login(page);await page.getByRole('tab',{name:'지도',exact:true}).click();
@@ -1596,8 +1597,10 @@ for(const width of [390,1280]){
   const sheet=page.getByTestId('map-photo-sheet');
   try{
    await pin.press('Enter');
-   await expect(sheet).toContainText('남도의 세 장');
    await expect(page.getByTestId('map-region-name')).toHaveText('전남광주통합특별시');
+   await expect(sheet).toHaveCount(0);
+   await pin.press('Enter');
+   await expect(sheet).toContainText('남도의 세 장');
    await expect.poll(()=>tileRequests).toBeGreaterThan(0);
    await expect(page.getByLabel('지도 준비 중',{exact:true})).toHaveCount(0);
   }finally{release();}

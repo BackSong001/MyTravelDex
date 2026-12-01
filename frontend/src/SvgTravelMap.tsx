@@ -209,7 +209,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    saveCamera(target);onComplete?.();return;
   }
   const intermediate=geoMercator().translate(midpoint);
-  const duration=provinceFit?750:homeMap?300:350;
+  const duration=homeMap||provinceFit?750:350;
   const begun=performance.now();
   setMoving(true);
   const frame=()=>{
@@ -226,11 +226,18 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   animation.current=requestAnimationFrame(frame);
  };
  const tapZoomCount=()=>live.current.tapZoomCount??(live.current.province?1:0);
- const choose=(code:string)=>{
+ const choose=(code:string,visiblePin?:Point)=>{
   const feature=[...regions,...districts,...homeIslands].find(f=>f.properties.code===code);if(!feature)return;
   const isIsland=feature.properties.level==='island',provinceCode=feature.properties.level==='province'?code:feature.properties.parentCode;
   const fitFeature=feature.properties.level==='province'?homeArea(code)!:feature;
   let target=fitProjection([fitFeature],size.width,size.height);
+  if(visiblePin&&feature.properties.level==='province'){
+   const at=target(visiblePin);
+   if(at&&(at[0]<0||at[0]>size.width||at[1]<0||at[1]>size.height)){
+    // 본토 맞춤 밖의 먼섬도 같은 시·도 배율에서 다시 누를 수 있게 한다.
+    target=geoMercator().center(visiblePin).scale(target.scale()).translate([size.width/2,size.height/2]);
+   }
+  }
   const sameProvince=provinceCode===live.current.province;
   let count=1;
   if(homeMap&&sameProvince){
@@ -259,16 +266,16 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const country=()=>{previousDestination.current=false;onHome?.();stopAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);setSummary([]);const start=live.current.camera;change({...emptyNavigation(),camera:start});fly(base,{onComplete:()=>change({camera:null})});regionList.current?.scrollTo({x:0,y:0,animated:false});};
  const photoToCenter=(group:typeof photoGroups[number])=>homeMap&&!focusedPhoto&&!group.provinceCode&&group.records.length===1?group.records[0]:undefined;
  const regionForPin=(group:typeof photoGroups[number]):string|undefined=>{
-  if(focusedPhoto||photoToCenter(group)||(onPhotoOpen&&(!homeMap||(!national&&!province))))return;
+  if(focusedPhoto||group.country)return;
   const parent=group.provinceCode??group.records[0].mapProvince;
+  if(homeMap&&parent&&(national||(province?parent!==province:mapZoom<streetZoom)))return parent;
+  if(photoToCenter(group)||(onPhotoOpen&&(!homeMap||(!national&&!province))))return;
   const targetIsland=group.islandCode??group.records[0].mapIsland??null;
   if(!parent)return;
   if(parent===province){
    if(!national&&targetIsland===(island??null))return;
    if(homeMap&&tapZoomCount()>=maxTapZooms)return;
   }
-  // 전국 대표는 시·도를, 실제 섬 좌표의 핀은 떨어진 섬 자체를 맞춘다.
-  if(homeMap&&group.provinceCode&&(national||parent!==province))return parent;
   return targetIsland??parent;
  };
  const photoExtent=(records:typeof entries)=>{
@@ -305,7 +312,10 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   if(group.country){country();return;}
   stopAnimation();setFinder(false);
   const region=regionForPin(group);
-  if(region){setSummary([]);choose(region);return;}
+  if(region){
+   const location=group.records[0].locations;
+   setSummary([]);choose(region,homeMap?[Number(location.longitude),Number(location.latitude)]:undefined);return;
+  }
   const target=clusterTarget(group);
   if(target){change({tapZoomCount:tapZoomCount()+1});setSummary([]);fly(target);return;}
   const record=photoToCenter(group);
@@ -353,6 +363,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const clearing=previousDestination.current&&!destination;previousDestination.current=!!destination;
   if(!destination)lastDestinationFit.current=null;
   if(destination){
+   if(homeMap&&destination.kind==='device'&&!measured)return;
    // 크기만 바뀐 경우 이미 사용자가 조작한 지도 상태를 덮어쓰지 않는다.
    if(lastDestinationFit.current?.destination===destination&&lastDestinationFit.current.view!==live.current)return;
    stopAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);updateSummary([]);
@@ -362,14 +373,18 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     const fitted=geoMercator().fitExtent([[24,24],[Math.max(25,size.width-24),Math.max(25,size.height-24)]],{type:'MultiPoint',coordinates:[[west,south],[east,north]]});
     camera={center:fitted.invert!([size.width/2,size.height/2]) as [number,number],scale:fitted.scale()};
    }
-   change({...emptyNavigation(),detail:true,labelRevealed:!!destination.kind,camera});
+   if(homeMap&&destination.kind==='device'){
+    const previous=live.current.camera;
+    change({...emptyNavigation(),detail:true,labelRevealed:true,camera:previous});
+    fly(geoMercator().center(camera.center).scale(camera.scale).translate([size.width/2,size.height/2]));
+   }else change({...emptyNavigation(),detail:true,labelRevealed:!!destination.kind,camera});
    lastDestinationFit.current={destination,view:live.current};
   }else if(clearing&&homeMap&&!onCoordinate){
    stopAnimation();updateSummary([]);change(emptyNavigation());
   }else if(lat!=null&&lng!=null&&Number.isFinite(Number(lat))&&Number.isFinite(Number(lng))){
    stopAnimation();change({detail:true,labelRevealed:!onCoordinate,camera:{center:[Number(lng),Number(lat)],scale:onCoordinate?70000:zoomToScale(15)}});
   }
- },[lat,lng,!!onCoordinate,destination,homeMap,destination?.bounds?size.width:0,destination?.bounds?size.height:0]);
+ },[lat,lng,!!onCoordinate,destination,homeMap,homeMap&&destination?.kind==='device'&&measured,destination?.bounds?size.width:0,destination?.bounds?size.height:0]);
  const destinationPoint=destination&&!onCoordinate&&destination.kind!=='photo'?p([destination.longitude,destination.latitude]):null;
  const zoom=(factor:number)=>{stopAnimation();const projection=current.current.p,center=projection.invert!([size.width/2,size.height/2])!;saveCamera(geoMercator().center(center).scale(Math.max(30,Math.min(zoomToScale(18),projection.scale()*factor))).translate([size.width/2,size.height/2]),true);};
  const wheelZoom=useRef(zoom);wheelZoom.current=zoom;

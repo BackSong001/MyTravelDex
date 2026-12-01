@@ -2,6 +2,8 @@
 
 ## 촬영하고 말로 남기는 여행 · 교수 피드백
 
+voice_submit(clip_key)의 PGRST202는 서버에 접수 함수가 없는 상태다. 클라이언트는 재시도·직접 작성·취소를 제공한다. 접수 가능성이 있는 기록은 voice_cancel 결과와 소유자 초안을 확인한다.
+
 음성 API는 voice_prepare(record_key,clip_key), voice_submit(clip_key), voice_cancel(clip_key), voice_status()를 제공한다. 비공개 travel-voice/<owner>/<record>/<서버 객체 UUID>에 한 번 쓰고 같은 녹음 UUID로 접수한다. 앱은 준비 응답의 불변 경로를 사용한다. 워커는 전용 Bearer로 voice-worker의 claim, finish, sweep를 호출한다. claim은 만료되는 음성 URL과 임대 키를 반환한다. 클라이언트에는 상태와 본인 기록 ID만 반환한다. 캐릭터는 save_companion(kind,hat,bag,color)로 저장하며 social_profile의 companion 필드에서 읽는다.
 
 설치·음성 보관·격리 시험은 [음성 여행 기록](VOICE_TRAVEL.md)을 따른다.
@@ -10,7 +12,7 @@ FR-MAP-REGION-01. 기본 지도는 `a54640f`와 같은 정적 지형과 확대 �
 
 FR-MAP-WARM-01. 웹의 사전 준비는 앱에 배포한 공개 전국·주변국 도형과 지도 코드만 사용한다. 인증·저장소·위치·사진 API 호출은 각 화면의 기존 권한과 입력을 따른다. 전국 배율의 사전 준비에는 국내 상세 XYZ 요청이 없다.
 
-FR-MAP-INTERACTION-02. 핀 확대와 요약은 현재 조회 가능한 여행의 대표 좌표·기존 사진 조회 경로를 사용한다. 바다 바탕과 시도 면을 같은 정적 경계 타일에 담으며, 기존 XYZ 요청 수와 줌 범위를 유지한다.
+FR-MAP-INTERACTION-02. 첫 탭의 시·도 맞춤과 두 번째 탭의 거리 확대·요약은 현재 조회 가능한 여행의 대표 좌표·기존 사진 조회 경로를 사용한다. 바다 바탕과 시도 면을 같은 정적 경계 타일에 담으며, 기존 XYZ 요청 수와 줌 범위를 유지한다.
 
 FR-MAP-ARCHIVE-01. 전국·주변국 경계 자료는 앱에 포함하고 줌 8부터 기존 국내 벡터 타일을 조회한다. 지도 핀은 이미 조회 권한이 확인된 여행의 대표 위치와 지역을 사용한다. 도감 보기를 바꿔도 기존 기간·지역 조건, 사진 조회, 소유자 공개 상태 변경 및 삭제 RPC를 그대로 사용한다.
 

@@ -10,11 +10,11 @@ import {JournalIcon} from './Journal';
 import MascotArt, {companions, CompanionPortrait, OutfitBadge, classic, threads, type Outfit, type Companion} from './MascotArt';
 import type {TravelApi} from './api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {guestCompanionKey, readCompanion} from './companionPreference';
 
 type Trick = 'wave' | 'photo' | 'hop';
 const ink = '#48382D';
 
-const preferenceKey = 'home.mascot';
 const choices = Object.keys(companions) as Companion[];
 
 export default function TravelMascot({compact=false,owner,api}:{compact?:boolean;owner?:string;api?:TravelApi}={}) {
@@ -28,21 +28,18 @@ export default function TravelMascot({compact=false,owner,api}:{compact?:boolean
   const [saved,setSaved]=useState<Outfit>(classic),[outfit,setOutfit]=useState<Outfit>(classic);
   const [saving,setSaving]=useState(false),[ready,setReady]=useState(!owner),[issue,setIssue]=useState(''),[attempt,retry]=useState(0);
   const companion=outfit.kind, picked=useRef(false),editing=useRef(false),savingRef=useRef(false),alive=useRef(true);
+  const saveVersion=useRef(0);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   useEffect(() => {
     let active=true;
+    const version=saveVersion.current;
     const load=async()=>{
-      let next:Outfit|null=null;
-      if(owner&&api)next=(await api.request('/rest/v1/profiles?select=companion&id=eq.'+owner))[0]?.companion;
-      if(!next){
-        const old=await AsyncStorage.getItem(preferenceKey),kind=old==='cheeky'?'beaver':old;
-        next={...classic,kind:choices.includes(kind as Companion)?kind as Companion:'squirrel'};
-      }
-      if(!active)return;
+      const next=await readCompanion(owner,api);
+      if(!active||version!==saveVersion.current)return;
       setSaved(next);if(!editing.current&&!picked.current)setOutfit(next);
       setReady(true);setIssue('');
     };
-    void load().catch(()=>{if(active)setIssue(t('동행 설정을 불러오지 못했어요.'));});
+    void load().catch(()=>{if(active&&version===saveVersion.current)setIssue(t('동행 설정을 불러오지 못했어요.'));});
     return()=>{active=false;};
   },[owner,api,attempt]);
   function change<K extends keyof Outfit>(key:K,value:Outfit[K]){
@@ -51,8 +48,9 @@ export default function TravelMascot({compact=false,owner,api}:{compact?:boolean
   function choose(next:Companion) {
     change('kind',next);
     if(!owner){
+      saveVersion.current++;
       picked.current=true;setSaved(last=>({...last,kind:next}));
-      void AsyncStorage.setItem(preferenceKey,next).catch(()=>{});
+      void AsyncStorage.setItem(guestCompanionKey,next).catch(()=>{});
     }
     if (next===companion) return;
     playing.current?.stop();
@@ -104,7 +102,7 @@ export default function TravelMascot({compact=false,owner,api}:{compact?:boolean
   async function save(){
     if(!api||!owner||savingRef.current)return;
     savingRef.current=true;setSaving(true);setIssue('');
-    try{const confirmed=await api.rpc('save_companion',outfit);if(alive.current){editing.current=false;setSaved(confirmed);setOutfit(confirmed);setOpen(false);}}
+    try{const confirmed=await api.rpc('save_companion',outfit);if(alive.current){saveVersion.current++;editing.current=false;setSaved(confirmed);setOutfit(confirmed);setOpen(false);}}
     catch{if(alive.current)setIssue(t('꾸미기를 저장하지 못했어요. 다시 시도해 주세요.'));}
     finally{savingRef.current=false;if(alive.current)setSaving(false);}
   }
@@ -155,8 +153,8 @@ export default function TravelMascot({compact=false,owner,api}:{compact?:boolean
   </View>;
   if(!compact)return stage;
   return <><Pressable accessibilityRole="button" accessibilityLabel={t('나의 여행 동행')} onPress={()=>setOpen(true)} style={{minHeight:68,flexDirection:'row',alignItems:'center',gap:14}}>
-    <View>{owner?<OutfitBadge outfit={saved}/>:<CompanionPortrait kind={companion}/>}</View>
-    <View style={{flex:1}}><Text style={{color:c.ink,fontSize:17,fontWeight:'700'}}>{t(companions[companion].name)}</Text><Text style={{color:c.muted,fontSize:13}}>{t('나의 여행 동행')}</Text></View>
+    <View>{owner?(ready&&<OutfitBadge outfit={saved}/>):<CompanionPortrait kind={companion}/>}</View>
+    <View style={{flex:1}}>{ready&&<Text style={{color:c.ink,fontSize:17,fontWeight:'700'}}>{t(companions[owner?saved.kind:companion].name)}</Text>}<Text style={{color:c.muted,fontSize:13}}>{t('나의 여행 동행')}</Text></View>
     <JournalIcon name="next" size={17}/>
   </Pressable>{open&&<TravelSheet title={t('나의 여행 동행')} onClose={close}><ScrollView>{stage}</ScrollView></TravelSheet>}</>;
 }

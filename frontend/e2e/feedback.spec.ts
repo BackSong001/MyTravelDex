@@ -4,6 +4,7 @@ import {promisify} from 'node:util';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {TravelApi} from '../src/api';
+import {buildSync} from 'esbuild';
 import {metadataPhoto} from '../../backend/tests/fixtures/photo-exif';
 
 const s = JSON.parse(
@@ -329,4 +330,86 @@ test('submitting twice after a lost response reuses one recording, photo and tri
   expect(trip.id).toBe(initial[0].record_id);
   expect(trip.photos).toHaveLength(1);
   await api.rpc('voice_cancel', {clip_key: initial[0].clip_key});
+});
+
+
+for (const manual of [true, false]) test('unavailable voice RPC releases the captured photo for '+(manual?'manual writing':'cancellation'), async ({page}) => {
+  await page.route('**/rest/v1/rpc/voice_*', route => route.fulfill({
+    status:404, json:{code:'PGRST202',message:'Could not find the function public.voice_submit(clip_key) in the schema cache'},
+  }));
+  await login(page);
+  await begin(page);
+  await expect(page.getByRole('button',{name:'말하기 끝내기'})).toBeVisible();
+  await expect(page.getByText(/지금 여행평을 들려주세요.*[1-9] \/ 30/)).toBeVisible();
+  await page.getByRole('button',{name:'말하기 끝내기'}).click();
+  await expect(page.getByText('음성 기록을 접수할 수 없어요. 사진으로 직접 작성하거나 나중에 다시 시도해 주세요.')).toBeVisible();
+  if(manual){
+    // 이전 버전은 서버 쓰기 전에도 uploadStarted를 저장했다.
+    await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+      const open=indexedDB.open('travel-spoken-drafts',1);
+      open.onsuccess=()=>{
+        const db=open.result,tx=db.transaction('drafts','readwrite'),cursor=tx.objectStore('drafts').openCursor();
+        cursor.onsuccess=()=>{const row=cursor.result;if(!row){reject(Error('Missing saved recording'));return;}const value=row.value;value.draft.uploadStarted=true;row.update(value);};
+        tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);
+      };
+    }));
+    await page.reload();
+    await page.getByRole('button',{name:'찍고 말로 기록',exact:true}).click();
+    await expect(page.getByRole('button',{name:'음성 기록 접수'})).toBeVisible();
+  }
+  await page.getByRole('button',{name:manual?'직접 작성':'녹음 취소',exact:true}).click();
+  if(manual){
+    await expect(page.getByRole('heading',{name:'여행 정보',exact:true})).toBeVisible();
+    await expect(page.getByLabel('대표사진',{exact:true})).toBeVisible();
+  }else{
+    await expect(page.getByRole('button',{name:'찍고 말로 기록',exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'찍고 말로 기록',exact:true}).click();
+    await expect(page.getByRole('button',{name:'촬영 시작',exact:true})).toBeVisible();
+  }
+  expect(await api.request('/rest/v1/travel_records?select=id&owner_id=eq.'+user.id)).toEqual([]);
+});
+
+test('a first voice connection error permits offline manual writing without another server request',async({page,context})=>{
+  await page.route('**/rest/v1/rpc/voice_submit',route=>route.abort('internetdisconnected'));
+  await login(page);
+  await begin(page);
+  await expect(page.getByText(/지금 여행평을 들려주세요.*[1-9] \/ 30/)).toBeVisible();
+  await page.getByRole('button',{name:'말하기 끝내기'}).click();
+  await expect(page.getByRole('button',{name:'음성 기록 접수'})).toBeVisible();
+  await context.setOffline(true);
+  try{
+    await page.getByRole('button',{name:'직접 작성',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'여행 정보',exact:true})).toBeVisible();
+    await expect(page.getByLabel('대표사진',{exact:true})).toBeVisible();
+  }finally{await context.setOffline(false);}
+  expect(await api.request('/rest/v1/travel_records?select=id&owner_id=eq.'+user.id)).toEqual([]);
+});
+
+test('an earlier outfit read cannot undo a confirmed choice on the home screen',async({page})=>{
+  await login(page);
+  const opener=page.getByRole('button',{name:'나의 여행 동행',exact:true});
+  await opener.click();
+  const save=page.getByRole('button',{name:'동행 꾸미기 저장',exact:true});
+  await expect(save).toBeEnabled();
+  let release!:()=>void;
+  const gate=new Promise<void>(done=>{release=done;});
+  let received!:()=>void;
+  const read=new Promise<void>(done=>{received=done;});
+  const isOutfit=(url:string)=>new URL(url).pathname==='/rest/v1/profiles'&&new URL(url).searchParams.get('select')==='companion';
+  await page.route(url=>isOutfit(url.href),async route=>{
+    const response=await route.fetch();received();await gate;await route.fulfill({response});
+  });
+  try{
+    const script=buildSync({stdin:{contents:"import {createClient} from '@supabase/supabase-js';window.refreshOutfitSession=async(url,key)=>{const c=createClient(url,key);const r=await c.auth.refreshSession();await c.auth.stopAutoRefresh();return !r.error;};",resolveDir:process.cwd()+'/frontend'},bundle:true,write:false,platform:'browser',format:'iife'}).outputFiles[0].text;
+    await page.addScriptTag({content:script});
+    expect(await page.evaluate(([url,key])=>(window as any).refreshOutfitSession(url,key),[s.API_URL,s.ANON_KEY])).toBe(true);
+    await read;
+    await page.getByRole('button',{name:'탐험 수달 선택',exact:true}).click();
+    await save.click();
+    await expect(opener).toContainText('탐험 수달');
+    const ended=page.waitForResponse(r=>isOutfit(r.url()));
+    release();await (await ended).finished();
+    await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+    await expect(opener).toContainText('탐험 수달');
+  }finally{release();}
 });

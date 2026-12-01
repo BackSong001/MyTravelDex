@@ -18,6 +18,10 @@
 3. 워커 중단 중에도 음성 보관기간을 지키려면 별도 스케줄에서 같은 함수로 `{"action":"sweep"}`를 주기적으로 보낸다. 토큰은 예약 실행기의 비밀 저장소에서 읽는다. 녹음이 담긴 테스트 기록으로 비공개 완료·취소·Storage 삭제를 확인한 뒤 앱을 배포한다. 공개 전에는 음성 처리 목적·처리 위치·보관 기간을 서비스 개인정보 고지에도 반영한다.
 4. 비상 중지할 때는 신규 음성 접수를 멈추고 기존 비공개 여행과 사진을 보존한다. 남은 임시 음성을 정리하는 sweep은 유지한다. 2코어 워커 한 대는 직렬로 처리하므로 대기열이 늘면 완료까지 기다리는 시간도 늘어난다.
 
+## 운영 설정 · 2026-12-01
+
+춘천 Oracle VM에서 저장소의 `backend/voice/traveldex-voice-worker.service`가 전용 비특권 사용자로 `/opt/traveldex-voice/worker.py`를 실행한다. 같은 디렉터리에 `infer.py`를 설치하고 서버 URL과 전용 토큰은 root만 읽는 `/etc/traveldex-voice/worker.env`에 둔다. 설치한 unit에 `systemctl daemon-reload`와 `systemctl enable --now traveldex-voice-worker`를 적용한다. 유휴 조회 간격은 15초다. Supabase의 `travel-voice-sweep` 예약도 5분마다 만료·퇴역한 녹음을 정리한다. 예약은 Vault의 `travel_voice_worker_token`을 실행 시 읽으며 비밀값을 명령문에 넣지 않는다.
+
 ## 검증 재현
 
 격리 Supabase는 `/tmp/mytraveldex-sns-local`의 HTTP 55321을 사용한다. 일반 테스트 프로젝트의 54321이나 운영 프로젝트에서 실행하지 않는다. 격리 DB에 migration과 Edge를 적용하고 동일 DB의 공개 설정으로 Expo Web을 실행한다. 저장소 명령은 `node scripts/sns-local-web.mjs`이며 기본 주소는 `http://localhost:8086`이다. `FEEDBACK_WEB_URL`로 이 웹의 주소를 선택할 수 있다.

@@ -872,7 +872,7 @@ test('TC-MAP-ARCHIVE-01 main province outlines are visible nationwide and detail
  await expect(page.getByTestId('map-selection')).toHaveAttribute('stroke','#2563EB');
 });
 
-test('TC-MAP-INTERACTION-02 a single island photo opens immediately and centers on local streets',async({page})=>{
+test('TC-MAP-INTERACTION-02 a single island photo stays in view at province scale before opening local streets',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});
  const name=await page.evaluate(async()=>{
   const w=window as any,latitude=37.484,longitude=130.905,island=w.islandAt(latitude,longitude);
@@ -884,6 +884,15 @@ test('TC-MAP-INTERACTION-02 a single island photo opens immediately and centers 
  const pending=new Promise<void>(resolve=>{release=resolve;});
  await page.route('**/boundary-tiles/**/*.pbf',async route=>{await pending;await route.fallback();});
  try{
+  await pin.press('Enter');
+  expect(await page.evaluate(()=>(window as any).openedPhoto)).toBeFalsy();
+  const first=await page.evaluate(()=>(window as any).navigation.current);
+  expect(first.province).toBeTruthy();
+  const pinBox=(await pin.boundingBox())!,mapBox=(await canvas.boundingBox())!;
+  expect(pinBox.x+pinBox.width/2).toBeGreaterThan(mapBox.x);
+  expect(pinBox.x+pinBox.width/2).toBeLessThan(mapBox.x+mapBox.width);
+  expect(pinBox.y+pinBox.height/2).toBeGreaterThan(mapBox.y);
+  expect(pinBox.y+pinBox.height/2).toBeLessThan(mapBox.y+mapBox.height);
   await pin.press('Enter');
   expect(await page.evaluate(()=>(window as any).openedPhoto)).toBe('island');
   await expect(page.getByTestId('map-region-name')).toHaveText(name);

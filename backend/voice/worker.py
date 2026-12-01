@@ -70,12 +70,12 @@ def run():
             if options.once:
                 return
             if not job:
-                time.sleep(4)
+                time.sleep(15)
         except (OSError, ValueError, KeyError):
             if options.once:
                 sys.exit("Voice worker request failed")
             print("Voice worker will retry", file=sys.stderr, flush=True)
-            time.sleep(5)
+            time.sleep(15)
 
 if __name__=="__main__":
     run()

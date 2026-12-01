@@ -4,7 +4,8 @@ import RegionalArchive,{type ArchivePosition} from '../src/RegionalArchive';
 import {updateBookEntries,type JournalOperation} from '../src/bulkJournal';
 import {t,msg} from '../src/translate';
 import {TravelGuide,guideSteps,type GuideAnchors} from '../src/TravelGuide';
-import {companions,type Companion} from '../src/MascotArt';
+import type {Companion} from '../src/MascotArt';
+import {readCompanion} from '../src/companionPreference';
 import LegalLink from '../src/LegalLink';
 import {SocialFeed,SocialAccount,SocialOverlay,TravelDashboard,StampCatalog,LocationPicker,VoiceComposer} from '../src/DeferredScreens';
 import {Action,Notice,RecordShare,type PageSnapshot} from '../src/SocialUI';
@@ -682,7 +683,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   if(!pendingGuideOwner||pendingGuideOwner!==guideOwner||!homeShown||drawerRoute||screen!=='list'||tab!=='home')return;
   setPendingGuideOwner(null);guideOrigin.current='home';setGuide(0);
  },[pendingGuideOwner,guideOwner,homeShown,drawerRoute,screen,tab]);
- useEffect(()=>{if(guide!==0)return;let live=true;void AsyncStorage.getItem('home.mascot').then(id=>{if(live)setCompanion(id==='cheeky'?'beaver':id&&Object.prototype.hasOwnProperty.call(companions,id)?id as Companion:'squirrel');}).catch(()=>{});return()=>{live=false;};},[guide]);
+ useEffect(()=>{if(guide!==0)return;let live=true;void readCompanion(guideOwner,socialApi).then(outfit=>{if(live)setCompanion(outfit.kind);}).catch(()=>{});return()=>{live=false;};},[guide,guideOwner,socialApi]);
  function finishGuide(){setGuide(null);navigate(guideOrigin.current);}
  function visitGuide(index:number){if(index>=guideSteps.length){finishGuide();return;}navigate(guideSteps[index][0]);setGuide(index);}
  const settings=<AppSettings onGuide={()=>{setPendingGuideOwner(null);guideOrigin.current=tab;visitGuide(0);}} routePane={Platform.OS==='web'||archivePage?drawerRoute:undefined} onRoutePane={Platform.OS==='web'||archivePage?setDrawerRoute:undefined} key={'settings:'+(session?.user.id??'guest')} hideTrigger={Platform.OS==='web'||mapHome||archivePage} drawRequest={drawRequest} records={ownRows} failed={!!listError}

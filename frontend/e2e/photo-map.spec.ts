@@ -470,3 +470,43 @@ test('dense photo groups stop auto zoom after the third tap and keep manual zoom
   await page.getByRole('button',{name:'지도 홈',exact:true}).click();
  }
 });
+
+
+test('photo region, street, map home and current position share the province flight',async({page})=>{
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.evaluate(()=>(window as any).update({homeMap:true,onPhotoOpen:(r:{id:string})=>{(window as any).openedPhoto=r.id;}}));
+ const pin=page.getByTestId('map-photo-one');
+ await expect(pin).toBeVisible();
+ const time=new Date('2026-11-19T00:00:00Z');
+ await page.clock.install({time});await page.clock.pauseAt(new Date(time.getTime()+1000));
+ const state=()=>page.evaluate(()=>(window as any).navigation.current);
+ const base=await page.evaluate(()=>(window as any).countryScale());
+ const start=await page.evaluate(()=>(window as any).regionScale('11'));
+ const street=512*Math.pow(2,12)/(2*Math.PI),location=street*8;
+ const flight=async(from:number,to:number,home=false)=>{
+  await page.clock.runFor(320);
+  const c=(await state()).camera;
+  expect(c).toBeTruthy();
+  expect(Math.log(c.scale/from)/Math.log(to/from)).toBeCloseTo(1-Math.pow(1-320/750,3),1);
+  await page.clock.runFor(416);
+  const beforeEnd=(await state()).camera;
+  expect(beforeEnd).not.toBeNull();
+  expect(beforeEnd.scale).not.toBe(to);
+  await page.clock.runFor(32);
+  if(home)expect((await state()).camera).toBeNull();else expect((await state()).camera.scale).toBeCloseTo(to,6);
+ };
+ await pin.press('Enter');
+ expect((await state()).province).toBe('11');
+ expect(await page.evaluate(()=>(window as any).openedPhoto)).toBeFalsy();
+ await flight(base,start);
+ await pin.press('Enter');
+ expect(await page.evaluate(()=>(window as any).openedPhoto)).toBe('one');
+ await flight(start,street);
+ await page.getByRole('button',{name:'지도 홈',exact:true}).press('Enter');
+ await flight(street,base,true);
+ await page.evaluate(()=>(window as any).update({focus:{latitude:37.5501,longitude:126.9501,label:'내 위치',kind:'device'}}));
+ await expect(page.getByTestId('map-current-location')).toBeAttached();
+ await flight(base,location);
+ const c=(await state()).camera;
+ expect(c.center[0]).toBeCloseTo(126.9501,6);expect(c.center[1]).toBeCloseTo(37.5501,6);
+});
