@@ -1,2 +1,6 @@
 /*
   X-Robots-Tag: noindex, nofollow, noarchive
+
+/benefits.json
+  Cache-Control: public, max-age=60, must-revalidate
+  X-Content-Type-Options: nosniff

@@ -1,0 +1,12 @@
+{
+  "name": "traveldex-benefits-local",
+  "pages_build_output_dir": "../../frontend/dist",
+  "compatibility_date": "2026-01-01",
+  "d1_databases": [
+    {
+      "binding": "BENEFIT_METRICS",
+      "database_name": "traveldex-benefits-local",
+      "database_id": "00000000-0000-4000-8000-000000000001"
+    }
+  ]
+}

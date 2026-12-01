@@ -5,6 +5,7 @@ import Svg,{Path,G,Circle,Line,Rect,Image as SvgImage,Text as SvgText,TSpan} fro
 import {geoMercator,type GeoProjection} from 'd3-geo';
 import Text from './FontText';
 import {MapDrawButton} from './Journal';
+import MapBenefits from './benefits/MapBenefits';
 import Pressable,{useReducedMotion} from './Feedback';
 import PhotoSummarySheet from './PhotoSummarySheet';
 import TravelSheet from './TravelSheet';
@@ -535,7 +536,10 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
      <ScrollView ref={regionList} testID="map-region-options" keyboardShouldPersistTaps="handled" onContentSizeChange={restoreRegionScroll} scrollEventThrottle={16} onScroll={e=>{if(finderOpen.current)remember({regionOffset:e.nativeEvent.contentOffset.y});}}>{panel}</ScrollView>
     </TravelSheet>}
   </View>
-  {drawButton}
+  {drawButton&&<View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end'}}>
+   {province&&fullScreen&&<MapBenefits key={province} province={province} name={regions.find(r=>r.properties.code===province)?.properties.name??province}/>}
+   <View style={{flex:1}}/>{drawButton}
+  </View>}
   {!!summary.length&&<PhotoSummarySheet expanded={view.summaryExpanded??false} offset={view.summaryOffset??0} onExpanded={value=>change({summaryExpanded:value})} onScroll={value=>remember({summaryOffset:value})} ids={summary} records={entries} covers={covers} authors={authors} onClose={()=>setSummary([])} onSelect={record=>{if(onPhotoOpen)onPhotoOpen(record);else onSelect?.(record);}} onFit={()=>{const chosen=entries.filter(r=>summary.includes(r.id));fitPhotos(chosen);setSummary([]);}}/>}
 
  </View>;

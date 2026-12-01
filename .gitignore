@@ -20,3 +20,6 @@ backend/supabase/.branches/
 
 frontend/public/vendor/maplibre/
 frontend/google-services.json
+
+artifacts/benefits/
+.wrangler/

@@ -1821,3 +1821,20 @@ test('TC-FIGMA-WORKSPACE-02 desktop menu settles while My records finish loading
   await page.keyboard.press('Escape');await expect(menu).toBeFocused();
  }finally{release();}
 });
+
+test('TC-BM-002 로그인한 발견 피드에서만 지역 혜택을 열고 원래 공개 여행으로 돌아온다',async({page,context})=>{
+ await page.clock.setFixedTime(new Date('2026-12-01T14:00:00+09:00'));
+ await page.emulateMedia({reducedMotion:'reduce'});
+ for(let i=0;i<6;i++)await record(author,'겨울 여행 '+i,'public');
+ await context.route(/^https:\/\/(geochangtour\.kr|www\.healinggoseong\.kr)\//,r=>r.fulfill({body:'official'}));
+ await login(page);await page.getByRole('tab',{name:'피드',exact:true}).click();
+ const card=page.locator('[data-testid^="benefit-feed-"]');await expect(card).toHaveCount(1);
+ const link=card.getByRole('link');await link.scrollIntoViewIfNeeded();await link.focus();
+ const popup=context.waitForEvent('page');await link.press('Enter');const official=await popup;await official.waitForURL(/^https:\/\/(geochangtour\.kr|www\.healinggoseong\.kr)\//);
+ expect(['https://geochangtour.kr/notice/23','https://www.healinggoseong.kr/apply-info.html']).toContain(official.url());await official.close();
+ await expect(link).toBeFocused();
+ for(const mode of ['팔로잉','저장됨']){
+  await page.getByRole('button',{name:mode,exact:true}).click();await expect(card).toHaveCount(0);
+ }
+ await page.getByRole('button',{name:'발견',exact:true}).click();await expect(card).toHaveCount(1);
+});
