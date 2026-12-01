@@ -1,5 +1,11 @@
 # MyTravelDex API 명세서
 
+## 지역 여행 혜택
+
+공개 GET /benefits.json은 검수한 캠페인 배열을 반환한다. 편집 안내의 sponsor는 null이고 유료 건은 실제 계약 광고주명이다. 신청 시각은 KST이며 시각을 공표하지 않은 마감은 해당 날짜까지로 표시한다. closedAt에 조기 마감을 기록한다. availability=verify는 기한·잔여 예산 등을 추가 확인할 필요가 있음을 뜻한다. 검수한 HTTPS 공식 원문만 열 수 있다.
+
+POST /api/benefit-events는 id, placement(feed/map), kind(impression/click) 세 값만 받아 일별 합계를 증가시킨다. 성공 204, 잘못된 입력 400, 허용되지 않는 웹 출처 403, 미등록 캠페인 404, 처리 장애 503이다. 사용자 인증·정밀 위치·여행기록 식별자를 수집하지 않는다.
+
 ## 촬영하고 말로 남기는 여행 · 교수 피드백
 
 FR-MAP-MOTION-01. 손동작은 클라이언트 카메라와 이미 허가받은 사진만 사용한다. 사진 목록·서명·지도 타일의 기존 API와 권한을 적용한다.
