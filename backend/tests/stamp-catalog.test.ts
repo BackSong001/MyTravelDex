@@ -40,15 +40,18 @@ test('경남에서 방문한 진주와 거제의 스탬프만 각각 한 번 표
  const both=render([jinju,geoje,geoje]);
  expect(both).toContain('진주 여행 스탬프');
  expect(both.match(/거제 여행 스탬프/g)).toHaveLength(1);
- expect(render([geoje],false)).not.toContain('거제 여행 스탬프');
+ expect(render([geoje],false).includes('거제 스탬프 미리보기')).toBe(true);
 });
 
-test('regional artwork uses the gray preview only for confirmed uncollected stamps',()=>{
+test('regional artwork stays visible while ownership is pending or unavailable',()=>{
  const render=(groups:Record<string,any[]>,confirmed:boolean)=>renderToStaticMarkup(React.createElement(StampCatalog,{groups,confirmed,failed:!confirmed,onBack:()=>{}}));
  expect(render({},true)).toContain('data-source="111"');
  expect(render({'KR-11':[{}]},true)).toContain('data-source="11"');
  expect(render({'KR-11':[{}]},true)).not.toContain('data-source="111"');
- expect(render({},false)).not.toContain('data-source="111"');
+ const unavailable=render({'KR-11':[{}]},false);
+ expect(unavailable.includes('data-source="111"')).toBe(true);
+ expect(unavailable.includes('data-source="11"')).toBe(false);
+ expect(unavailable.includes('미획득')).toBe(false);
 });
 
 test.each(['41281','41285','41287','41111'])('경기 방문 지역 %s에 따라 고양시 배지 획득을 판정한다',district_code=>{

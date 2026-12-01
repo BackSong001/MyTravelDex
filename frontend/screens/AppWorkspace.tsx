@@ -167,7 +167,9 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const [scopeOpen,setScopeOpen]=useState(false),[manage,setManage]=useState(false);
  const {height,width}=useAppViewport();
  const compact=height<500;
- const [ownLoaded,setOwnLoaded]=useState(false),[myStamps,setMyStamps]=useState(false);
+ const [ownRead,setOwnRead]=useState<'pending'|'ready'|'failed'>('pending');
+ const ownLoaded=ownRead==='ready';
+ const [myStamps,setMyStamps]=useState(false);
  const ownGroups=useMemo(()=>groupProvinceRecords(ownRows),[ownRows]);
  const previousPhotos=useRef<Selected[]>([]);
  useEffect(()=>{const kept=new Set(photos.map(p=>p.asset.uri));cleanupPickedPhotos(previousPhotos.current.filter(p=>!kept.has(p.asset.uri)).map(p=>p.asset));previousPhotos.current=photos;},[photos]);
@@ -242,12 +244,13 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   const identity=JSON.stringify(mapHome?[current?.user.id,'map']:readAlbum?[current?.user.id,scope,friendOwner,drafts,provinceFilter,districtFilter]:[current?.user.id,'own']);
   const background=loadedList.current===identity;
   const request=++listRequest.current;setLoading(!background);
+  setOwnRead(previous=>previous==='failed'?'pending':previous);
   if(!background){lastCoverUrls.current.clear();loadedList.current=null;setRows([]);setCovers({});setAuthors({});}
   setListError('');setExtraErrors({covers:false,authors:false});
   try{
   const own=current?await api.list(current.user.id):[];
   if(request!==listRequest.current)return;
-  ownReceived=true;setOwnRows(own);setOwnLoaded(!!current);
+  ownReceived=true;setOwnRows(own);setOwnRead(current?'ready':'pending');
   let result:any[];
   if(mapHome&&current){
    const friends=mapOwnerIds?await api.following(undefined,undefined,undefined,mapOwnerIds.split(',')):[];
@@ -269,9 +272,13 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   if(readAlbum&&districtFilter&&!drafts)result=result.filter(record=>{const region=recordRegion(record.locations);return districtFilter==='other'?!region:region?.properties.code===districtFilter;});
   loadedList.current=identity;setRows(result);
   if(needsAuthors)await Promise.all([needsCovers&&loadExtras('covers',result,current?.user.id,request),loadExtras('authors',result,current?.user.id,request)]);
-  }catch(error){const message=error instanceof Error?t(error.message):t('목록을 불러오지 못했습니다.');if(request===listRequest.current){if(!background||!temporaryReadFailure(error)){
-    loadedList.current=null;if(!ownReceived){setOwnLoaded(false);setOwnRows([]);}setRows([]);setCovers({});setAuthors({});
-   }setListError(message);}throw new ListLoadError(message,{cause:error});}
+  }catch(error){const message=error instanceof Error?t(error.message):t('목록을 불러오지 못했습니다.');if(request===listRequest.current){
+    if(!ownReceived)setOwnRead('failed');
+    if(!background||!temporaryReadFailure(error)){
+     loadedList.current=null;if(!ownReceived)setOwnRows([]);setRows([]);setCovers({});setAuthors({});
+    }
+    setListError(message);
+   }throw new ListLoadError(message,{cause:error});}
   finally{if(request===listRequest.current)setLoading(false);}
  }
 
@@ -284,7 +291,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   albumScroll.current=0;sessionEpoch.current++;operationVersion.current++;busyRef.current=false;detailRead.current=false;setBusy(false);visibilityBusyRef.current.clear();setVisibilityBusy(new Set());setVisibilityErrors({});
   // 이전 사용자의 진행 중 응답은 개인 상태를 다시 채울 수 없다.
   navigationVersion.current++;listRequest.current++;setCompletedId(null);selectedRef.current=null;screenRef.current=next?'list':'login';
-  setUtility(null);setRangeDraft(null);setDetailUnderlay(null);setEditingProfile(false);setDrawerRoute(null);setSocialSupported(null);setCapabilityError('');accountSnapshot.current=null;feedSnapshot.current=null;feedSeed.current='';tabScroll.current={};setSocialRevision(x=>x+1);setDestination(undefined);setSelected(null);setUrls({});setRows([]);setOwnRows([]);setOwnLoaded(false);setMyStamps(false);accountScroll.current=0;pendingAccountScroll.current=null;detailOrigin.current={screen:'album',offset:0};setCovers({});setAuthors({});
+  setUtility(null);setRangeDraft(null);setDetailUnderlay(null);setEditingProfile(false);setDrawerRoute(null);setSocialSupported(null);setCapabilityError('');accountSnapshot.current=null;feedSnapshot.current=null;feedSeed.current='';tabScroll.current={};setSocialRevision(x=>x+1);setDestination(undefined);setSelected(null);setUrls({});setRows([]);setOwnRows([]);setOwnRead('pending');setMyStamps(false);accountScroll.current=0;pendingAccountScroll.current=null;detailOrigin.current={screen:'album',offset:0};setCovers({});setAuthors({});
   setComposer(false);setPending(null);setPhotos([]);setPlaceInfo(null);setLatitude('');setLongitude('');
   setTitle('');setContent('');setStart('');setEnd('');setEditTitle('');setEditContent('');setVisibility('private');
   setDiscard(false);setReplacement(null);setManage(false);setLocationOpen(false);setInvalidField('');setPhotoNotice('');
@@ -588,7 +595,10 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  {screen==='list'&&tab==='friends'&&<Friends session={session} inviteCode={inviteCode} onInviteHandled={dismissInvite} onChanged={socialChanged} onMap={selectMapOwner}/>}
  {screen==='account'&&capabilityError&&<Notice message={capabilityError} retry={()=>setCapabilityAttempt(x=>x+1)}/>}
  {screen==='account'&&socialSupported===null&&!capabilityError&&<ActivityIndicator accessibilityLabel={t("소셜 기능 확인 중")}/>}
- {screen==='list'&&tab==='album'&&myStamps&&<StampCatalog guest={!session} records={ownRows} failed={!!listError} groups={ownGroups} confirmed={ownLoaded&&!loading&&!listError} onBack={()=>{setMyStamps(false);scroll.current?.scrollTo({y:0,animated:false});}}/>}
+ {screen==='list'&&tab==='album'&&myStamps&&<>
+  {!!session&&ownRead==='failed'&&button(t('목록 다시 불러오기'),()=>perform(()=>load()),true)}
+  <StampCatalog guest={!session} records={ownRows} failed={ownRead==='failed'} groups={ownGroups} confirmed={ownLoaded} onBack={()=>{setMyStamps(false);scroll.current?.scrollTo({y:0,animated:false});}}/>
+ </>}
  {screen==='account'&&!myStamps&&socialSupported===false&&<><ProfileEditor onSummaryReady={restoreAccountScroll} session={session} visitsFailed={!!listError} visits={ownLoaded&&!loading&&!listError?Object.keys(ownGroups).length:null} onStamps={openStamps} onFollowing={()=>navigate('friends')} onChanged={()=>{void perform(()=>load());}}><MyTrips key={session.user.id} owner={session.user.id} records={ownRows} covers={covers} loaded={ownLoaded} loading={loading} failed={!!listError} disabled={busy} onOpen={record=>{readDetail(record,'account');}}/></ProfileEditor>{button(t('내 여행 보기'),allMyTrips,true)}{button(t('로그아웃'),()=>perform(async()=>{const result=await auth.auth.signOut();if(result.error)throw result.error;}))}<ProfileMapCredits/></>}
  {screen==='account'&&!myStamps&&socialSupported===true&&<><SocialAccount editingProfile={editingProfile} onEditing={setEditingProfile} key={session.user.id} {...socialProps} headerActions={desktop?undefined:tools} onCreate={startCreate} snapshot={accountSnapshot} onSummaryReady={restoreAccountScroll} onOpen={r=>readDetail(r,'account')}/>{!editingProfile&&<View style={{gap:4,marginTop:18}}>{button(t('여행 스탬프'),openStamps,true)}{button(t('친구 관리'),()=>navigate('friends'),true)}{button(t('계정 관리'),()=>setDrawerRoute('menu'),true)}</View>}<ProfileMapCredits compact/></>}
 

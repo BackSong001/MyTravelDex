@@ -1,16 +1,16 @@
-import {expect,test,type Page} from '@playwright/test';
+import {expect,test,type Page,type Route} from '@playwright/test';
 import {expo} from '../app.json';
 
 const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const record={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',owner_id:owner,status:'complete',visibility:'private',title:'서울 여행',start_date:'2026-11-01',end_date:'2026-11-01',locations:{latitude:37.5665,longitude:126.978,place_name:'서울',boundary_date:'2026-11-09',district_code:'11110'},photos:[]};
 const button=(page:Page,name:string)=>page.getByRole('button',{name,exact:true});
-async function fixture(page:Page,signedIn:boolean,social=false){
+async function fixture(page:Page,signedIn:boolean,social=false,readOwn?:(route:Route)=>Promise<void>){
  let visibility='private';
  if(signedIn)await page.addInitScript(owner=>{
   localStorage.setItem('guide.v1.'+owner,'done');
   localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:'ui-fixture',refresh_token:'ui-refresh',token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:{id:owner,aud:'authenticated',user_metadata:{},app_metadata:{}}}));
  },owner);
- await page.route('http://127.0.0.1:54321/**',async route=>{
+ await page.route(/^http:\/\/127\.0\.0\.1:(?:54321|55321)\//,async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith('/social_capabilities'))return social?route.fulfill({json:{}}):route.fulfill({status:404,json:{code:'PGRST202'}});
   if(path.endsWith('/social_profile'))return route.fulfill({json:{id:owner,user_code:'ABC123',display_name:'여행자',bio:'',travel_count:1,follower_count:0,following_count:0}});
@@ -18,6 +18,7 @@ async function fixture(page:Page,signedIn:boolean,social=false){
   if(path.endsWith('/profile_setup_status'))return route.fulfill({json:{profile_setup_complete:true}});
   if(path.endsWith('/profiles'))return route.fulfill({json:[{id:owner,user_code:'ABC123',display_name:'여행자',public_profile_enabled:true}]});
   const rows=path.endsWith('/travel_records');
+  if(rows&&readOwn&&route.request().method()==='GET'&&new URL(route.request().url()).searchParams.has('owner_id'))return readOwn(route);
   if(rows&&route.request().method()==='PATCH')visibility=route.request().postDataJSON().visibility;
   return route.fulfill({json:rows?[{...record,visibility}]:[],headers:{'Content-Range':rows?'0-0/1':'*/0','Access-Control-Expose-Headers':'Content-Range'}});
  });
@@ -29,6 +30,64 @@ async function openMenu(page:Page){
  for(const name of ['어디로 가봥?','스탬프 도감','계정 관리','개인정보 및 공개 범위','앱 정보'])await expect(page.getByRole('dialog').getByRole('button',{name,exact:true})).toBeVisible();
  for(const name of ['뱃지 보관함','스타일 여행'])await expect(button(page,name)).toHaveCount(0);
 }
+test('스탬프 미리보기는 본인 기록 지연·실패·재시도와 계정 전환 중에도 보인다',async({page})=>{
+ let release!:()=>void;
+ const pending=new Promise<void>(resolve=>{release=resolve;});
+ let failed=true;
+ const nextOwner='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+ let releaseNext!:()=>void;
+ const nextPending=new Promise<void>(resolve=>{releaseNext=resolve;});
+ try {
+  await fixture(page,true,false,async route=>{
+   const id=new URL(route.request().url()).searchParams.get('owner_id');
+   const next=id==='eq.'+nextOwner;
+   await (next?nextPending:pending);
+   if(failed)return route.fulfill({status:503,json:{message:'Unavailable'}});
+   return route.fulfill({json:next?[]:[record],headers:{'Content-Range':next?'*/0':'0-0/1','Access-Control-Expose-Headers':'Content-Range'}});
+  });
+  const open=()=>button(page,'지역 스탬프 보기').click();
+  await open();
+  const total=page.getByTestId('stamp-total');
+  const images=page.getByTestId('region-stamp').locator('img');
+  const seoul=page.getByTestId('region-stamp').filter({has:page.getByRole('heading',{name:'서울',exact:true})}).locator('img');
+  await expect(total).toHaveText('확인 중');
+  await expect(images).toHaveCount(13);
+  await images.evaluateAll(async nodes=>{await Promise.all(nodes.map(node=>(node as HTMLImageElement).decode()));});
+  const preview=await seoul.getAttribute('src');
+  release();
+  await expect(total).toHaveText('확인 필요');
+  await expect(images).toHaveCount(13);
+  await expect(seoul).toHaveAttribute('src',preview!);
+  failed=false;
+  await button(page,'목록 다시 불러오기').click();
+  await expect(total).toHaveText('1 / 16');
+  await expect(seoul).not.toHaveAttribute('src',preview!);
+  await seoul.evaluate(node=>(node as HTMLImageElement).decode());
+  await expect(page.getByLabel('제주 여행 스탬프, 미획득',{exact:true})).toBeVisible();
+  await page.getByRole('tab',{name:'모은 스탬프 1'}).click();
+  await expect(images).toHaveCount(1);
+
+  await page.evaluate(id=>{
+   const key='sb-127-auth-token';
+   const session=JSON.parse(localStorage.getItem(key)!);
+   session.user.id=id;
+   localStorage.setItem('guide.v1.'+id,'done');
+   localStorage.setItem(key,JSON.stringify(session));
+   const channel=new BroadcastChannel(key);
+   channel.postMessage({event:'SIGNED_IN',session});
+   channel.close();
+  },nextOwner);
+  await open();
+  await expect(total).toHaveText('확인 중');
+  await expect(seoul).toHaveAttribute('src',preview!);
+  releaseNext();
+  await page.getByRole('tab',{name:'모은 스탬프 0'}).click();
+  await expect(page.getByText('아직 모은 스탬프가 없어요.')).toBeVisible();
+ } finally {
+  release();releaseNext();
+  await page.unrouteAll({behavior:'wait'});
+ }
+});
 for(const width of [320,1280]){
  test('TC-MENU-001 홈·MY 공통 메뉴와 스탬프 '+width,async({page})=>{
   await page.setViewportSize({width,height:700});await fixture(page,true,width===1280);
