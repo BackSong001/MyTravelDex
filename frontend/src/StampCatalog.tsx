@@ -1,98 +1,151 @@
-import {t,msg} from './translate';
-import {MAP_ATTRIBUTION,MAP_SOURCE_URL} from './mapDataVersion';
-import {useThemeColors,useThemeStyles,type ThemeColors} from './ThemeContext';
 import React,{useMemo,useState} from 'react';
-import Text from './FontText';
-import {ActivityIndicator,Image,Linking,Modal,ScrollView,StyleSheet,TextInput,View} from 'react-native';
+import {Image,Linking,Modal,ScrollView,StyleSheet,TextInput,View} from 'react-native';
 import Svg,{Path} from 'react-native-svg';
+import {geoPath} from 'd3-geo';
+import Text from './FontText';
 import Pressable from './Feedback';
+import {msg,t} from './translate';
+import {useThemeStyles,type ThemeColors} from './ThemeContext';
+import {MAP_ATTRIBUTION,MAP_SOURCE_URL} from './mapDataVersion';
 import {legacyStampNames} from './provinces';
 import {regions,legacyCodes,renderFeature,fitProjection} from './regions';
-import {geoPath} from 'd3-geo';
-import {catalogProvinces,catalogSections} from './stampOrder';
-import {stampSortLabels,type StampSort} from './stampZones';
+import {catalogProvinces,catalogSections,type Province,type CatalogStamp} from './stampOrder';
+import {stampZones,stampSortLabels,type StampSort} from './stampZones';
 import {setPreference,usePreferences} from './preferences';
-const outlines=regions.map(feature=>{
- const id=legacyCodes[feature.properties.code];
+
+const outlines=new Map(regions.map(feature=>{
  let path:string|undefined;
- return {id,get path(){return path??=geoPath(fitProjection([feature],163,94)).digits(2)(renderFeature(feature))??'';}};
-});
-export default function StampCatalog({groups,confirmed,failed,onBack,records=[],guest=false}:{guest?:boolean;records?:any[];groups:Record<string,any[]>;confirmed:boolean;failed:boolean;onBack:()=>void}){
- const themeColors=useThemeColors();
- const c=themeColors.profile;
- const s=useThemeStyles(makeCatalogStyles);
- const [collectedTab,setCollected]=useState(false);
- const collected=!guest&&collectedTab;
+ return [legacyCodes[feature.properties.code],()=>path??=geoPath(fitProjection([feature],163,94)).digits(2)(renderFeature(feature))??''];
+}));
+const compare=new Intl.Collator('ko-KR').compare;
+type Item={province:Province;stamp?:CatalogStamp};
+const emptyRecords:any[]=[];
+type Props={guest?:boolean;records?:any[];groups:Record<string,any[]>;confirmed:boolean;failed:boolean;onBack:()=>void};
+
+export default function StampCatalog({groups,confirmed,failed,onBack,records=emptyRecords,guest=false}:Props){
+ const s=useThemeStyles(makeStyles);
+ const prefs=usePreferences();
+ const map=prefs.stampView==='map';
+ const [collected,setCollected]=useState(false);
  const [query,setQuery]=useState('');
- const [sheet,setSheet]=useState(false);
- const preferences=usePreferences();
+ const [zone,setZone]=useState('');
+ const [folded,setFolded]=useState<Record<string,boolean>>({});
+ const [sorting,setSorting]=useState(false);
+ const [detail,setDetail]=useState<{province:string;stamp?:string}|null>(null);
+ const [width,setWidth]=useState(360);
+ const columns=width>=860?6:width>=600?5:3;
  const preferenceKey=collected?'earnedStampSort':'stampSort';
- const sort=preferences[preferenceKey];
- const provinces=useMemo(()=>catalogProvinces(confirmed?groups:{}),[groups,confirmed]);
- const sections=useMemo(()=>catalogSections(provinces,sort,collected),[provinces,sort,collected]);
- const available=provinces.reduce((sum,p)=>sum+p.total,0);
- const count=provinces.reduce((sum,p)=>sum+p.earned,0);
- const unknown=failed?t('확인 필요'):t('확인 중');
- const countLabel=confirmed?`${Object.keys(groups).length} / ${regions.length}`:unknown;
- function progress(earned:number,total:number){return confirmed?`${earned} / ${total}`:unknown;}
- const term=collected?'':query.trim();
- const matchingSections=term?sections.map(section=>({...section,rows:section.rows.filter(row=>row.name.includes(term))})).filter(section=>section.rows.length):sections;
- function renderProvince(region:(typeof provinces)[number]){
-   const outline=outlines.find(shape=>shape.id===region.id);
-   const visited=confirmed&&(region.earned>0||!!groups[region.id]?.length);
-   const status=!confirmed?unknown:visited?t('방문 완료'):t('미획득');
-   return <View key={sort==='recent'?region.stamps[0].id:region.id} testID="region-stamp" accessibilityLabel={guest?region.name:region.name+', '+status} style={s.row}>
-    <View style={s.region}>
-     {outline&&<Svg testID="stamp-geography" width="100%" height={94} viewBox="0 0 163 94" accessible={false}><Path d={outline.path} fill={c.tint} stroke={c.accent} strokeWidth={1} fillRule="evenodd"/></Svg>}
-     <Text accessibilityRole="header" style={s.regionName}>{region.name}</Text>
-     {!guest&&<Text style={s.small}>{progress(region.earned,region.total)}</Text>}
-    </View>
-    <View style={s.region}>
-     {region.stamps.map(stamp=>{
-       const label=msg`${stamp.name} 여행 스탬프`;
-       return <View key={stamp.id} style={s.cityStamp}>
-        <Image source={stamp.earned?stamp.source:stamp.preview} accessible accessibilityLabel={guest||!confirmed?msg`${stamp.name} 스탬프 미리보기`:stamp.earned?label:label+', '+t('미획득')} resizeMode="contain" style={s.art}/>
-        <Text style={s.small}>{guest?t('미리보기'):<>{stamp.id!==region.id&&stamp.name+' · '}{!confirmed?unknown:stamp.earned?t('획득'):t('미획득')}</>}</Text>
-       </View>;
-     })}
-     {!guest&&confirmed&&!region.total&&<Text style={s.small}>{t('등록된 스탬프 없음')}</Text>}
-    </View>
-   </View>;
+ const sort=prefs[preferenceKey];
+ const provinces=useMemo(()=>catalogProvinces(confirmed&&!guest?groups:{},confirmed&&!guest?records:emptyRecords),[groups,records,confirmed,guest]);
+ const sections=useMemo(()=>{
+  const selected=stampZones.find(z=>z.name===zone);
+  const scoped=selected?provinces.filter(p=>selected.ids.includes(p.id)):provinces;
+  return catalogSections(scoped,sort,collected,prefs.stampView);
+ },[provinces,zone,sort,collected,prefs.stampView]);
+ const total=provinces.reduce((n,p)=>n+p.total,0);
+ const earned=provinces.reduce((n,p)=>n+p.earned,0);
+ const term=query.trim();
+ const unknown=t(failed?'확인 필요':'확인 중');
+ const activeProvince=provinces.find(p=>p.id===detail?.province);
+ const activeStamp=activeProvince?.stamps.find(stamp=>stamp.id===detail?.stamp);
+ const restricted=guest&&collected;
+ function count(n:number,max:number){return guest?msg`스탬프 ${max}종`:confirmed?`${n} / ${max}`:unknown;}
+ function state(stamp:CatalogStamp){return guest?t('미리보기'):!confirmed?unknown:stamp.earned?t('획득 완료'):t('미획득');}
+ function progress(n:number,max:number){
+  return !guest&&confirmed&&max>0&&<View style={s.track}><View style={[s.fill,{width:`${100*n/max}%`}]} /></View>;
  }
- return <View style={s.page}>
-  <View style={s.heading}><Pressable accessibilityRole="button" accessibilityLabel={t("여행 기록으로 돌아가기")} onPress={onBack} style={s.back}><Text style={s.link}>{t("‹ 여행 기록")}</Text></Pressable><Text accessibilityRole="header" style={s.title}>{t("여행 스탬프")}</Text>
-   <Pressable accessibilityRole="button" accessibilityLabel={t('스탬프 정렬')} onPress={()=>setSheet(true)} style={[s.back,{marginLeft:'auto'}]}>
-    <Svg width={22} height={22} viewBox="0 0 24 24" accessible={false}><Path d="M3 6h18M3 12h12M3 18h6" stroke={c.ink} strokeWidth={2} strokeLinecap="round"/></Svg>
-   </Pressable>
+ function artwork(stamp:CatalogStamp,large=false){
+  const label=msg`${stamp.name} 여행 스탬프`;
+  return <View style={large?s.largeArt:s.art}><Image accessible accessibilityLabel={guest||!confirmed?msg`${stamp.name} 스탬프 미리보기`:stamp.earned?label:label+', '+t('미획득')} source={guest||stamp.earned?stamp.source:stamp.preview} resizeMode="contain" style={s.image}/></View>;
+ }
+ function chip(label:string,selected:boolean,action:()=>void,tab=false){
+  return <Pressable key={label} accessibilityRole={tab?'tab':'button'} aria-selected={selected} accessibilityState={{selected}} onPress={action} style={[s.chip,tab&&s.tab,selected&&s.selected]}><Text style={[s.chipText,selected&&s.activeText]}>{label}</Text></Pressable>;
+ }
+ const displayed=sections.map(section=>{
+  const items:Item[]=[];
+  for(const province of section.rows){
+   const match=[province.name,province.fullName,...province.aliases].some(n=>n.includes(term));
+   if(map){
+    if(match||province.districts.some(n=>n.includes(term))||province.stamps.some(st=>st.name.includes(term)))items.push({province});
+   }else{
+    for(const stamp of province.stamps){
+     if(match||stamp.name.includes(term))items.push({province,stamp});
+    }
+   }
+  }
+  if(!map&&(sort==='name'||sort==='rate'||sort==='admin'))items.sort((a,b)=>(sort==='rate'?Number(b.stamp!.earned)-Number(a.stamp!.earned):0)||compare(a.stamp!.name,b.stamp!.name));
+  return {...section,items};
+ }).filter(section=>section.items.length);
+ const close=()=>{setSorting(false);setDetail(null);};
+ return <View style={s.page} onLayout={e=>setWidth(e.nativeEvent.layout.width)}>
+  <View style={s.heading}>
+   <Pressable accessibilityRole="button" accessibilityLabel={t('여행 기록으로 돌아가기')} onPress={onBack} style={s.control}><Text style={s.title}>‹</Text></Pressable>
+   <Text accessibilityRole="header" style={s.title}>{t('스탬프 도감')}</Text>
+   <Pressable accessibilityRole="button" accessibilityLabel={t('스탬프 정렬')} onPress={()=>setSorting(true)} style={s.control}><Svg width={22} height={22} viewBox="0 0 24 24"><Path d="M3 6h18M3 12h12M3 18h6" stroke={s.title.color} strokeWidth={2} strokeLinecap="round"/></Svg></Pressable>
   </View>
-  <View style={s.scope}><View><Text style={s.title}>{t("대한민국")}</Text><Text style={s.small}>{guest?t("로그인하면 내 방문 기록을 확인할 수 있어요."):t("스탬프")+" "+progress(count,available)}</Text></View>{!guest&&<View style={{alignItems:'flex-end',flexShrink:1}}><Text style={s.small}>{t("방문 지역")}</Text><Text testID="stamp-total" accessibilityLabel={msg`스탬프 방문 지역 수 · ${countLabel}`} style={s.link}>{countLabel}</Text></View>}</View>
-  {!guest&&<View accessibilityRole="tablist" accessibilityLabel={t("스탬프 범위")} style={s.tabs}>
-   {[false,true].map(value=><Pressable key={String(value)} accessibilityRole="tab" accessibilityState={{selected:collected===value}} aria-selected={collected===value} onPress={()=>setCollected(value)} style={[s.tab,collected===value&&s.selected]}><Text style={[s.tabText,collected===value&&{color:c.sheet}]}>{value?msg`모은 스탬프${confirmed?` ${count}`:''}`:t('모든 지역')}</Text></Pressable>)}
-  </View>}
-  {!collected&&<TextInput accessibilityLabel={t("지역 이름 검색")} placeholder={t("지역 이름 검색")} placeholderTextColor={c.muted} value={query} onChangeText={setQuery} returnKeyType="search" style={s.search}/>}
-  {!!term&&!matchingSections.length&&<Text style={s.empty}>{t("검색 결과가 없어요")}</Text>}
-  {!guest&&!confirmed&&<View style={s.scope}>{!failed&&<ActivityIndicator accessibilityLabel={t("스탬프 확인 중")}/>}<Text style={s.small}>{failed?t('목록을 불러오지 못했어요.'):t('스탬프 확인 중')}</Text></View>}
-  {confirmed&&collected&&!count&&<Text style={s.empty}>{t("아직 모은 스탬프가 없어요.")}</Text>}
-  {matchingSections.map(section=><View key={section.title}>
-   {!!section.title&&<View style={s.sectionHeading}><Text accessibilityRole="header" style={s.title}>{t(section.title)}</Text>{!guest&&<Text style={s.small}>{progress(section.earned,section.total)}</Text>}</View>}
-   {section.rows.map(renderProvince)}
-  </View>)}
-  {sheet&&<Modal transparent animationType="fade" visible onRequestClose={()=>setSheet(false)}>
-   <View style={{flex:1,justifyContent:'flex-end'}}>
-    <Pressable accessibilityRole="button" accessibilityLabel={t('닫기')} onPress={()=>setSheet(false)} style={[StyleSheet.absoluteFill,{backgroundColor:'#0006'}]}/>
-    <View accessibilityViewIsModal style={s.sortSheet}>
-     <Text accessibilityRole="header" style={s.title}>{t('스탬프 정렬')}</Text>
-     <ScrollView>{(Object.keys(stampSortLabels) as StampSort[]).filter(key=>collected||key!=='recent').map(key=>
-      <Pressable key={key} accessibilityRole="radio" accessibilityState={{checked:key===sort}} aria-checked={key===sort} accessibilityLabel={t(stampSortLabels[key])} onPress={()=>{setPreference(preferenceKey,key);setSheet(false);}} style={s.option}>
-       <Text style={s.regionName}>{t(stampSortLabels[key])}</Text>{key===sort&&<Text style={s.link}>✓</Text>}
-      </Pressable>)}</ScrollView>
+  <View style={s.summary}>
+   <Text style={s.title}>{t(guest?'대한민국 여행도감':'나의 대한민국 여행도감')}</Text>
+   <Text style={s.body}>{t(guest?'전국의 여행 스탬프를 만나보세요!':'여행의 순간을 하나씩 모아봐요!')}</Text>
+   <View style={s.between}><Text testID={guest?undefined:"stamp-total"} accessibilityLabel={guest?undefined:msg`수집한 스탬프 · ${count(earned,total)}`} style={s.strong}>{count(earned,total)}</Text>{!guest&&confirmed&&<Text style={s.strong}>{Math.round(100*earned/(total||1))}%</Text>}</View>
+   {progress(earned,total)}
+   {guest&&<Text style={s.small}>{t('로그인하고 나만의 여행도감을 채워보세요.')}</Text>}
+  </View>
+  <View style={s.tabs} accessibilityRole="tablist">
+   {chip(t('전체 스탬프'),!collected,()=>setCollected(false),true)}
+   {chip(msg`모은 스탬프${confirmed&&!guest?' '+earned:''}`,collected,()=>setCollected(true),true)}
+  </View>
+  {restricted?<Text style={s.empty}>{t('로그인하고 나만의 여행도감을 채워보세요.')}</Text>:<>
+   <TextInput accessibilityLabel={t('지역 이름 검색')} placeholder={t('지역 이름 검색')} placeholderTextColor={s.small.color} value={query} onChangeText={setQuery} returnKeyType="search" style={s.search}/>
+   <View style={s.modes}>{chip(t('스탬프 보기'),!map,()=>setPreference('stampView','stamps'))}{chip(t('지역 지도 보기'),map,()=>setPreference('stampView','map'))}</View>
+   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>{['',...stampZones.map(z=>z.name)].map(name=>chip(t(name||'전체'),zone===name,()=>setZone(name)))}</ScrollView>
+   {!guest&&!confirmed&&<Text style={s.body}>{t(failed?'목록을 불러오지 못했어요.':'스탬프 확인 중')}</Text>}
+   {!displayed.length&&(confirmed||guest||!collected)&&<Text style={s.empty}>{t(collected&&!earned?'아직 모은 스탬프가 없어요.':'검색 결과가 없어요')}</Text>}
+   {displayed.map(section=>{
+    const expanded=!!term||!folded[section.title];
+    const members=stampZones.find(z=>z.name===section.title)?.ids;
+    return <View key={section.title} style={s.section}>
+     {!!section.title&&<Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setFolded(prev=>({...prev,[section.title]:!prev[section.title]}))} style={s.sectionHeader}>
+      <View style={s.between}><Text accessibilityRole="header" style={s.title}>{t(section.title)}</Text><Text style={s.strong}>{count(section.earned,section.total)}  {expanded?'⌃':'⌄'}</Text></View>
+      {members&&<Text style={s.small}>{members.map(id=>provinces.find(p=>p.id===id)?.name).join(' · ')}</Text>}
+      {progress(section.earned,section.total)}
+      {!guest&&confirmed&&section.total>0&&section.total===section.earned&&<Text style={s.strong}>{t('수집 완료')}</Text>}
+     </Pressable>}
+     {(expanded||!section.title)&&<View style={s.grid}>{section.items.map(({province,stamp})=><Pressable key={stamp?.id??province.id} testID="region-stamp" accessibilityRole="button" onPress={()=>setDetail({province:province.id,stamp:stamp?.id})} style={[s.cell,{width:`${100/columns}%`}]}>
+      <View style={s.tile}>{stamp?artwork(stamp):<Svg testID="stamp-geography" width="100%" height={94} viewBox="0 0 163 94"><Path d={outlines.get(province.id)?.()} fill={s.summary.backgroundColor} stroke={s.strong.color} strokeWidth={1} fillRule="evenodd"/></Svg>}
+       <Text accessibilityRole="header" style={s.name}>{stamp?.name??province.name}</Text>
+       {map&&term&&province.districts.some(n=>n.includes(term))&&<Text style={s.small}>{province.districts.filter(n=>n.includes(term)).join(' · ')}</Text>}
+       <Text style={s.small}>{stamp?state(stamp):count(province.earned,province.total)}</Text>
+      </View></Pressable>)}</View>}
+    </View>;
+   })}
+  </>}
+  {!guest&&confirmed&&<Text style={s.foot}>{t('이전 기준 스탬프 (2026-04-01) ·')} {legacyStampNames(records).join(' · ')||t('없음')}</Text>}
+  <Pressable accessibilityRole="link" accessibilityLabel={t('스탬프 지리 데이터 출처')} onPress={()=>void Linking.openURL(MAP_SOURCE_URL)}><Text style={s.foot}>{MAP_ATTRIBUTION}</Text></Pressable>
+  {(sorting||activeProvince)&&<Modal transparent animationType="fade" onRequestClose={close}>
+   <View style={s.overlay}><Pressable accessibilityRole="button" accessibilityLabel={t('닫기')} onPress={close} style={StyleSheet.absoluteFill}/>
+    <View accessibilityViewIsModal style={s.sheet}><View style={s.between}><Text accessibilityRole="header" style={s.title}>{sorting?t('스탬프 정렬'):activeProvince?.fullName}</Text><Pressable accessibilityRole="button" onPress={close} style={s.control}><Text style={s.strong}>{t('닫기')}</Text></Pressable></View>
+     <ScrollView>{sorting?(Object.keys(stampSortLabels) as StampSort[]).filter(key=>collected||key!=='recent').map(key=><Pressable key={key} accessibilityRole="radio" aria-checked={key===sort} accessibilityState={{checked:key===sort}} accessibilityLabel={t(stampSortLabels[key])} onPress={()=>{setPreference(preferenceKey,key);close();}} style={s.option}><Text style={s.name}>{t(stampSortLabels[key])}</Text>{key===sort&&<Text style={s.strong}>✓</Text>}</Pressable>):
+     activeStamp?<View style={s.preview}>{artwork(activeStamp,true)}<Text style={s.title}>{activeStamp.name}</Text><Text style={s.strong}>{state(activeStamp)}</Text><Text style={s.body}>{msg`${activeStamp.name} 지역에서 여행 기록을 완료하면 획득해요.`}</Text></View>:
+     activeProvince?.total?activeProvince.stamps.filter(st=>!collected||st.earned).map(st=><Pressable key={st.id} accessibilityRole="button" onPress={()=>setDetail({province:activeProvince.id,stamp:st.id})} style={s.option}><Text style={s.name}>{st.name}</Text><Text style={s.small}>{state(st)} ›</Text></Pressable>):<Text style={s.empty}>{t('스탬프 준비 중')}</Text>}</ScrollView>
     </View>
    </View>
   </Modal>}
-  {!guest&&confirmed&&<View style={s.scope}><Text style={s.small}>{t("이전 기준 스탬프 (2026-04-01) ·")} {legacyStampNames(records).join(' · ')||t('없음')}</Text></View>}
-  <Pressable accessibilityRole="link" accessibilityLabel={t("스탬프 지리 데이터 출처")} onPress={()=>void Linking.openURL(MAP_SOURCE_URL)} style={s.back}><Text style={s.small}>{MAP_ATTRIBUTION}</Text></Pressable>
  </View>;
 }
-const makeStyles=(c: ThemeColors['profile'])=>StyleSheet.create({sectionHeading:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,paddingHorizontal:20,paddingTop:24,paddingBottom:8},sortSheet:{backgroundColor:c.sheet,padding:20,paddingBottom:32,borderTopLeftRadius:20,borderTopRightRadius:20,maxHeight:'85%'},option:{minHeight:48,alignItems:'center',justifyContent:'space-between',flexDirection:'row'},page:{backgroundColor:c.paper},heading:{flexDirection:'row',alignItems:'center',gap:12,backgroundColor:c.sheet},back:{padding:12},title:{fontSize:18,lineHeight:27,fontWeight:'700',color:c.ink,flexShrink:1},link:{fontSize:14,lineHeight:21,color:c.accent},scope:{padding:20,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,backgroundColor:c.sheet},small:{fontSize:11,lineHeight:17,color:c.muted,flexShrink:1},tabs:{flexDirection:'row',backgroundColor:c.tint},tab:{flex:1,padding:12,alignItems:'center',justifyContent:'center'},selected:{backgroundColor:c.accent},tabText:{fontSize:12,lineHeight:18,color:c.accent,fontWeight:'700'},row:{padding:20,paddingVertical:14,flexDirection:'row',gap:24,alignItems:'center',backgroundColor:c.sheet,borderBottomWidth:1,borderColor:c.line},region:{flex:1,minWidth:0,alignItems:'center',gap:5},regionName:{fontSize:16,lineHeight:24,color:c.ink,fontWeight:'700'},cityStamp:{width:'100%',alignItems:'center',gap:4},art:{width:108,height:108,maxWidth:'100%'},search:{margin:12,minHeight:48,paddingHorizontal:12,borderWidth:1,borderColor:c.line,borderRadius:8,color:c.ink,backgroundColor:c.sheet,fontSize:16},empty:{padding:20,color:c.muted,fontSize:14,lineHeight:22}});
-
-const makeCatalogStyles=(colors:ThemeColors)=>makeStyles(colors.profile);
+function makeStyles({profile:c,map}:ThemeColors){
+ return StyleSheet.create({
+ page:{width:'100%',maxWidth:1000,marginHorizontal:'auto',alignSelf:'center',backgroundColor:c.paper,paddingHorizontal:12,paddingBottom:16},
+ heading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},control:{padding:12,minWidth:44,alignItems:'center'},
+ title:{fontSize:18,lineHeight:25,fontWeight:'700',color:c.ink},strong:{fontSize:13,fontWeight:'700',color:c.accent},body:{fontSize:14,color:c.ink},small:{fontSize:12,lineHeight:18,color:c.muted},
+ summary:{backgroundColor:c.paper===c.sheet?map.oceanHighlight:c.tint,borderRadius:18,padding:16,gap:5},between:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
+ track:{height:5,backgroundColor:c.line,borderRadius:4,overflow:'hidden'},fill:{height:'100%',backgroundColor:c.accent},
+ tabs:{marginTop:12,flexDirection:'row',gap:4},tab:{flex:1},chip:{paddingHorizontal:13,minHeight:40,justifyContent:'center',alignItems:'center',borderRadius:18,backgroundColor:c.sheet},
+ selected:{backgroundColor:c.accent},chipText:{fontSize:13,fontWeight:'600',color:c.ink},activeText:{color:c.sheet},
+ search:{marginVertical:10,minHeight:44,paddingHorizontal:14,borderWidth:1,borderColor:c.line,borderRadius:12,color:c.ink,backgroundColor:c.sheet,fontSize:16},
+ modes:{alignSelf:'flex-start',flexDirection:'row',gap:4},filters:{paddingVertical:10,gap:5},section:{marginTop:12},sectionHeader:{gap:4,marginBottom:8,paddingHorizontal:5},
+ grid:{flexDirection:'row',flexWrap:'wrap'},cell:{padding:3},tile:{flex:1,alignItems:'center',justifyContent:'center',padding:6,paddingBottom:10,borderRadius:14,backgroundColor:c.sheet},
+ image:{position:'absolute',width:'100%',height:'100%'},art:{width:'100%',maxWidth:136,aspectRatio:1},name:{fontSize:15,lineHeight:22,fontWeight:'700',color:c.ink},largeArt:{width:'100%',maxWidth:240,aspectRatio:1},
+ empty:{textAlign:'center',paddingVertical:30,color:c.muted},foot:{marginTop:16,color:c.muted,fontSize:11},
+ overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'#0006'},sheet:{width:'100%',alignSelf:'center',maxWidth:580,maxHeight:'85%',backgroundColor:c.sheet,borderTopLeftRadius:20,borderTopRightRadius:20,padding:16,paddingBottom:30},option:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},preview:{alignItems:'center',gap:10},
+ });
+}

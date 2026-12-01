@@ -1,3 +1,5 @@
+import {gwangjuDistrictCodes} from './destinationUnits';
+
 // Figma 개별 원본과 SHA256은 assets/ui/manifest.json에서 추적한다.
 export const uiAssets = {
  backpack: require('../assets/ui/backpack-v1.png'),
@@ -14,7 +16,8 @@ export const uiAssets = {
   'KR-50': require('../assets/ui/sejong-bells-stamp-v1.png'),
  },
  districtStamps: {
-  '12110': {province: 'KR-46', districtCodes: ['12110'], name: '목포', source: require('../assets/ui/mokpo-stamp.png')},
+  'KR-29': {province: 'KR-12', districtCodes: gwangjuDistrictCodes, name: '광주', source: require('../assets/ui/gwangju-penguin-stamp.png')},
+  '12110': {province: 'KR-12', districtCodes: ['12110'], name: '목포', source: require('../assets/ui/mokpo-stamp.png')},
   '44130': {province: 'KR-44', districtCodes: ['44131', '44133'], name: '천안', source: require('../assets/ui/cheonan-stamp.png')},
   '44150': {province: 'KR-44', districtCodes: ['44150'], name: '공주', source: require('../assets/ui/gongju-stamp.png')},
   '47110': {province: 'KR-47', districtCodes: ['47111', '47113'], name: '포항', source: require('../assets/ui/pohang-stamp.png')},
@@ -29,6 +32,7 @@ export const uiAssets = {
   '48310': {province: 'KR-48', districtCodes: ['48310'], name: '거제', source: require('../assets/ui/geoje-pebble-stamp.png')},
  },
  stampPreviews: {
+  'KR-29': require('../assets/ui/stamp-previews/gwangju-penguin-stamp.png'),
   '12110': require('../assets/ui/stamp-previews/mokpo-stamp.png'),
   '44130': require('../assets/ui/stamp-previews/cheonan-stamp.png'),
   '44150': require('../assets/ui/stamp-previews/gongju-stamp.png'),

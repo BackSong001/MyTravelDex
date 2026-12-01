@@ -1,5 +1,7 @@
 import type {District} from './destinationDraw';
 
+export const gwangjuDistrictCodes=['12210','12240','12270','12300','12330'];
+
 const provinceNames:Record<string,string>={
  'KR-11':'서울특별시','KR-26':'부산광역시','KR-27':'대구광역시','KR-28':'인천광역시',
  'KR-12':'전남광주통합특별시','KR-30':'대전광역시','KR-31':'울산광역시','KR-50':'세종특별자치시',
@@ -18,7 +20,7 @@ export function buildDestinations(source:District[]):Destination[]{
  for(const district of source){
   const wholeProvince=district.province==='KR-50'||(metros.has(district.province)&&district.name.endsWith('구'));
   const city=district.name.endsWith('구')?district.name.match(/^(.+?시)/)?.[1]:undefined;
-  const gwangju=district.province==='KR-12'&&['12210','12240','12270','12300','12330'].includes(district.id);
+  const gwangju=district.province==='KR-12'&&gwangjuDistrictCodes.includes(district.id);
   const name=gwangju?'광주':wholeProvince?provinceNames[district.province]:city??district.name;
   const id=district.province+':'+name;
   const group=groups.get(id)??{name,wholeProvince,members:[]};
