@@ -1,7 +1,9 @@
 import {chromium,expect,test,type Locator,type Page} from '@playwright/test';
 import catalog from '../public/benefits.json';
+import {openVenues,parseCatalog} from '../src/benefits/catalog';
 
-const time=new Date('2026-12-01T14:00:00+09:00');
+const time=new Date('2026-12-02T14:00:00+09:00');
+const published=openVenues(parseCatalog(catalog),time.getTime());
 const uuid=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const records=Array.from({length:12},(_,i)=>({id:uuid(i+1),owner_id:uuid(88),cover_photo_id:uuid(i+101),title:'경남 여행 '+(i+1),content:'겨울 여행',
  status:'complete',visibility:'public',start_date:'2026-11-28',end_date:'2026-11-28',created_at:'2026-11-29T12:00:00Z',author:{id:uuid(88),display_name:'여행자'},locations:{place_name:'거창군',latitude:35.68,longitude:127.91}}));
@@ -98,7 +100,7 @@ for(const width of [320,390,1280]){
 }
 test('TC-BM-002 전국 티켓 한 번 선택, 시군구·기기 설정과 일시 보기',async({page},info)=>{
  await guest(page);let reads=0;page.on('request',r=>{if(r.url().endsWith('/benefits.json'))reads++;});
- await page.goto('/map');await mapReady(page);await expect(toggle(page)).toBeChecked();await expect(page.locator('[data-testid^="event-district-"]')).toHaveCount(2);
+ await page.goto('/map');await mapReady(page);await expect(toggle(page)).toBeChecked();await expect(page.locator('[data-testid^="event-district-"]')).toHaveCount(new Set(published.map(e=>e.benefit.districtCode)).size);
  const group=pins(page).filter({has:page.locator('text')}).first();await expect(group).toBeVisible();
  const canvas=page.getByTestId('svg-map-canvas'),g=await group.boundingBox();if(!g)throw Error('Missing group');
  const transform=await group.getAttribute('transform'),groupId=await group.getAttribute('id');
@@ -210,8 +212,11 @@ test('TC-BM-002 실제 터치와 키보드로 명소만 넘기고 세로 읽기�
   }
   await swipe(-110,4);await expect(card.getByRole('heading')).toHaveText('상족암군립공원');await expect(official(card)).toHaveCount(0);
   await swipe(3,-62);await expect(card.getByRole('heading')).toHaveText('상족암군립공원');await expect(official(card)).toHaveCount(0);
-  const next=card.getByRole('button',{name:'다음 명소'});await next.focus();await next.press('ArrowRight');await expect(card.getByRole('heading')).toHaveText('거창창포원');
-  await next.press('ArrowRight');await expect(card.getByRole('heading')).toHaveText('당항포관광지');await expect(next).toBeDisabled();
+  const next=card.getByRole('button',{name:'다음 명소'});await next.focus();
+  for(const {venue} of published.slice(2)){
+   await next.press('ArrowRight');await expect(card.getByRole('heading')).toHaveText(venue.name);
+  }
+  await expect(next).toBeDisabled();
  }finally{await context.close();}
 });
 
@@ -271,3 +276,37 @@ for(const width of [390,1280]){
   }
  });
 }
+
+test('TC-BM-002 추가한 지역마다 실제 피드 사진과 같은 지도 티켓에서 공식 안내를 연다',async({page,context})=>{
+ await page.clock.install({time});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ // 앱·카탈로그·사진은 격리 서버의 정적 빌드에서 읽고 외부 창의 목적지만 검증한다.
+ const existing=new Set(['geochang-2026-winter','goseong-gn-2026-winter']);
+ const card=featured(page);
+ await page.goto('/feed');
+ for(const [index,event] of published.entries()){
+  if(index)await card.getByRole('button',{name:'다음 명소'}).click();
+  await expect(card.getByRole('heading')).toHaveText(event.venue.name);
+  if(existing.has(event.benefit.id))continue;
+  const photo=card.getByRole('img',{name:event.venue.name}).first();
+  await expect.poll(()=>photo.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await card.getByRole('button',{name:'혜택 보기',exact:true}).click();
+  await expect(card).toContainText(event.benefit.summary);
+  await expect(official(card)).toHaveAttribute('href',event.benefit.url);
+  await card.getByRole('button',{name:'지도에서 보기'}).click();
+  await mapReady(page);
+  const current=sheet(page).getByTestId('map-event-'+event.venue.id);
+  await expect(current).toContainText(event.venue.name);
+  await expect(current).toContainText(event.benefit.conditions);
+  const link=official(current);
+  await expect(link).toHaveAttribute('href',event.benefit.url);
+  await context.route(url=>url.href===event.benefit.url,r=>r.fulfill({body:'official'}));
+  const popup=context.waitForEvent('page');await link.focus();await link.press('Enter');
+  const officialPage=await popup;await officialPage.waitForURL(event.benefit.url);await officialPage.close();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('event-pin-'+event.id)).toBeFocused();
+  await page.getByRole('tab',{name:'피드',exact:true}).click();
+  await card.getByRole('button',{name:'사진 앞면 보기',exact:true}).click();
+  await expect(card.getByRole('heading')).toHaveText(event.venue.name);
+ }
+});
