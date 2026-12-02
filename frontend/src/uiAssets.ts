@@ -26,7 +26,7 @@ export const uiAssets = {
   '43130': {province: 'KR-43', districtCodes: ['43130'], name: '충주', source: require('../assets/ui/chungju-stamp.png')},
   '47130': {province: 'KR-47', districtCodes: ['47130'], name: '경주', source: require('../assets/ui/gyeongju-stamp.png')},
   '41210': {province: 'KR-41', districtCodes: ['41210'], name: '광명', source: require('../assets/ui/gwangmyeong-stamp.png')},
-  '41280': {province: 'KR-41', districtCodes: ['41281', '41285', '41287'], name: '고양시', source: require('../assets/ui/goyang-cat-stamp-v1.png')},
+  '41280': {province: 'KR-41', districtCodes: ['41281', '41285', '41287'], name: '고양', searchName: '고양시', source: require('../assets/ui/goyang-cat-stamp-v1.png')},
   '48170': {province: 'KR-48', districtCodes: ['48170'], name: '진주', source: require('../assets/ui/jinju-otter-stamp.png')},
   '48220': {province: 'KR-48', districtCodes: ['48220'], name: '통영', source: require('../assets/ui/tongyeong-oyster-stamp.png')},
   '48310': {province: 'KR-48', districtCodes: ['48310'], name: '거제', source: require('../assets/ui/geoje-pebble-stamp.png')},

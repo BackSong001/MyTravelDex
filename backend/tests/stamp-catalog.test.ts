@@ -5,7 +5,7 @@ vi.mock('../../frontend/node_modules/react-native',()=>({Platform:{OS:'android'}
 vi.mock('../../frontend/src/Feedback',()=>({default:({children}:any)=>React.createElement('button',null,children)}));
 vi.mock('../../frontend/src/uiAssets',()=>({uiAssets:{stamps:{'KR-11':11},stampPreviews:{'KR-11':111,'48170':170,'48310':310},districtStamps:{
  '12110':{province:'KR-12',districtCodes:['12110'],name:'목포',source:110},
- '41280':{province:'KR-41',districtCodes:['41281','41285','41287'],name:'고양시',source:3},
+ '41280':{province:'KR-41',districtCodes:['41281','41285','41287'],name:'고양',source:3},
  '48170':{province:'KR-48',districtCodes:['48170'],name:'진주',source:1},
  '48310':{province:'KR-48',districtCodes:['48310'],name:'거제',source:2},
 }}}));
@@ -58,12 +58,12 @@ test('regional artwork stays visible while ownership is pending or unavailable',
  expect(unavailable.includes('미획득')).toBe(false);
 });
 
-test.each(['41281','41285','41287','41111'])('경기 방문 지역 %s에 따라 고양시 배지 획득을 판정한다',district_code=>{
+test.each(['41281','41285','41287','41111'])('경기 방문 지역 %s에 따라 고양 배지 획득을 판정한다',district_code=>{
  const locations={latitude:37.65,longitude:126.8,boundary_date:REGION_DATE,district_code};
  const markup=renderToStaticMarkup(React.createElement(StampCatalog,{
   groups:{'KR-41':[{locations}]},confirmed:true,failed:false,onBack:()=>{},
  }));
- const label=district_code==='41111'?'고양시 여행 스탬프, 미획득':'고양시 여행 스탬프';
+ const label=district_code==='41111'?'고양 여행 스탬프, 미획득':'고양 여행 스탬프';
  expect(markup).toContain(`alt="${label}"`);
  expect(markup).toContain('모은 스탬프 '+(district_code==='41111'?0:1));
 });

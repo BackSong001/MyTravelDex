@@ -8,7 +8,7 @@ const cityIds = new Set(regions.filter(f=>f.properties.name.endsWith('시')).map
 const compare = new Intl.Collator('ko-KR').compare;
 const byName = (a:{name:string}, b:{name:string}) => compare(a.name,b.name);
 type Visit = {created_at?:string; locations?:unknown};
-export type CatalogStamp = {id:string; name:string; source:number; preview:number; earned:boolean; first:number};
+export type CatalogStamp = {id:string; name:string; searchName:string; source:number; preview:number; earned:boolean; first:number};
 export type Province = {fullName:string; aliases:string[]; districts:string[]; id:string; name:string; stamps:CatalogStamp[]; earned:number; total:number};
 
 // 통합 전후 경계 자료에서 이름이 유일하게 일치하는 시군구만 연결한다.
@@ -42,18 +42,18 @@ export function catalogProvinces(groups:Record<string,Visit[]>, records:Historic
     const name=provinceLabels[id].name;
     const visits = groups[id] ?? [];
     const stamps:CatalogStamp[] = [];
-    function add(key:string,label:string,source:number,matches:Visit[]) {
+    function add(key:string,label:string,source:number,matches:Visit[],searchName=label) {
       const first = matches.reduce((earliest,visit) => {
         const time = Date.parse(visit.created_at ?? '');
         return Number.isFinite(time) ? Math.min(earliest,time) : earliest;
       }, Infinity);
-      stamps.push({id:key,name:label,source,preview:previews[key],earned:matches.length>0,first:Number.isFinite(first)?first:-Infinity});
+      stamps.push({id:key,name:label,searchName,source,preview:previews[key],earned:matches.length>0,first:Number.isFinite(first)?first:-Infinity});
     }
     if (arts[id]) add(id,name,arts[id],visits);
     for (const [key,stamp] of Object.entries(uiAssets.districtStamps)) {
       if (stamp.province!==id) continue;
       const matches = stamp.districtCodes.flatMap(code => districtVisits.get(code) ?? []);
-      add(key,stamp.name,stamp.source,matches);
+      add(key,stamp.name,stamp.source,matches,'searchName' in stamp?stamp.searchName:stamp.name);
     }
     const aliases=id==='KR-12'?['광주광역시','전라남도','전남','광주']:[];
     return {id,name,fullName:properties.name,aliases,districts:districts.filter(d=>d.properties.parentCode===properties.code).map(d=>d.properties.name),stamps:stamps.sort(byName),earned:stamps.filter(stamp=>stamp.earned).length,total:stamps.length};

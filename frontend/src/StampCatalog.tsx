@@ -66,10 +66,10 @@ export default function StampCatalog({groups,confirmed,failed,onBack,records=emp
   for(const province of section.rows){
    const match=[province.name,province.fullName,...province.aliases].some(n=>n.includes(term));
    if(map){
-    if(match||province.districts.some(n=>n.includes(term))||province.stamps.some(st=>st.name.includes(term)))items.push({province});
+    if(match||province.districts.some(n=>n.includes(term))||province.stamps.some(st=>st.searchName.includes(term)))items.push({province});
    }else{
     for(const stamp of province.stamps){
-     if(match||stamp.name.includes(term))items.push({province,stamp});
+     if(match||stamp.searchName.includes(term))items.push({province,stamp});
     }
    }
   }
