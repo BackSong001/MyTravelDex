@@ -56,11 +56,11 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
  await expect(rows).toHaveCount(23);
  await verifyTransparentCorners();
  await expect(page.getByTestId('stamp-total')).toHaveText('0 / 23');
- const preview=await art('고양시 여행 스탬프, 미획득').getAttribute('src');
+ const preview=await art('고양 여행 스탬프, 미획득').getAttribute('src');
  await page.evaluate(()=>(window as any).showVisit('41285'));
  await tab('모은 스탬프 1').click();
  await expect(rows).toHaveCount(1);
- await expect(art('고양시 여행 스탬프')).not.toHaveAttribute('src',preview!);
+ await expect(art('고양 여행 스탬프')).not.toHaveAttribute('src',preview!);
  await choose('최근 획득순');
  await tab('전체 스탬프').click();
  await button('스탬프 정렬').click();
@@ -70,7 +70,7 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
  await choose('행정구역별');
  await expect(page.getByRole('heading',{name:'특별시·통합특별시·광역시·특별자치시'})).toBeVisible();
  await choose('수집률 높은 순');
- await expect(rows.first().getByRole('heading')).toHaveText('고양시');
+ await expect(rows.first().getByRole('heading')).toHaveText('고양');
  await button('지역 지도 보기').click();
  await page.reload();await page.addScriptTag({content:bundle.outputFiles[0].text});
  await expect(rows).toHaveCount(16);
@@ -89,7 +89,10 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
  await button('닫기').last().click();
  await query.fill('');await button('전체').click();await button('스탬프 보기').click();
  await page.getByRole('button',{name:/수도권.*수집|수도권.*\//}).click();
- await query.fill('고양');await expect(rows).toHaveCount(1);
+ for(const term of ['고양','고양시']){
+  await query.fill(term);await expect(rows).toHaveCount(1);
+  await expect(rows.getByRole('heading')).toHaveText('고양');
+ }
  await query.fill('없는 지역');await expect(page.getByText('검색 결과가 없어요')).toBeVisible();
  await query.fill('');
  await page.evaluate(()=>(window as any).showVisit(['12110','44131','44133','44150','47111','47113','47940','41111','41113','41115','41117','43130','47130','41210']));
