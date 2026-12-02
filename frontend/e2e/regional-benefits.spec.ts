@@ -108,7 +108,10 @@ test('TC-BM-002 전국 티켓 한 번 선택, 시군구·기기 설정과 일시
  await page.mouse.click(g.x+g.width/2,g.y+g.height/2);const listing=sheet(page);
  await expect(listing.getByRole('button',{name:'닫기'})).toBeVisible();await expect(listing.getByRole('heading',{name:'이벤트 명소'})).toBeVisible();
  await page.screenshot({path:info.outputPath('group.png')});
- await listing.getByRole('button').filter({hasText:/거창|상족암|당항포/}).first().click();await expect(official(listing)).toBeVisible();
+ const representative=published.find(event=>'event-pin-'+event.id===groupId);
+ if(!representative)throw Error('Missing event for the selected map pin');
+ await listing.getByRole('button',{name:representative.venue.name,exact:true}).click();
+ await expect(official(listing)).toHaveAttribute('href',representative.benefit.url);
  await page.keyboard.press('Escape');await expect(listing).toHaveCount(0);await expect(page.locator('[id="'+groupId+'"]')).toBeFocused();expect(await group.getAttribute('transform')).toBe(transform);
  const box=await canvas.boundingBox();if(!box)throw Error('Missing map');
  await page.mouse.move(box.x+80,box.y+140);await page.mouse.down();await page.mouse.move(box.x+110,box.y+160,{steps:5});await page.mouse.up();await page.mouse.wheel(0,-120);expect(reads).toBe(1);
