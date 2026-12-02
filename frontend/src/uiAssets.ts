@@ -10,12 +10,12 @@ export const uiAssets = {
   'KR-27': require('../assets/ui/daegu-stamp.png'),
   'KR-30': require('../assets/ui/daejeon-stamp.png'),
   'KR-31': require('../assets/ui/ulsan-whale-stamp.png'),
-  'KR-45': require('../assets/ui/jeonju-bibimbap-stamp.png'),
   'KR-49': require('../assets/ui/jeju-stamp.png'),
   'KR-28': require('../assets/ui/incheon-seal-stamp-v1.png'),
   'KR-50': require('../assets/ui/sejong-bells-stamp-v1.png'),
  },
  districtStamps: {
+  'KR-45': {province: 'KR-45', districtCodes: ['52111', '52113'], name: '전주', searchName: '전주시', source: require('../assets/ui/jeonju-bibimbap-stamp.png')},
   'KR-29': {province: 'KR-12', districtCodes: gwangjuDistrictCodes, name: '광주', source: require('../assets/ui/gwangju-penguin-stamp.png')},
   '12110': {province: 'KR-12', districtCodes: ['12110'], name: '목포', source: require('../assets/ui/mokpo-stamp.png')},
   '44130': {province: 'KR-44', districtCodes: ['44131', '44133'], name: '천안', source: require('../assets/ui/cheonan-stamp.png')},
