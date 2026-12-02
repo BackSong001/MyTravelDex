@@ -44,3 +44,19 @@ npx wrangler d1 execute BENEFIT_METRICS --config scripts/benefits/wrangler.jsonc
 ## 지정 관광지와 사진 출처
 
 거창 수승대(127696)와 거창창포원(2755874)은 거창 지정 관광지, 상족암군립공원(126232)과 당항포관광지(126142)는 경남 고성 지정 관광지다. 좌표·대표 주소와 사진은 한국관광공사 국문 관광정보의 같은 contentid를 대조했다. 개별 사진 원문은 공개 카탈로그의 source에 있다. 상족암 사진은 공공누리 제3유형 원본 JPEG, 나머지는 제1유형 WebP다. [거창 지정 목록](https://www.geochangtour.kr/intro/1) · [고성 지정 목록](https://www.healinggoseong.kr/travel-theme.html) · [제1유형](https://www.kogl.or.kr/info/licenseType1.do) · [제3유형](https://www.kogl.or.kr/info/licenseType3.do)
+
+## 2026년 12월 2일 추가 회차
+
+전국 안내에서 접수 중인 회차를 찾고, 각 운영자의 공고·신청 안내와 방문 인증 명소를 확인했다. 아래 일자는 한국 시간이다. 공고에서 마감일을 정하지 않은 곳은 예산 소진 시 끝난다. 출발 전 신청 규정으로 계산한 마지막 노출일은 별도로 적었다. [한국관광공사 지역별 접수 현황](https://korean.visitkorea.or.kr/dgtourcard/tour50.do)
+
+| 지역과 대표 명소 | 신청 및 여행 기간 | 검수 출처 |
+|---|---|---|
+| 강진군 · 다산초당 | 11/30 접수 시작. 여행 12/1~2027/1/3, 전날까지 신청하므로 1/2까지 소개 | [12월 공고](https://www.gangjintour.com/board/board_main.html?mode=view&BD_CD=NOTICE&MSEQ=92) · [조건](https://www.gangjintour.com/guide/guide_req.html) · [군 관광명소](https://www.gangjin.go.kr/culture/attractions/twelve_scenery/dasanchodang) |
+| 완도군 · 완도타워 | 11/30 접수 시작. 여행 12/1~15, 전날까지 신청하므로 12/14까지 소개 | [7차 사전신청](https://wandotrip.kr/content/participation_info) · [인증 조건](https://wandotrip.kr/intro/1) · [군 관광명소](https://www.wando.go.kr/tour/sub.cs?m=19) |
+| 산청군 · 산청 동의보감촌 | 11/16~12/8 18시 접수, 11/18~12/10 여행 | [신청 안내](https://sancheongtour.kr/application/1) · [공고문](https://sancheongtour.kr/notice/14) · [지정 관광지](https://sancheongtour.kr/spot) |
+| 영천시 · 보현산댐 출렁다리 | 11/18 접수 시작, 12/1~13 여행. 출발 7일 전 신청 안내를 적용해 12/6까지 소개 | [신청 및 혜택](https://yctour.kr/) · [시행 공고](https://yctour.kr/notice/6) · [지정 관광지](https://yctour.kr/notice/4) |
+| 함양군 · 남계서원 | 11/30~12/7 접수, 12/1~10 여행 | [4차 신청 안내](https://hytour.kr/apply/1) · [자격](https://hytour.kr/about/1) · [지정 관광지](https://hytour.kr/spot) |
+| 장흥군 · 정남진 편백숲 우드랜드 | 11/26~12/11 18시 접수, 12/1~13 여행. 4차 정산 서류는 12/17 14시까지 | [4차 공고](https://www.jangheung.go.kr/travel/community/notice?mode=view&idx=13) · [지원 조건](https://www.jangheung.go.kr/travel/apply/guide) · [인정 관광지](https://www.jangheung.go.kr/travel/info/tour-list) |
+| 화천군 · 화천 산타클로스우체국 대한민국 본점 | 10/29 접수 시작, 11/1~12/31 여행. 11/25 정정 안내가 사전신청을 12/31까지 연장 | [최신 기한](https://www.ihctour.kr/notice/12) · [지원 조건](https://www.ihctour.kr/intro/1) · [주요 관광지](https://www.ihctour.kr/spot) |
+
+일곱 명소의 좌표·주소는 국문 TourAPI 관광지 조회, 사진 라이선스는 같은 contentid의 개별 이미지 조회에서 확인했다. 영천은 제3유형 JPEG 원본을 제공한다. 나머지 여섯 곳은 제1유형 사진을 비율을 유지한 WebP로 제공한다. 각 사진 뒷면에서 한국관광공사 원본으로 이동할 수 있다. [한국관광공사 국문 관광정보](https://www.data.go.kr/data/15101578/openapi.do)

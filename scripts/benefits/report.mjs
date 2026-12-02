@@ -6,7 +6,7 @@ export function reportSql(start,catalog){
  if(!/^\d{4}-\d\d-\d\d$/.test(start??'')||!Number.isFinite(Date.parse(start))||new Date(start).toISOString().slice(0,10)!==start)throw Error('Expected a date in YYYY-MM-DD format');
  const quote=s=>"'"+s.replaceAll("'","''")+"'";
  const labels=catalog.map(b=>{
-  const ends=[b.travelUntil];
+  const ends=[new Date(Date.parse(b.travelUntil)-(b.advanceDays??0)*86400000).toISOString().slice(0,10)];
   if(b.applyUntil)ends.push(b.applyUntil.slice(0,10));
   if(b.closedAt)ends.push(new Date(Date.parse(b.closedAt)+9*3600000).toISOString().slice(0,10));
   return '('+[b.id,b.provinceCode,b.district,b.applyFrom.slice(0,10),ends.sort()[0]].map(quote).join(',')+')';

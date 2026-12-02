@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState,useSyncExternalStore} from 'react';
 import {AppState,NativeModules,Platform} from 'react-native';
-import {parseCatalog,kstTime,type Benefit,type Placement} from './catalog';
+import {parseCatalog,kstTime,applicationEnd,type Benefit,type Placement} from './catalog';
 
 export function benefitUrl(path:string){
  if(Platform.OS==='web')return path;
@@ -44,8 +44,7 @@ export function useBenefits(enabled:boolean){
    const time=Date.now();setNow(time);void load();
    let next=time+60000;
    for(const b of state.items??[]){
-    const edges=[kstTime(b.applyFrom),kstTime(b.travelUntil,true),Date.parse(b.checkedAt)+86400000];
-    if(b.applyUntil)edges.push(kstTime(b.applyUntil,true));
+    const edges=[kstTime(b.applyFrom),applicationEnd(b),Date.parse(b.checkedAt)+86400000];
     if(b.closedAt)edges.push(Date.parse(b.closedAt));
     for(const edge of edges)if(edge>time)next=Math.min(next,edge);
    }

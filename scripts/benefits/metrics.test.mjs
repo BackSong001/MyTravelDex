@@ -26,10 +26,12 @@ test('28-day report includes zero placements, excludes day 29 and weights raw co
  const add=db.prepare('INSERT INTO benefit_daily VALUES(?,?,?,?,?)');
  for(const [day,n,clicks] of [['2026-12-01',2,1],['2026-12-28',8,1],['2026-12-29',100,100]])add.run(day,rows[0].id,'feed',n,clicks);
  const result=db.prepare(reportSql('2026-12-01',rows)).all();
- assert.equal(result.length,4);const feed=result.find(r=>r.campaign===rows[0].id&&r.placement==='feed');assert.equal(feed.ctr_percent,20);assert.equal(feed.impressions,10);
+ assert.equal(result.length,rows.length*2);const feed=result.find(r=>r.campaign===rows[0].id&&r.placement==='feed');assert.equal(feed.ctr_percent,20);assert.equal(feed.impressions,10);
  assert.equal(result.find(r=>r.placement==='map').ctr_percent,null);
  const early={...rows[0],id:'early-closure',closedAt:'2026-12-01T15:30:00Z'};
  assert.equal(db.prepare(reportSql('2026-12-02',[early])).all().filter(r=>r.campaign===early.id).length,2);
  assert.equal(db.prepare(reportSql('2026-12-03',[early])).all().filter(r=>r.campaign===early.id).length,0);
+ const advance={...rows[0],applyUntil:null,advanceDays:1};
+ assert.equal(db.prepare(reportSql(advance.travelUntil,[advance])).all().some(r=>r.campaign===advance.id&&r.placement==='map'),false);
  assert.throws(()=>reportSql('2026-02-30',rows));db.close();
 });

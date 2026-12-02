@@ -2,6 +2,8 @@
 
 ## 지역 여행 혜택
 
+접수 마감이 미정이면 applyUntil은 null이다. 이때 선택 필드 advanceDays는 공식 사전신청에 필요한 일수(양의 정수)다. 여행 종료일에서 이 일수를 뺀 뒤의 날짜에는 새 신청을 소개하지 않는다. 기한 미공개 안내는 그대로 제공한다.
+
 공개 GET /benefits.json은 검수한 캠페인 배열을 반환한다. venues는 명소별 id(TourAPI contentid), name, address, latitude, longitude, photo(동일 사이트 경로), source(한국관광공사 사진 원문), license(Type1/Type3)를 담는다. 이전 목록의 venues 생략은 빈 배열로 처리한다. 명소 좌표는 관광 명소의 공개 대표 위치다. sponsor는 무료면 null, 유료면 계약 광고주다. KST 기한과 조기 종료 closedAt, availability=verify를 적용한다. 지도·피드의 상세는 같은 캠페인 공식 URL을 연다.
 
 POST /api/benefit-events는 id, placement(feed/map), kind(impression/click) 세 값만 받아 일별 합계를 증가시킨다. 성공 204, 잘못된 입력 400, 허용되지 않는 웹 출처 403, 미등록 캠페인 404, 처리 장애 503이다. 사용자 인증·정밀 위치·여행기록 식별자를 수집하지 않는다.

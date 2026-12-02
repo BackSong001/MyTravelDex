@@ -5,7 +5,7 @@ export type VenueEvent={id:string;benefit:Benefit;venue:BenefitVenue};
 export type Benefit={
  id:string;provinceCode:string;districtCode:string;district:string;issuer:string;title:string;
  kind:'refund'|'discount';summary:string;conditions:string;eligibility:string;applyFrom:string;
- applyUntil:string|null;travelFrom:string;travelUntil:string;checkedAt:string;closedAt:string|null;
+ applyUntil:string|null;advanceDays?:number;travelFrom:string;travelUntil:string;checkedAt:string;closedAt:string|null;
  venues?:BenefitVenue[];sponsor:string|null;url:string;availability:'accepting'|'verify';
 };
 export type Placement='feed'|'map';
@@ -30,8 +30,9 @@ export function parseCatalog(value:unknown):Benefit[]{
     !isoInstant(b.checkedAt)||!(b.closedAt===null||isoInstant(b.closedAt)))throw Error('Invalid benefit');
   if(!Number.isFinite(kstTime(b.applyFrom))||!(b.applyUntil===null||(typeof b.applyUntil==='string'&&kstTime(b.applyUntil,true)>kstTime(b.applyFrom)))||
     b.travelFrom.length!==10||b.travelUntil.length!==10||!(kstTime(b.travelUntil,true)>kstTime(b.travelFrom)))throw Error('Invalid benefit dates');
+  if(b.advanceDays!==undefined&&(b.applyUntil!==null||!Number.isSafeInteger(b.advanceDays)||b.advanceDays<1||applicationEnd(b)<=kstTime(b.applyFrom)))throw Error('Invalid advance booking days');
   const url=new URL(b.url);
-  if(url.protocol!=='https:'||url.username||url.password||url.port||!(/^([a-z0-9-]+\.)+go\.kr$/.test(url.hostname)||['geochangtour.kr','www.healinggoseong.kr','korean.visitkorea.or.kr','plus.gov.kr','www.gov.kr'].includes(url.hostname)))throw Error('Unapproved official website');
+  if(url.protocol!=='https:'||url.username||url.password||url.port||!(/^([a-z0-9-]+\.)+go\.kr$/.test(url.hostname)||['geochangtour.kr','www.healinggoseong.kr','www.gangjintour.com','wandotrip.kr','sancheongtour.kr','yctour.kr','hytour.kr','www.ihctour.kr','korean.visitkorea.or.kr','plus.gov.kr','www.gov.kr'].includes(url.hostname)))throw Error('Unapproved official website');
   const places=new Set<string>();
   if(b.venues!==undefined){
    if(!Array.isArray(b.venues)||b.venues.length>200)throw Error('Invalid benefit venues');
@@ -49,8 +50,13 @@ export function parseCatalog(value:unknown):Benefit[]{
  return value;
 }
 
+export function applicationEnd(b:Benefit){
+ const last=kstTime(b.travelUntil,true)-(b.advanceDays??0)*86400000;
+ return b.applyUntil===null?last:Math.min(last,kstTime(b.applyUntil,true));
+}
+
 export function statusOf(b:Benefit,now:number){
- if((b.closedAt!==null&&now>=Date.parse(b.closedAt))||(b.applyUntil!==null&&now>=kstTime(b.applyUntil,true))||now>=kstTime(b.travelUntil,true))return 'ended';
+ if((b.closedAt!==null&&now>=Date.parse(b.closedAt))||now>=applicationEnd(b))return 'ended';
  return now<kstTime(b.applyFrom)?'upcoming':'open';
 }
 
