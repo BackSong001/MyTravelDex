@@ -46,16 +46,16 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
     return [[0,0],[63,0],[0,63],[63,63]].filter(([x,y])=>ctx.getImageData(x,y,1,1).data[3]===0).length;
    });
   });
-  expect(counts).toEqual(Array(23).fill(4));
+  expect(counts).toEqual(Array(28).fill(4));
  }
  const art=(label:string)=>page.getByAltText(label,{exact:true});
  const tab=(name:string)=>page.getByRole('tab',{name,exact:true});
  const button=(name:string)=>page.getByRole('button',{name,exact:true});
  const choose=async(name:string)=>{await button('스탬프 정렬').click();await page.getByRole('radio',{name,exact:true}).click();};
  const query=page.getByRole('textbox',{name:'지역 이름 검색'});
- await expect(rows).toHaveCount(23);
+ await expect(rows).toHaveCount(28);
  await verifyTransparentCorners();
- await expect(page.getByTestId('stamp-total')).toHaveText('0 / 23');
+ await expect(page.getByTestId('stamp-total')).toHaveText('0 / 28');
  for(const term of ['전주','전주시','전북']){
   await query.fill(term);
   await expect(rows).toHaveCount(1);
@@ -70,8 +70,16 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
   await page.evaluate(codes=>(window as any).showVisit(codes),codes);
   await expect(rows).toHaveCount(1);
   await expect(art('전주 여행 스탬프')).toBeVisible();
-  await expect(page.getByTestId('stamp-total')).toHaveText('1 / 23');
+  await expect(page.getByTestId('stamp-total')).toHaveText('1 / 28');
  }
+ const additions=[['41480','파주'],['51210','속초'],['51810','인제'],['12130','여수'],['48250','김해']];
+ for(const [code,name] of additions){
+  await page.evaluate(code=>(window as any).showVisit([code,code]),code);
+  await expect(rows).toHaveCount(1);
+  await expect(art(name+' 여행 스탬프')).toBeVisible();
+ }
+ await page.evaluate(codes=>(window as any).showVisit(codes,false,'draft'),additions.map(([code])=>code));
+ await expect(rows).toHaveCount(0);
  await page.evaluate(()=>(window as any).showVisit(['52130','52140']));
  await expect(rows).toHaveCount(0);
  await page.evaluate(()=>(window as any).showVisit('52111',false,'draft'));
@@ -139,7 +147,7 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
  for(const [width,height,label,columns] of [[390,844,'mobile',3],[1280,900,'desktop',6]] as const){
   await page.setViewportSize({width,height});
   const grid=rows.first().locator('..');
-  await expect.poll(async()=>grid.getByTestId('region-stamp').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().top===nodes[0].getBoundingClientRect().top).length)).toBe(Math.min(columns,5));
+  await expect.poll(async()=>grid.getByTestId('region-stamp').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().top===nodes[0].getBoundingClientRect().top).length)).toBe(columns);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.evaluate(()=>window.scrollTo(0,0));
 

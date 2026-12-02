@@ -115,6 +115,36 @@
       "source": "사용자 첨부: 광주 귀여운 펭귄 여행 배지.png",
       "bytes": 1276259,
       "sha256": "e3a61b69fc240863590e6b5cad88b993934de1bf280de7039c587c22266489ef"
+    },
+    {
+      "file": "paju-stamp.png",
+      "source": "사용자 첨부: 파주 마을의 행복한 새.png",
+      "bytes": 1168483,
+      "sha256": "a363a013b3d37576beea2337deba2bce7719c1267cb0852f2144803f6cf1d323"
+    },
+    {
+      "file": "sokcho-stamp.png",
+      "source": "사용자 첨부: 테라코타 포인트 속초 산악 스탬프.png",
+      "bytes": 1165203,
+      "sha256": "98fcc2329c06fb851c6ac6629882abb6bc64fd1dca47d53dbba344896be65aa0"
+    },
+    {
+      "file": "inje-stamp.png",
+      "source": "사용자 첨부: 갈색 테두리의 인제 숲속 우표.png",
+      "bytes": 1309814,
+      "sha256": "62585bb168cc1f1ea318b982058cd57b0deebac753c86a0291a13bc19255e356"
+    },
+    {
+      "file": "yeosu-stamp.png",
+      "source": "사용자 첨부: 여수 밤바다 케이블카 배지.webp",
+      "bytes": 1173743,
+      "sha256": "e94e474191cc58bffe941121ae0d64cd953eb9286305be6bbe472974e55a0de1"
+    },
+    {
+      "file": "gimhae-stamp.png",
+      "source": "사용자 첨부: 김해 소프트 핑크 테마 놀이공원.webp",
+      "bytes": 1110648,
+      "sha256": "fbd42a9610e2df3ae09c568d85ac96e12ef4e76eb685c4647a9becc42f07d6f6"
     }
   ]
 }

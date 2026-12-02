@@ -15,6 +15,11 @@ export const uiAssets = {
   'KR-50': require('../assets/ui/sejong-bells-stamp-v1.png'),
  },
  districtStamps: {
+  '41480': {province: 'KR-41', districtCodes: ['41480'], name: '파주', searchName: '파주시', source: require('../assets/ui/paju-stamp.png')},
+  '51210': {province: 'KR-42', districtCodes: ['51210'], name: '속초', searchName: '속초시', source: require('../assets/ui/sokcho-stamp.png')},
+  '51810': {province: 'KR-42', districtCodes: ['51810'], name: '인제', searchName: '인제군', source: require('../assets/ui/inje-stamp.png')},
+  '12130': {province: 'KR-12', districtCodes: ['12130'], name: '여수', searchName: '여수시', source: require('../assets/ui/yeosu-stamp.png')},
+  '48250': {province: 'KR-48', districtCodes: ['48250'], name: '김해', searchName: '김해시', source: require('../assets/ui/gimhae-stamp.png')},
   'KR-45': {province: 'KR-45', districtCodes: ['52111', '52113'], name: '전주', searchName: '전주시', source: require('../assets/ui/jeonju-bibimbap-stamp.png')},
   'KR-29': {province: 'KR-12', districtCodes: gwangjuDistrictCodes, name: '광주', source: require('../assets/ui/gwangju-penguin-stamp.png')},
   '12110': {province: 'KR-12', districtCodes: ['12110'], name: '목포', source: require('../assets/ui/mokpo-stamp.png')},
@@ -32,6 +37,11 @@ export const uiAssets = {
   '48310': {province: 'KR-48', districtCodes: ['48310'], name: '거제', source: require('../assets/ui/geoje-pebble-stamp.png')},
  },
  stampPreviews: {
+  '41480': require('../assets/ui/stamp-previews/paju-stamp.png'),
+  '51210': require('../assets/ui/stamp-previews/sokcho-stamp.png'),
+  '51810': require('../assets/ui/stamp-previews/inje-stamp.png'),
+  '12130': require('../assets/ui/stamp-previews/yeosu-stamp.png'),
+  '48250': require('../assets/ui/stamp-previews/gimhae-stamp.png'),
   'KR-29': require('../assets/ui/stamp-previews/gwangju-penguin-stamp.png'),
   '12110': require('../assets/ui/stamp-previews/mokpo-stamp.png'),
   '44130': require('../assets/ui/stamp-previews/cheonan-stamp.png'),
