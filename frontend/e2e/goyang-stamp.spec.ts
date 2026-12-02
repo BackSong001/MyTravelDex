@@ -21,8 +21,8 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
    import {setPreference} from './src/preferences';
    window.darkMode=()=>setPreference('theme','dark');
    const root=createRoot(document.getElementById('root'));
-   window.showVisit=(codes,guest=false)=>root.render(<StampCatalog guest={guest} groups={groupProvinceRecords(
-    [].concat(codes||[]).map(code=>({status:'complete',locations:{
+   window.showVisit=(codes,guest=false,status='complete')=>root.render(<StampCatalog guest={guest} groups={groupProvinceRecords(
+    [].concat(codes||[]).map(code=>({status,locations:{
      district_code:code,boundary_date:REGION_DATE,latitude:37.65,longitude:126.8
     }}))
    )} confirmed={!guest} failed={false} onBack={()=>{}}/>);
@@ -56,6 +56,27 @@ test('Stamp collection preserves artwork, ownership, regional search and layout 
  await expect(rows).toHaveCount(23);
  await verifyTransparentCorners();
  await expect(page.getByTestId('stamp-total')).toHaveText('0 / 23');
+ for(const term of ['전주','전주시','전북']){
+  await query.fill(term);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.getByRole('heading')).toHaveText('전주');
+ }
+ await rows.click();
+ await expect(page.getByText('전주 지역에서 여행 기록을 완료하면 획득해요.')).toBeVisible();
+ await button('닫기').last().click();
+ await query.fill('');
+ await tab('모은 스탬프 0').click();
+ for(const codes of [['52111'],['52113'],['52111','52113']]){
+  await page.evaluate(codes=>(window as any).showVisit(codes),codes);
+  await expect(rows).toHaveCount(1);
+  await expect(art('전주 여행 스탬프')).toBeVisible();
+  await expect(page.getByTestId('stamp-total')).toHaveText('1 / 23');
+ }
+ await page.evaluate(()=>(window as any).showVisit(['52130','52140']));
+ await expect(rows).toHaveCount(0);
+ await page.evaluate(()=>(window as any).showVisit('52111',false,'draft'));
+ await expect(rows).toHaveCount(0);
+ await tab('전체 스탬프').click();
  const preview=await art('고양 여행 스탬프, 미획득').getAttribute('src');
  await page.evaluate(()=>(window as any).showVisit('41285'));
  await tab('모은 스탬프 1').click();
