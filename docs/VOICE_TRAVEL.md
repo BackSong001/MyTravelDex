@@ -38,3 +38,16 @@ ffmpeg -v error -i 10449970185079774245.wav -af 'adelay=500,apad=pad_dur=3' -ar 
 ```
 
 `VOICE_TEST_WAV`에는 이 파일의 절대 경로, `VOICE_TEST_REFERENCE`에는 표시용 정답 한 줄만 든 UTF-8 파일 경로를 넣는다. `VOICE_SMOKE_SSH_TARGET`, `VOICE_TEST_IDENTITY`에는 승인된 시험 호스트·키 경로를 환경으로 전달한다. `VOICE_SUPABASE_URL=http://127.0.0.1:55321`과 같은 격리 Edge의 `VOICE_WORKER_TOKEN`을 사용하여 위 Playwright 명령을 실행한다. 오차는 공백과 문장부호를 제외한 문자 편집 거리로 측정한다. 한 문장의 결과는 다양한 환경에서의 인식률을 대표하지 않는다.
+
+## llm 브랜치 실시간 시험
+
+격리 앱에서만 `EXPO_PUBLIC_VOICE_LIVE_URL`을 지정한다. Android는 로컬 Expo 모듈 VoicePcm을 포함한 자체 APK에서 AudioRecord 한 개로 16 kHz 모노 PCM과 복구용 WAV를 얻는다. 웹은 같은 마이크의 AudioWorklet과 MediaRecorder를 사용한다. 녹음 중에는 임시 전사가 바뀔 수 있다. 저장에는 확정된 구절만 들어간다. 구절이 확정되면 Kiwi 언어 모델의 띄어쓰기와 문장부호 정돈 결과를 먼저 표시한다. Ollama Qwen은 동시에 다음 구절을 받아쓰는 동안 원문과 정돈 후보를 비교해 같은 구절을 갱신한다. 정돈이 준비되기 전에 종료하면 확정 전사를 저장한다. 사용 중이거나 연결이 끊기면 전체 녹음으로 기존 워커에 한 번만 접수한다.
+
+시험 서버는 Python 3.10 가상환경에 `backend/voice/requirements-live.txt`를 설치하고 한국어 Zipformer 배포본의 tokens.txt 및 int8 encoder·decoder·joiner를 같은 디렉터리에 둔다. 해당 경로를 `VOICE_MODEL_DIR`로 지정한다. 서버의 `VOICE_SUPABASE_URL`과 `VOICE_ANON_KEY`는 격리 Auth를 가리킨다. Qwen은 같은 서버의 loopback Ollama에서 실행한다. [Zipformer 모델](https://huggingface.co/k2-fsa/sherpa-onnx-streaming-zipformer-korean-2024-06-16) · [Kiwi](https://github.com/bab2min/kiwipiepy)
+
+1. 격리 Local의 API 포트가 55321인지 확인하고 이 브랜치의 migration을 격리 프로젝트에 복사한다. `supabase db push --local --workdir /tmp/mytraveldex-sns-local --dry-run`으로 대상을 확인한 뒤 `supabase migration up --local --workdir /tmp/mytraveldex-sns-local`을 실행한다.
+2. 개발 PC에서 시험 SSH 세션에 `-L 127.0.0.1:18765:127.0.0.1:18765 -R 127.0.0.1:18766:127.0.0.1:55321`을 지정한다. 서버의 `VOICE_SUPABASE_URL=http://127.0.0.1:18766`과 격리 anon 키를 환경에 주입하고 가상환경에서 `python live.py`를 실행한다. 서버는 loopback 18765에 바인딩한다. 접속 인증은 첫 JSON 프레임의 token·owner·clip을 사용하며, 이어지는 바이너리 프레임은 signed PCM16LE다. `stop`에 마지막 확정 구절과 `done`을 반환한다. 세션 종료와 함께 메모리의 오디오·문장을 폐기한다.
+3. 웹은 `EXPO_PUBLIC_VOICE_LIVE_URL=ws://127.0.0.1:18765/voice/live node scripts/sns-local-web.mjs`로 연다. Android 실기기는 USB로 연결해 `adb reverse tcp:18765 tcp:18765`, `adb reverse tcp:55321 tcp:55321`, `adb reverse tcp:8081 tcp:8081`을 설정한다. 위 음성 URL·격리 공개 URL·anon 키·앱 환경(local)을 설정한 Metro 개발 서버와 이 브랜치의 디버그 APK를 사용한다.
+4. Chromium 시험은 `VOICE_LIVE_TEST=1 VOICE_TEST_WAV=/절대경로/한국어.wav FEEDBACK_WEB_URL=http://localhost:8086 npx playwright test -c playwright.sns.config.ts -g '실시간'`으로 실행한다. 모델 배포본의 시험 음성 네 개를 각각 5회 사용한다. 입력 음성 앞 1.2초와 뒤 3초에 무음을 추가해 마이크 준비와 종료를 재현한다. 연속 프레임의 첫 음성·마지막 음성과 화면에 표시된 결과의 차이를 기록한다. 정돈이 원문과 같았는지는 changed에 별도로 남긴다. 첫 글자·실제 변경 지연·원문 유지·누락을 각각 집계한다.
+
+반복 실행 로그를 모아 `python3 backend/voice/check_latency.py 시험로그1 시험로그2 시험로그3 시험로그4`로 검사한다. 누락은 무한 지연으로 집계한다. 변경 없이 검토만 끝난 횟수는 실제로 문장이 바뀐 횟수와 구분한다. 이 수치는 해당 입력·기기·네트워크 조건의 결과다.

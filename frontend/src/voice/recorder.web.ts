@@ -1,11 +1,13 @@
 import {silenceClock, type Recording, type StopRecording} from './types';
 
-export async function recordVoice(done: (clip: Recording | null) => void): Promise<StopRecording> {
+export async function recordVoice(done: (clip: Recording | null) => void, frame?: (bytes: ArrayBuffer) => void, clipId?: string, prepare?: () => void): Promise<StopRecording> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
     throw Error('이 브라우저에서는 마이크를 사용할 수 없어요.');
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {channelCount: 1, echoCancellation: true},
+    audio: frame ? {channelCount: 1, echoCancellation: false, autoGainControl: false, noiseSuppression: false}
+      : {channelCount: 1, echoCancellation: true},
   });
+  prepare?.();
   let onHide: (() => void) | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
   let ctx: AudioContext | undefined, timer: ReturnType<typeof setInterval> | undefined;
   const release = () => {
@@ -16,11 +18,21 @@ export async function recordVoice(done: (clip: Recording | null) => void): Promi
     void ctx?.close().catch(() => {});
   };
   try {
-    ctx = new AudioContext();
+    try { ctx = frame ? new AudioContext({sampleRate: 16000}) : new AudioContext(); }
+    catch { ctx = new AudioContext(); }
     await ctx.resume();
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
-    ctx.createMediaStreamSource(stream).connect(analyser);
+    const source = ctx.createMediaStreamSource(stream);
+    source.connect(analyser);
+    if (frame && ctx.sampleRate === 16000 && ctx.audioWorklet) {
+      try {
+        await ctx.audioWorklet.addModule('/voice-pcm.js');
+        const tap = new AudioWorkletNode(ctx, 'voice-pcm');
+        tap.port.onmessage = (event) => frame(event.data);
+        source.connect(tap).connect(ctx.destination);
+      } catch { /* 기존 MediaRecorder로 같은 녹음을 보관한다. */ }
+    }
     const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) =>
       MediaRecorder.isTypeSupported(m),
     );

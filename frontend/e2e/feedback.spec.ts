@@ -413,3 +413,116 @@ test('an earlier outfit read cannot undo a confirmed choice on the home screen',
     await expect(opener).toContainText('탐험 수달');
   }finally{release();}
 });
+
+test('실시간 한국어 받아쓰기와 비공개 저장', async ({page}) => {
+  test.skip(!process.env.VOICE_LIVE_TEST || !process.env.VOICE_TEST_WAV);
+  await page.addInitScript(() => {
+    const stats = {firstSpeech: 0, lastSpeech: 0, firstText: 0, lastFinal: -1, edits: [] as {segment: number; time: number; changed: boolean; source: string}[], partial: 0, ready: 0, started: 0};
+    Object.assign(window, {voiceTiming: stats});
+    const media = navigator.mediaDevices;
+    const open = media.getUserMedia.bind(media);
+    media.getUserMedia = async constraints => {
+      const stream = await open(constraints);
+      if (!constraints?.audio) return stream;
+      const ctx = new AudioContext(), meter = ctx.createAnalyser();
+      meter.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(meter);
+      await ctx.resume();
+      const samples = new Float32Array(512);
+      const timer = setInterval(() => {
+        if (!stream.active) { clearInterval(timer); void ctx.close(); return; }
+        meter.getFloatTimeDomainData(samples);
+        if (samples.reduce((s,v) => s + v*v, 0) / samples.length > 0.000144) {
+          stats.lastSpeech = performance.now();
+          if (!stats.firstSpeech) stats.firstSpeech = stats.lastSpeech;
+        }
+      }, 10);
+      return stream;
+    };
+    class MeasuredSocket extends WebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (!String(url).endsWith('/voice/live')) return;
+        stats.started = performance.now();
+        const raw = new Map<number, string>();
+        this.addEventListener('message', ({data}) => {
+          const event = JSON.parse(data);
+          if (event.type === 'ready') stats.ready = performance.now();
+          if (event.type === 'partial') stats.partial++;
+          if (event.type === 'final') { stats.lastFinal = event.segment; raw.set(event.segment, event.text); }
+          if (!['partial','final','polished'].includes(event.type)) return;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const visible = document.querySelector('[aria-label="실시간 받아쓰기"]')?.textContent;
+            if (visible && visible.includes(event.text)) {
+              if (!stats.firstText) stats.firstText = performance.now();
+              if (event.type === 'polished' && document.body.textContent?.includes('AI가 앞 구절을 정돈했어요.')) {
+                stats.edits.push({segment: event.segment, time: performance.now(),
+                  changed: event.text !== raw.get(event.segment), source: event.source});
+              }
+            }
+          }));
+        });
+      }
+    }
+    window.WebSocket = MeasuredSocket;
+  });
+  await login(page);
+  await begin(page);
+  await expect(page.getByLabel('실시간 받아쓰기')).toBeVisible({timeout: 15000});
+  await expect.poll(async () => (await api.rpc('voice_status', {}))[0]?.state, {timeout: 20000}).toBe('complete');
+  const [row] = await api.request('/rest/v1/travel_records?select=content,visibility,status');
+  expect(row.visibility).toBe('private'); expect(row.content.length).toBeGreaterThan(0);
+  const v = await page.evaluate(() => (window as any).voiceTiming);
+  // 끝나기 전에 보인 앞 구절의 정돈을 마지막 구절의 지연으로 집계하지 않는다.
+  const last = v.edits.filter((e: {segment: number; time: number}) =>
+    e.segment === v.lastFinal && e.time >= v.lastSpeech);
+  const delay = (e?: {time: number}) => e ? Math.round(e.time - v.lastSpeech) : null;
+  const changedMs = delay(last.find((e: {changed: boolean}) => e.changed));
+  console.log('VOICE_TIMING', JSON.stringify({
+    firstMs: v.firstSpeech && v.firstText ? Math.round(v.firstText-v.firstSpeech) : null,
+    polishMs: delay(last[0]), partialEvents: v.partial, changed: changedMs !== null, changedMs,
+    qwenMs: delay(last.find((e: {source: string}) => e.source === 'qwen')),
+    readyMs: Math.round(v.ready-v.started),
+  }));
+});
+
+for (const interruption of ['busy', 'disconnect']) {
+  test(`실시간 음성 ${interruption} 시 같은 녹음을 한 번만 접수한다`, async ({page}) => {
+    test.skip(!process.env.VOICE_LIVE_TEST || !process.env.VOICE_TEST_WAV);
+    if (interruption === 'disconnect') {
+      await page.addInitScript(() => {
+        class Interrupted extends WebSocket {
+          constructor(url: string | URL, protocols?: string | string[]) {
+            super(url, protocols);
+            if (String(url).endsWith('/voice/live')) this.addEventListener('message', ({data}) => {
+              if (JSON.parse(data).type === 'partial') this.close();
+            });
+          }
+        }
+        window.WebSocket = Interrupted;
+      });
+    }
+    await login(page);
+    if (interruption === 'busy') {
+      await page.evaluate(({owner, token, url}) => new Promise<void>((resolve, reject) => {
+        const socket = new WebSocket(url);
+        socket.onopen = () => socket.send(JSON.stringify({owner, token, clip: crypto.randomUUID()}));
+        socket.onerror = () => reject(Error('Trial socket unavailable'));
+        socket.onmessage = ({data}) => {
+          if (JSON.parse(data).type !== 'ready') return;
+          const timer = setInterval(() => socket.send(new ArrayBuffer(1280)), 40);
+          socket.onclose = () => clearInterval(timer);
+          resolve();
+        };
+      }), {owner: user.id, token: api.token, url: process.env.VOICE_TEST_SOCKET || 'ws://127.0.0.1:18765/voice/live'});
+    }
+    await begin(page);
+    await expect(page.getByText('녹음을 마치면 여행평을 받아써요.')).toBeVisible();
+    await expect.poll(async () => (await api.rpc('voice_status', {})).map((v: any) => v.state),
+      {timeout: 20000}).toEqual(['queued']);
+    const [trip] = await api.request('/rest/v1/travel_records?select=id,status,visibility');
+    expect([trip.status, trip.visibility]).toEqual(['draft','private']);
+    const files = await admin.request('/storage/v1/object/list/travel-voice', 'POST', {prefix: user.id+'/'+trip.id});
+    expect(files).toHaveLength(1);
+  });
+}

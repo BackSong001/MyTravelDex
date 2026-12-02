@@ -9,6 +9,7 @@ import {cleanupPickedPhotos, pickPhotos, photoMetadata} from '../photos';
 import {LocationPicker} from '../DeferredScreens';
 import {ApiError, type TravelApi} from '../api';
 import {clearPending, manualAsset, readPending, savePending} from './pending';
+import {liveVoice} from './live';
 import {recordVoice} from './recorder';
 import {submitVoice} from './submit';
 import type {VoiceDraft, SpokenPhoto, Place, StopRecording, Recording} from './types';
@@ -28,6 +29,9 @@ export default function VoiceComposer(p: Props) {
   const [message, setMessage] = useState(''),
     [picker, showPicker] = useState(false),
     [seconds, time] = useState(0);
+  const [polished, setPolished] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const stream = useRef<ReturnType<typeof liveVoice> | null>(null);
   const live = useRef(true),
     current = useRef<VoiceDraft | null>(null),
     handle = useRef<StopRecording | null>(null),
@@ -100,6 +104,7 @@ export default function VoiceComposer(p: Props) {
           day: row.start_date,
           place: row.locations,
           registered: true,
+          draftVersion: row.updated_at,
           photo: {
             id: first.id,
             captured_date: first.captured_date,
@@ -113,7 +118,7 @@ export default function VoiceComposer(p: Props) {
       if (!live.current) return;
       if (d) {
         show(d);
-        setPhase(d.audio ? 'retry' : 'ready');
+        setPhase(d.audio || d.transcript ? 'retry' : 'ready');
       } else setPhase('camera');
     } catch {
       if (live.current) {
@@ -130,6 +135,7 @@ export default function VoiceComposer(p: Props) {
     return () => {
       live.current = false;
       generation.current++;
+      stream.current?.close();
       handle.current?.cancel();
       const d = current.current;
       if (d && !d.registered && !transferred.current) cleanupPickedPhotos([d.photo.asset]);
@@ -148,15 +154,28 @@ export default function VoiceComposer(p: Props) {
     setPhase('permission');
     setMessage('');
     const valid = () => live.current && seq === generation.current;
+    setTranscript('');
+    setPolished(false);
+    const endpoint = process.env.EXPO_PUBLIC_APP_ENV === 'local' ? process.env.EXPO_PUBLIC_VOICE_LIVE_URL : undefined;
+    const session = endpoint && p.api.token && (!d.registered || d.draftVersion)
+      ? liveVoice(endpoint, p.api.token, p.owner, d.clipId, (text, corrected) => {
+          if (valid()) { setTranscript(text); if (corrected) setPolished(true); }
+        }, () => { if (valid()) setMessage(t('녹음을 마치면 여행평을 받아써요.')); })
+      : null;
+    stream.current = session;
     async function finished(audio: Recording | null) {
       if (!valid()) return;
       handle.current = null;
       if (!audio) {
+        session?.close();
         setPhase('ready');
         setMessage(t('목소리가 들리지 않았어요. 다시 말하거나 직접 적어 주세요.'));
         return;
       }
-      const next = {...d, audio};
+      setPhase('sending');
+      const text = await session?.finish();
+      if (!valid()) return;
+      const next = {...d, audio: text ? undefined : audio, transcript: text};
       try {
         await keep(next);
         if (valid()) await submit(next);
@@ -168,7 +187,7 @@ export default function VoiceComposer(p: Props) {
       }
     }
     try {
-      const recorder = await recordVoice((clip) => void finished(clip));
+      const recorder = await recordVoice((clip) => void finished(clip), session?.frame, d.clipId, session?.prepare);
       if (!valid()) {
         recorder.cancel();
         return;
@@ -176,6 +195,7 @@ export default function VoiceComposer(p: Props) {
       handle.current = recorder;
       setPhase('recording');
     } catch {
+      session?.close();
       if (valid()) {
         setPhase('ready');
         setMessage(t('마이크를 열 수 없어요. 권한을 확인하거나 직접 작성해 주세요.'));
@@ -286,6 +306,7 @@ export default function VoiceComposer(p: Props) {
     if (saving.current) return;
     saving.current = true;
     generation.current++;
+    stream.current?.close();
     handle.current?.cancel();
     handle.current = null;
     const d = current.current;
@@ -333,7 +354,7 @@ export default function VoiceComposer(p: Props) {
       }
     } catch {
       if (live.current) {
-        setPhase(d?.audio ? 'retry' : 'ready');
+        setPhase(d?.audio || d?.transcript ? 'retry' : 'ready');
         setMessage(t('연결을 확인하고 다시 시도해 주세요.'));
       }
     } finally {
@@ -372,6 +393,10 @@ export default function VoiceComposer(p: Props) {
       {phase === 'camera' && (
         <Text style={{color: c.muted}}>{t('최대 30초 녹음해 춘천의 여행가봥 서버에서 받아써요. 완성된 여행은 비공개로 저장하고 녹음은 처리 후 삭제해요.')}</Text>
       )}
+      {!!transcript && phase === 'recording' && (
+        <Text accessibilityLabel={t('실시간 받아쓰기')} style={{color: c.ink, fontSize: 18}}>{transcript}</Text>
+      )}
+      {phase === 'recording' && polished && <Text style={{color: c.muted}}>{t('AI가 앞 구절을 정돈했어요.')}</Text>}
       {!!message && <Notice message={message} />}
       {phase === 'loadError' && <Action label={t('다시 불러오기')} onPress={() => void load()} />}
       {phase === 'camera' && <Action primary label={t('촬영 시작')} onPress={() => void take()} />}
@@ -379,7 +404,7 @@ export default function VoiceComposer(p: Props) {
         <Action
           primary
           label={t('다시 말하기')}
-          onPress={() => void listen({...draft, clipId: Crypto.randomUUID(), audio: undefined})}
+          onPress={() => void listen({...draft, clipId: Crypto.randomUUID(), audio: undefined, transcript: undefined})}
         />
       )}
       {phase === 'recording' && (

@@ -246,3 +246,59 @@ test('recording ends two seconds after speech or at the thirty-second limit', ()
     vi.useRealTimers();
   }
 });
+
+test('실시간 텍스트는 본인의 원래 비공개 초안에 한 번만 저장한다', async () => {
+  const [owner, other] = actors;
+  const record = await photoDraft(owner);
+  const [draft] = await owner.api.request('/rest/v1/travel_records?id=eq.' + record);
+  const args = {record_key: record, clip_key: randomUUID(), expected_version: draft.updated_at, review: '제주도에서 걸었다.'};
+  await expect(other.api.rpc('voice_live_save', args)).rejects.toThrow();
+  await expect(owner.api.rpc('voice_live_save', {...args, expected_version: '2000-01-01T00:00:00Z'})).rejects.toThrow();
+  expect(await owner.api.rpc('voice_live_save', args)).toBe('complete');
+  expect(await owner.api.rpc('voice_live_save', args)).toBe('complete');
+  const [saved] = await owner.api.request('/rest/v1/travel_records?id=eq.' + record);
+  expect([saved.content, saved.status, saved.visibility]).toEqual([args.review, 'complete', 'private']);
+});
+
+test('앞 문장의 늦은 정돈은 다음 문장을 보존하고 저장에서 임시 전사를 제외한다', async () => {
+  const {liveVoice} = await import('../../frontend/src/voice/live');
+  let socket: Socket;
+  class Socket {
+    onopen?: () => void;
+    onmessage?: (e: {data: string}) => void;
+    send = vi.fn(); close = vi.fn();
+    constructor() { socket = this; }
+    emit(event: object) { this.onmessage?.({data: JSON.stringify(event)}); }
+  }
+  vi.stubGlobal('WebSocket', Socket);
+  try {
+    const display = vi.fn(), fallback = vi.fn();
+    const voice = liveVoice('wss://example.test/voice/live', 'test-token', 'owner', 'clip', display, fallback);
+    voice.prepare(); socket!.onopen?.(); socket!.emit({type:'ready'});
+    socket!.emit({type:'final', segment:0, text:'제주에 갔다'});
+    socket!.emit({type:'partial', segment:1, text:'바다'});
+    socket!.emit({type:'polished', segment:0, text:'제주에 갔다.'});
+    expect(display).toHaveBeenLastCalledWith('제주에 갔다. 바다', true);
+    const saved = voice.finish();
+    socket!.emit({type:'done', count:1});
+    expect(await saved).toBe('제주에 갔다.');
+    expect(fallback).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test.skipIf(!process.env.VOICE_LIVE_AUTH_TEST)('실시간 서버는 다른 소유자와 만료된 세션의 오디오 전송을 허용하지 않는다', async () => {
+  const [owner, other] = actors;
+  for (const [token, id] of [[owner.api.token, other.id], ['invalid-session-token', owner.id]]) {
+    const events: string[] = [];
+    await new Promise<void>((resolve, reject) => {
+      const ws = new WebSocket(process.env.VOICE_LIVE_AUTH_TEST!);
+      ws.onopen = () => ws.send(JSON.stringify({token, owner: id, clip: randomUUID()}));
+      ws.onmessage = e => events.push(JSON.parse(String(e.data)).type);
+      ws.onerror = () => reject(Error('Trial socket unavailable'));
+      ws.onclose = () => resolve();
+    });
+    expect(events).not.toContain('ready');
+  }
+});

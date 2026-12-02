@@ -29,6 +29,8 @@ export type VoiceDraft = {
   day: string;
   place: Place | null;
   audio?: Recording;
+  transcript?: string;
+  draftVersion?: string;
   registered?: boolean;
   uploadStarted?: boolean;
 };

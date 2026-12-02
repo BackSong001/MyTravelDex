@@ -1,9 +1,15 @@
+import {androidPcm} from './androidPcm';
 import {AudioModule, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync} from 'expo-audio';
 import {File} from 'expo-file-system';
 import {silenceClock, type Recording, type StopRecording} from './types';
 
-export async function recordVoice(done: (clip: Recording | null) => void): Promise<StopRecording> {
+export async function recordVoice(done: (clip: Recording | null) => void, frame?: (bytes: ArrayBuffer) => void, clipId?: string, prepare?: () => void): Promise<StopRecording> {
   if (!(await requestRecordingPermissionsAsync()).granted) throw Error('마이크 권한이 필요해요.');
+  prepare?.();
+  if (frame && clipId) {
+    const pcm = await androidPcm(clipId, frame, done).catch(() => undefined);
+    if (pcm) return pcm;
+  }
   await setAudioModeAsync({allowsRecording: true, playsInSilentMode: true});
   const options = {
     ...RecordingPresets.HIGH_QUALITY,

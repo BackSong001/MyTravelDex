@@ -1,5 +1,11 @@
 # MyTravelDex API 명세서
 
+## 실시간 비공개 음성 기록
+
+시험용 `/voice/live`에 연결해 첫 JSON에 `token`, `owner`, `clip`을 보낸다. `ready` 이후 16 kHz PCM16LE 바이너리를 전송한다. 사용 중이면 `busy`와 함께 연결을 닫는다. `partial`·`final`·`polished` 이벤트의 `segment`와 `text`로 해당 구절을 교체한다. `polished.source`는 kiwi 또는 qwen이다. `stop`을 보내면 `done.count`개 확정 구절만 저장한다.
+
+인증된 `voice_live_save(record_key,clip_key,expected_version,review)`는 본인의 비공개 사진 초안을 한 번만 완료한다. 같은 완료 건 재시도는 `complete`, 다른 소유자의 여행은 PT404, 변경된 초안은 PT409다.
+
 ## 지역 여행 혜택
 
 접수 마감이 미정이면 applyUntil은 null이다. 이때 선택 필드 advanceDays는 공식 사전신청에 필요한 일수(양의 정수)다. 여행 종료일에서 이 일수를 뺀 뒤의 날짜에는 새 신청을 소개하지 않는다. 기한 미공개 안내는 그대로 제공한다.
