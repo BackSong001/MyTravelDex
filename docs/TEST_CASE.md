@@ -327,6 +327,10 @@ TC-STAMP-COLLECTION-01. 16개 지도 경계의 권역별 유일성, 통합 지�
 
 ## 아이콘 테마 (2026-11-25)
 
+TC-ICON-THEME-002. KST 11월 30일 23:59, 12월 1일 00:00, 12월 31일 23:59, 1월 1일 00:00의 노출과 선택을 확인한다. 기존 선택, 중복 선택, 수동 변경, 실행 중 만료, 복귀, 재시작 및 다음 시즌의 복원을 검증한다.
+
+2026-12-02 실행 결과. 시즌 단위 테스트 3개와 Chromium 테마 테스트 6개가 통과했다. Expo Web 정적 빌드에서 API 응답은 격리 Local 55321용 fixture를 사용했고, 시즌 E2E의 기기 시간대는 Los Angeles로 지정했다. Android 실기기 수용은 미검증이다. [테마 선택](../artifacts/icon-themes/christmas-picker.png) · [적용된 홈](../artifacts/icon-themes/christmas-home.png) · [설정 메뉴](../artifacts/icon-themes/christmas-settings.png)
+
 TC-ICON-THEME-001. 저장값이 없는 기기에서 봄날 산책을 확인하고 네 테마를 차례로 선택한다. 행의 체크·미리보기·실제 탭, MY와 계정 관리 이미지 일치, 재실행 후 복원, 화면 모드의 독립 전환 및 선택 탭 상태를 확인한다.
 
 2026-11-25 실행: Expo Web export와 TypeScript 통과. 테스트 계정 응답을 사용한 Chromium 설정 시나리오 5건 통과(기존 메뉴 3건, 아이콘 선택과 복원 2건). 320px에서 이름·미리보기·체크의 경계가 겹치지 않음을 확인했다. 라이트·다크 캡처는 [검증 이미지](../artifacts/icon-themes/)에 보관했다. Android 실기기와 원격 서비스는 이번 검증 범위에서 제외했다.

@@ -1,6 +1,23 @@
 // Metro가 각 플랫폼 번들에 파일을 포함할 수 있도록 정적 경로를 사용한다.
 export const iconAssets = {
+  christmas: {
+    addPhoto: require('../assets/ui/icon-themes/christmas/add-photo.png'),
+    home: require('../assets/ui/icon-themes/christmas/home.png'),
+    feed: require('../assets/ui/icon-themes/christmas/feed.png'),
+    map: require('../assets/ui/icon-themes/christmas/map.png'),
+    album: require('../assets/ui/icon-themes/christmas/album.png'),
+    account: require('../assets/ui/icon-themes/christmas/account.png'),
+    tutorial: require('../assets/ui/icon-themes/christmas/tutorial.png'),
+    language: require('../assets/ui/icon-themes/christmas/language.png'),
+    theme: require('../assets/ui/icon-themes/christmas/theme.png'),
+    friends: require('../assets/ui/icon-themes/christmas/friends.png'),
+    stamps: require('../assets/ui/icon-themes/christmas/stamps.png'),
+    privacy: require('../assets/ui/icon-themes/christmas/privacy.png'),
+    about: require('../assets/ui/icon-themes/christmas/about.png'),
+    destination: require('../assets/ui/icon-themes/christmas/destination.png'),
+  },
   picnic: {
+    addPhoto: require('../assets/ui/navigation/add-photo.png'),
     home: require('../assets/ui/icon-themes/picnic/home.png'),
     feed: require('../assets/ui/icon-themes/picnic/feed.png'),
     map: require('../assets/ui/icon-themes/picnic/map.png'),
@@ -16,6 +33,7 @@ export const iconAssets = {
     destination: require('../assets/ui/icon-themes/picnic/destination.png'),
   },
   spring: {
+    addPhoto: require('../assets/ui/navigation/add-photo.png'),
     home: require('../assets/ui/navigation/backpack.png'),
     feed: require('../assets/ui/navigation/camera.png'),
     map: require('../assets/ui/navigation/world-map.png'),
@@ -31,6 +49,7 @@ export const iconAssets = {
     destination: require('../assets/ui/navigation/destination.png'),
   },
   ocean: {
+    addPhoto: require('../assets/ui/navigation/add-photo.png'),
     home: require('../assets/ui/icon-themes/ocean/home.png'),
     feed: require('../assets/ui/icon-themes/ocean/feed.png'),
     map: require('../assets/ui/icon-themes/ocean/map.png'),
@@ -46,6 +65,7 @@ export const iconAssets = {
     destination: require('../assets/ui/icon-themes/ocean/destination.png'),
   },
   plum: {
+    addPhoto: require('../assets/ui/navigation/add-photo.png'),
     home: require('../assets/ui/icon-themes/plum/home.png'),
     feed: require('../assets/ui/icon-themes/plum/feed.png'),
     map: require('../assets/ui/icon-themes/plum/map.png'),

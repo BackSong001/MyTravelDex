@@ -1,7 +1,7 @@
 import {bookType} from './AlbumPage';
 import {iconAssets,type IconName} from './iconAssets';
 import {t} from './translate';
-import {setPreference,usePreferences} from './preferences';
+import {chooseIconTheme,setPreference,usePreferences} from './preferences';
 import LegalLink from './LegalLink';
 import PrivacyNotice from './PrivacyNotice';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -84,14 +84,17 @@ export default function AppSettings({onGuide,routePane,onRoutePane,owner,tab,onT
         {section(t('고객 지원'),row(t(titles.about),'about',()=>changePane('about')))}
        </>}
        {open&&pane==='icons'&&<View accessibilityRole="radiogroup" accessibilityLabel={t(titles.icons)} style={[s.card,{backgroundColor:c.sheet,borderColor:c.line}]}>
-        {iconThemes.map(id=>{
+        {iconThemes.filter(id=>id!=='christmas'||prefs.season!==null).map(id=>{
          const selected=id===prefs.iconTheme;
          const size=width<360?20:26;
          return <Pressable key={id} accessibilityRole="radio" accessibilityLabel={t(themeNames[id])} accessibilityState={{checked:selected}} aria-checked={selected}
-          onPress={()=>setPreference('iconTheme',id)} style={[s.option,{borderColor:c.line,backgroundColor:selected?c.warm:c.sheet}]}>
-          <Text style={[s.optionName,{color:c.ink}]}>{t(themeNames[id])}</Text>
+          accessibilityHint={id==='christmas'?t('12월 31일까지')+'. '+t('1월 1일부터 이전 테마로 돌아가요'):undefined} onPress={()=>void chooseIconTheme(id)} style={[s.option,{flexWrap:'wrap',borderColor:c.line,backgroundColor:selected?c.warm:c.sheet}]}>
+          <View style={{flex:1,gap:3}}><Text style={[s.optionName,{color:c.ink}]}>{t(themeNames[id])}</Text>
+           {id==='christmas'&&<Text style={{fontSize:13,color:c.muted}}>{t('12월 31일까지')}</Text>}
+          </View>
           <View style={s.preview}>{tabIcons.map(icon=><Image key={icon} accessible={false} resizeMode="contain" source={iconAssets[id][icon]} style={{width:size,height:size}}/>)}</View>
           <Text accessible={false} style={{width:18,color:c.ink,fontWeight:'700'}}>{selected?'✓':''}</Text>
+          {id==='christmas'&&<Text style={{width:'100%',fontSize:13,color:c.muted}}>{t('1월 1일부터 이전 테마로 돌아가요')}</Text>}
          </Pressable>;
         })}
        </View>}
@@ -123,7 +126,7 @@ const s=StyleSheet.create({
  icon:{width:34,height:34,alignItems:'center',justifyContent:'center'},
  image:{width:34,height:34},
  option:{flexDirection:'row',alignItems:'center',paddingHorizontal:8,paddingVertical:12,gap:6,borderBottomWidth:StyleSheet.hairlineWidth},
- optionName:{flex:1,fontSize:15,fontWeight:'600'},
+ optionName:{fontSize:15,fontWeight:'600'},
  preview:{flexDirection:'row',alignItems:'center',gap:3},
  subIcon:{width:34,height:34,borderRadius:12,alignItems:'center',justifyContent:'center'},
  label:{flex:1,fontSize:16,lineHeight:24,fontWeight:'600'},
