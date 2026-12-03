@@ -59,6 +59,8 @@ FR-MOAI-006은 기존 공유 진입과 공개 상세를 재사용한다. 클립�
 
 ## 아이콘 테마 (2026-11-25)
 
+FR-ICON-THEME-002. 일반 테마는 기존 문자열로 유지한다. 시즌 선택은 journal.iconTheme 한 값에 christmas, KST 선택 연도, 직전 일반 테마를 함께 기록한다. 시작·포그라운드 복귀·기간 경계에 재평가해 만료된 선택만 복원한다. 재선택 시 복원값을 보존한다.
+
 FR-ICON-THEME-001은 기존 AsyncStorage 환경설정에 journal.iconTheme을 추가한다. picnic, spring, ocean, plum 중 유효한 값만 복원하고 누락·알 수 없는 값은 spring으로 처리한다. journal.theme과 독립적이며 공통 에셋에서 탭·설정·지도·미리보기를 렌더링한다.
 
 

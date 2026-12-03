@@ -24,7 +24,8 @@ export function MapDrawButton({onPress}:{onPress:()=>void}){
 }
 
 export function AddPhotoIcon({size=34}:{size?:number}){
- return <Image accessible={false} source={require('../assets/ui/navigation/add-photo.png')} resizeMode="contain" style={{width:size,height:size}}/>;
+ const {iconTheme}=usePreferences();
+ return <Image accessible={false} source={iconAssets[iconTheme].addPhoto} resizeMode="contain" style={{width:size,height:size}}/>;
 }
 
 export function JournalIcon({name, color, solid=false, size = 26}: {name: string; color?: string; solid?:boolean; size?: number}) {

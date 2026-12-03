@@ -153,6 +153,7 @@ test('TC-MENU-001 게스트 계정 진입과 닫기',async({page})=>{
 });
 
 test('TC-ICON-THEME-001 기기별 선택·탭 미리보기와 화면 모드',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-11-15T12:00:00+09:00'));
  await page.setViewportSize({width:390,height:930});
  await page.emulateMedia({reducedMotion:'reduce'});
  await fixture(page,true);
@@ -211,5 +212,75 @@ test('기존 다크 모드 기기는 유효한 아이콘 선택이 없으면 봄
    return label.right<=preview.left+1 && preview.right<=check.left+1 && node.scrollWidth<=node.clientWidth+1;
   });
   expect(fits).toBe(true);
+ }
+});
+
+test.describe('TC-ICON-THEME-002',()=>{
+ test.use({timezoneId:'America/Los_Angeles'});
+ const seasonal='🎄 크리스마스 산책';
+ const picker=(page:Page)=>page.getByRole('button',{name:/^아이콘 테마/});
+ const radio=(page:Page,name:string)=>page.getByRole('radio',{name,exact:true});
+ test('열어 둔 목록의 12월 시작·새해 복원과 실제 아이콘',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.clock.install({time:new Date('2026-11-30T23:59:00+09:00')});
+  await fixture(page,true);
+  await openMenu(page);
+  await picker(page).click();
+  await radio(page,'밤바다').click();
+  await expect(radio(page,seasonal)).toHaveCount(0);
+  await page.clock.fastForward(60000);
+  await expect(page.getByRole('radio').first()).toHaveAccessibleName(seasonal);
+  await expect(radio(page,'밤바다')).toBeChecked();
+  await radio(page,seasonal).click();
+  await radio(page,seasonal).click();
+  await expect(radio(page,seasonal)).toBeChecked();
+  const nav=page.getByRole('tablist',{name:'주요 탐색',includeHidden:true}).first();
+  const sources=(loc:ReturnType<typeof radio>)=>loc.locator('img').evaluateAll(nodes=>nodes.map(n=>(n as HTMLImageElement).src));
+  const preview=await sources(radio(page,seasonal));
+  expect(preview).toHaveLength(5);
+  await expect.poll(()=>sources(nav)).toEqual(preview);
+  await expect(page.getByText('12월 31일까지')).toBeVisible();
+  await expect(page.getByText('1월 1일부터 이전 테마로 돌아가요')).toBeVisible();
+  await page.locator('[role=radio] img').evaluateAll(nodes=>Promise.all(nodes.map(n=>(n as HTMLImageElement).decode())));
+  await page.screenshot({path:'artifacts/icon-themes/christmas-picker.png'});
+  await button(page,'여행 도구 뒤로').click();
+  await expect.poll(()=>sources(button(page,'계정 관리'))).toEqual([preview[4]]);
+  await page.getByRole('dialog').locator('img').evaluateAll(nodes=>Promise.all(nodes.map(n=>(n as HTMLImageElement).decode())));
+  await page.screenshot({path:'artifacts/icon-themes/christmas-settings.png'});
+  await button(page,'설정 닫기').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.screenshot({path:'artifacts/icon-themes/christmas-home.png'});
+  await page.clock.setSystemTime(new Date('2026-12-31T23:59:00+09:00'));
+  await page.reload();
+  await openMenu(page);
+  await picker(page).click();
+  await expect(radio(page,seasonal)).toBeChecked();
+  await page.clock.fastForward(60000);
+  await expect(radio(page,seasonal)).toHaveCount(0);
+  await expect(radio(page,'밤바다')).toBeChecked();
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('journal.iconTheme'))).toBe('ocean');
+ });
+ for(const scenario of ['복귀','재실행','수동 변경']){
+  test(scenario+' 후 선택을 보존한다',async({page})=>{
+   await page.clock.install({time:new Date('2026-12-15T12:00:00+09:00')});
+   await fixture(page,false);
+   await openMenu(page);await picker(page).click();
+   await radio(page,'밤바다').click();await radio(page,seasonal).click();
+   await expect(radio(page,seasonal)).toBeChecked();
+   if(scenario==='수동 변경')await radio(page,'햇살 피크닉').click();
+   await page.clock.setSystemTime(new Date('2027-01-01T00:00:00+09:00'));
+   if(scenario==='복귀'){
+    await page.evaluate(()=>{
+     for(const state of ['hidden','visible']){
+      Object.defineProperty(document,'visibilityState',{configurable:true,value:state});
+      document.dispatchEvent(new Event('visibilitychange'));
+     }
+    });
+   }else{
+    await page.reload();await picker(page).click();
+   }
+   await expect(radio(page,seasonal)).toHaveCount(0);
+   await expect(radio(page,scenario==='수동 변경'?'햇살 피크닉':'밤바다')).toBeChecked();
+  });
  }
 });
