@@ -1,6 +1,7 @@
 [
   {
     "id": "geochang-2026-winter",
+    "round": 3,
     "provinceCode": "48",
     "districtCode": "48880",
     "district": "거창군",
@@ -44,6 +45,7 @@
   },
   {
     "id": "goseong-gn-2026-winter",
+    "round": 4,
     "provinceCode": "48",
     "districtCode": "48820",
     "district": "고성군",
@@ -87,6 +89,7 @@
   },
   {
     "id": "gangjin-2026-winter",
+    "round": 4,
     "provinceCode": "12",
     "districtCode": "12780",
     "district": "강진군",
@@ -121,6 +124,7 @@
   },
   {
     "id": "wando-2026-winter",
+    "round": 7,
     "provinceCode": "12",
     "districtCode": "12850",
     "district": "완도군",
@@ -155,6 +159,7 @@
   },
   {
     "id": "sancheong-2026-winter",
+    "round": 4,
     "provinceCode": "48",
     "districtCode": "48860",
     "district": "산청군",
@@ -188,6 +193,7 @@
   },
   {
     "id": "yeongcheon-2026-winter",
+    "round": 4,
     "provinceCode": "47",
     "districtCode": "47230",
     "district": "영천시",
@@ -222,6 +228,7 @@
   },
   {
     "id": "hamyang-2026-winter",
+    "round": 4,
     "provinceCode": "48",
     "districtCode": "48870",
     "district": "함양군",
@@ -255,6 +262,7 @@
   },
   {
     "id": "jangheung-2026-winter",
+    "round": 4,
     "provinceCode": "12",
     "districtCode": "12770",
     "district": "장흥군",
@@ -288,6 +296,7 @@
   },
   {
     "id": "hwacheon-2026-winter",
+    "round": 2,
     "provinceCode": "51",
     "districtCode": "51790",
     "district": "화천군",
