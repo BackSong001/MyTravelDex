@@ -4,7 +4,7 @@ import {parseCatalog,kstTime,applicationEnd,type Benefit,type Placement} from '.
 
 export function benefitUrl(path:string){
  if(Platform.OS==='web')return path;
- if(process.env.EXPO_PUBLIC_APP_ENV==='production')return 'https://mytraveldex-app.pages.dev'+path;
+ if(process.env.EXPO_PUBLIC_APP_ENV==='production')return 'https://app.travelmybag.com'+path;
  const source=NativeModules.SourceCode;
  const bundle=source?.getConstants?.().scriptURL??source?.scriptURL;
  if(typeof bundle!=='string'||!/^https?:\/\//i.test(bundle))throw Error('Local benefits server unavailable');

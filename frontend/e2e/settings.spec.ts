@@ -126,7 +126,7 @@ for(const width of [320,1280]){
   await openMenu(page);await button(page,'개인정보 및 공개 범위').click();
   await expect(page.getByRole('heading',{name:'개인정보처리방침',exact:true})).toBeVisible();
   await expect(page.getByRole('heading',{name:'서비스 이용약관',exact:true})).toBeVisible();
-  await expect(page.getByRole('link',{name:'계정 삭제 요청',exact:true})).toHaveAttribute('href','https://mytraveldex.pages.dev/legal/deletion.html');
+  await expect(page.getByRole('link',{name:'계정 삭제 요청',exact:true})).toHaveAttribute('href','https://travelmybag.com/legal/deletion.html');
   await button(page,'여행 도구 뒤로').click();
   await page.getByRole('dialog').getByRole('button',{name:'스탬프 도감',exact:true}).click();await expect(total).toHaveText(progress);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);

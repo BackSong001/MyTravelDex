@@ -10,4 +10,4 @@ Allow: /
 User-agent: Google-Extended
 Allow: /
 
-Sitemap: https://mytraveldex.pages.dev/sitemap.xml
+Sitemap: https://travelmybag.com/sitemap.xml

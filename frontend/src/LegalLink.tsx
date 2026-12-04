@@ -4,7 +4,7 @@ import {Alert, Linking, Platform} from 'react-native';
 import Text from './FontText';
 import {useThemeColors} from './ThemeContext';
 
-const hub = 'https://backsong001.github.io/MyTravelDex/';
+const hub = 'https://travelmybag.com/legal/';
 
 export function legalLinkAction(url: string) {
   return Platform.OS === 'web'

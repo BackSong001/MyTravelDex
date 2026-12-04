@@ -28,7 +28,7 @@
     const a=event.target.closest('a[href]');
     if (!enabled || !a) return;
     const target=new URL(a.href).hostname;
-    if (target==='mytraveldex-app.pages.dev' || target==='play.google.com')
+    if (target==='app.travelmybag.com' || target==='mytraveldex-app.pages.dev' || target==='play.google.com')
       window.gtag('event',target==='play.google.com'?'store_download_click':'web_app_open',{placement:a.closest('header')?'header':'body',platform:target==='play.google.com'?'android':'web'});
   });
 })();

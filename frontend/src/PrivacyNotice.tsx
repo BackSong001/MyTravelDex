@@ -28,7 +28,7 @@ export default function PrivacyNotice() {
     <Text accessibilityRole="header" style={styles.heading}>얼마나 보관하고 어떻게 삭제하나요?</Text>
     <Text style={styles.body}>계정 정보는 가입 기간 동안, 여행 기록·사진은 본인이 삭제하거나 계정 삭제를 요청할 때까지 보관합니다. 삭제된 기록의 연관 파일은 서버 정리 작업에서 제거합니다. 신고 처리, 법령상 보존, 백업에 별도 보존이 적용되는 경우 그 대상·근거·기간은 출시 전에 확정하여 고지합니다. 데이터 접근 권한을 계정별로 제한하고 파일은 권한 확인 후 기한이 있는 주소로 제공합니다.</Text>
     <Text accessibilityRole="header" style={styles.heading}>내 정보에 관한 권리</Text>
-    <Text style={styles.body}>프로필 및 여행 기록은 앱에서 열람·수정할 수 있습니다. 열람·정정·삭제·처리정지·동의 철회나 법정대리인의 권리 행사는 <Link url="mailto:jhgu2014@gmail.com">jhgu2014@gmail.com</Link>로 요청해 주세요. 계정 삭제는 <Link url="https://mytraveldex.pages.dev/legal/deletion.html">앱 없이도 요청</Link>할 수 있습니다. 필요한 범위에서 본인을 확인한 뒤 처리 결과를 안내합니다.</Text>
+    <Text style={styles.body}>프로필 및 여행 기록은 앱에서 열람·수정할 수 있습니다. 열람·정정·삭제·처리정지·동의 철회나 법정대리인의 권리 행사는 <Link url="mailto:jhgu2014@gmail.com">jhgu2014@gmail.com</Link>로 요청해 주세요. 계정 삭제는 <Link url="https://travelmybag.com/legal/deletion.html">앱 없이도 요청</Link>할 수 있습니다. 필요한 범위에서 본인을 확인한 뒤 처리 결과를 안내합니다.</Text>
     <Text style={styles.body}>이 문서는 출시 준비판입니다. 국외 수탁자의 연락처·보유기간 및 이전 근거, 아동 대상 여부와 법정대리인 절차 등 확정이 필요한 사항은 정식 출시 전 반영합니다.</Text>
     <Text accessibilityRole="header" style={styles.heading}>홍보 사이트의 선택 방문 통계</Text>
     <Text style={styles.body}>방문 통계를 사용하도록 설정한 경우에만, 동의 후 Google Analytics로 홍보 페이지 조회와 웹앱 열기·스토어 이동을 측정합니다. 동의는 사이트 하단 방문 통계 설정에서 철회할 수 있습니다. 여행 기록, 사진, 계정 식별자는 이벤트에 포함하지 않습니다.</Text>
@@ -41,7 +41,7 @@ export default function PrivacyNotice() {
     <Text accessibilityRole="header" style={styles.heading}>수정·삭제와 안전</Text>
     <Text style={styles.body}>본인의 기록은 상세 화면에서 수정·삭제하거나 비공개로 돌릴 수 있습니다. 다른 사람이 이미 내려받은 파일은 회수하기 어렵습니다. 타인 사칭, 저작권·사생활 침해, 괴롭힘, 성착취 및 불법 콘텐츠를 금지합니다. 신고 처리에 따라 게시물을 숨기거나 계정 이용을 제한할 수 있습니다. 조치에 대한 문의와 이의 신청은 <Link url="mailto:jhgu2014@gmail.com">jhgu2014@gmail.com</Link>로 받습니다.</Text>
     <Text accessibilityRole="header" style={styles.heading}>서비스 이용 종료와 변경</Text>
-    <Text style={styles.body}><Link url="https://mytraveldex.pages.dev/legal/deletion.html">계정 삭제 요청</Link>을 통해 이용을 종료할 수 있습니다. 이용 조건이 바뀌면 이 페이지에 개정 내용과 적용일을 안내하고, 별도 동의가 필요한 변경은 적용 전에 안내합니다. 관계 법령에 따른 이용자의 권리와 분쟁 해결 절차를 보장합니다.</Text>
+    <Text style={styles.body}><Link url="https://travelmybag.com/legal/deletion.html">계정 삭제 요청</Link>을 통해 이용을 종료할 수 있습니다. 이용 조건이 바뀌면 이 페이지에 개정 내용과 적용일을 안내하고, 별도 동의가 필요한 변경은 적용 전에 안내합니다. 관계 법령에 따른 이용자의 권리와 분쟁 해결 절차를 보장합니다.</Text>
     <Text style={styles.footer}>여행가봥 개인 운영자 · 문의 <Link url="mailto:jhgu2014@gmail.com">jhgu2014@gmail.com</Link>{'\n'}문서 작성일 2026년 11월 20일 · 출시 준비판</Text>
   </View>;
 }

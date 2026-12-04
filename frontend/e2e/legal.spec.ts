@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test';
 
-const hub='https://backsong001.github.io/MyTravelDex/';
+const hub='https://travelmybag.com/legal/';
 for(const [pane,label,url] of [
   ['앱 정보','약관정보',hub],
   ['계정 관리','계정 및 데이터 삭제 요청',hub+'deletion.html'],

@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
         const again = await r2Fetch(path, 'PUT', { body, headers: { 'If-None-Match': '*' } });
         if (again.status !== 412) return reply({ error: 'R2 conditional write unavailable' }, 503);
         const signed = await r2Request(path, 'GET', {}, true);
-        const origin = 'https://mytraveldex-app.pages.dev';
+        const origin = 'https://app.travelmybag.com';
         const read = await fetch(signed.url, {
           headers: { Origin: origin },
           signal: AbortSignal.timeout(15000),

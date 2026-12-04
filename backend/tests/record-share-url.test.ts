@@ -12,7 +12,7 @@ test('web uses the current origin even when sharing from a preview',()=>{
 });
 test('production native uses the public web while nonproduction uses its installed app link',()=>{
  platform.OS='android';vi.stubEnv('EXPO_PUBLIC_APP_ENV','production');
- expect(recordShareUrl('fixture')).toBe('https://mytraveldex-app.pages.dev/record/fixture');
+ expect(recordShareUrl('fixture')).toBe('https://app.travelmybag.com/record/fixture');
  for(const env of ['local','staging','']){
   vi.stubEnv('EXPO_PUBLIC_APP_ENV',env);
   expect(recordShareUrl('fixture')).toBe('mytraveldex:///?record=fixture');
