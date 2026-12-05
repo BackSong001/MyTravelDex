@@ -20,7 +20,7 @@ admin.token = s.SERVICE_ROLE_KEY;
 test.use({
   baseURL: process.env.FEEDBACK_WEB_URL || 'http://localhost:8003',
   launchOptions: {
-    executablePath: chromium.executablePath(),
+    executablePath: process.env.VOICE_TEST_CHROME || chromium.executablePath(),
     args: [
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream',
@@ -414,6 +414,13 @@ test('an earlier outfit read cannot undo a confirmed choice on the home screen',
   }finally{release();}
 });
 
+async function prepareJournal(page: Page, gps = true) {
+  const pick = page.waitForEvent('filechooser');
+  await page.getByRole('button', {name:'여행 사진 선택',exact:true}).click();
+  await (await pick).setFiles(gps ? {name:'travel.jpg',mimeType:'image/jpeg',buffer:metadataPhoto()} :
+    'frontend/e2e/fixtures/social-thumbnail.jpg');
+}
+
 test('실시간 한국어 받아쓰기와 비공개 저장', async ({page}) => {
   test.skip(!process.env.VOICE_LIVE_TEST || !process.env.VOICE_TEST_WAV);
   await page.addInitScript(() => {
@@ -467,11 +474,21 @@ test('실시간 한국어 받아쓰기와 비공개 저장', async ({page}) => {
     window.WebSocket = MeasuredSocket;
   });
   await login(page);
-  await begin(page);
-  await expect(page.getByLabel('실시간 받아쓰기')).toBeVisible({timeout: 15000});
-  await expect.poll(async () => (await api.rpc('voice_status', {}))[0]?.state, {timeout: 20000}).toBe('complete');
-  const [row] = await api.request('/rest/v1/travel_records?select=content,visibility,status');
-  expect(row.visibility).toBe('private'); expect(row.content.length).toBeGreaterThan(0);
+  await page.getByRole('button', {name:'실시간 음성 기록', exact:true}).click();
+  await expect(page).toHaveURL(/\/record\/voice$/);
+  await prepareJournal(page);
+  await page.getByRole('button', {name:'녹음 시작',exact:true}).click();
+  await expect(page.getByLabel('실시간 받아쓰기', {exact:true})).toHaveText(/[가-힣]/, {timeout:10000});
+  await expect(page.getByLabel('AI 여행기록', {exact:true})).toHaveText(/[가-힣]/, {timeout:14000});
+  const beforeStop = await page.evaluate(() => performance.now());
+  await page.getByRole('button',{name:'녹음 끝내고 저장', exact:true}).click();
+  await expect(page).toHaveURL(/\/record\/[0-9a-f-]{36}$/, {timeout:10000});
+  const [row] = await api.request('/rest/v1/travel_records?id=eq.'+page.url().split('/').pop()+'&select=content,visibility,status');
+  expect([row.visibility,row.status]).toEqual(['private','complete']);
+  expect(row.content).toMatch(/[가-힣]/);
+  await expect(page.getByText(row.content,{exact:true}).last()).toBeVisible();
+  const savedMs = await page.evaluate(start => performance.now()-start,beforeStop);
+  expect(savedMs).toBeLessThan(10000);
   const v = await page.evaluate(() => (window as any).voiceTiming);
   // 끝나기 전에 보인 앞 구절의 정돈을 마지막 구절의 지연으로 집계하지 않는다.
   const last = v.edits.filter((e: {segment: number; time: number}) =>
@@ -479,7 +496,7 @@ test('실시간 한국어 받아쓰기와 비공개 저장', async ({page}) => {
   const delay = (e?: {time: number}) => e ? Math.round(e.time - v.lastSpeech) : null;
   const changedMs = delay(last.find((e: {changed: boolean}) => e.changed));
   console.log('VOICE_TIMING', JSON.stringify({
-    firstMs: v.firstSpeech && v.firstText ? Math.round(v.firstText-v.firstSpeech) : null,
+    savedMs: Math.round(savedMs), firstMs: v.firstSpeech && v.firstText ? Math.round(v.firstText-v.firstSpeech) : null,
     polishMs: delay(last[0]), partialEvents: v.partial, changed: changedMs !== null, changedMs,
     qwenMs: delay(last.find((e: {source: string}) => e.source === 'qwen')),
     readyMs: Math.round(v.ready-v.started),
@@ -516,8 +533,19 @@ for (const interruption of ['busy', 'disconnect']) {
         };
       }), {owner: user.id, token: api.token, url: process.env.VOICE_TEST_SOCKET || 'ws://127.0.0.1:18765/voice/live'});
     }
-    await begin(page);
-    await expect(page.getByText('녹음을 마치면 여행평을 받아써요.')).toBeVisible();
+    await page.getByRole('button', {name: '실시간 음성 기록', exact: true}).click();
+    await expect(page).toHaveURL(/\/record\/voice$/);
+    await prepareJournal(page);
+    await page.getByRole('button', {name: '녹음 시작', exact: true}).click();
+    if (interruption === 'busy') {
+      await expect(page.getByText('다른 사용자가 실시간 음성 서버를 사용 중이에요.')).toBeVisible();
+      await page.getByRole('button', {name: '일반 녹음 후 처리', exact: true}).click();
+    } else {
+      await expect(page.getByText('실시간 음성 서버와 연결이 끊겼어요.')).toBeVisible({timeout: 10000});
+      await page.getByRole('button', {name: '녹음 끝내고 저장', exact: true}).click();
+      await expect(page.getByText('받아쓰기를 끝까지 확인하지 못했어요. 녹음은 이 기기에 보관했어요.')).toBeVisible();
+      await page.getByRole('button', {name: '보관한 녹음으로 지연 처리', exact: true}).click();
+    }
     await expect.poll(async () => (await api.rpc('voice_status', {})).map((v: any) => v.state),
       {timeout: 20000}).toEqual(['queued']);
     const [trip] = await api.request('/rest/v1/travel_records?select=id,status,visibility');

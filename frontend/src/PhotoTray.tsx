@@ -10,7 +10,7 @@ import {Action} from './SocialUI';
 import {JournalIcon} from './Journal';
 import {useReducedMotion} from './Feedback';
 type Photo={id:string;locked?:boolean;asset:{uri:string}};
-type Props={voice?:()=>void;onManageDraft?:()=>void;onEdited:(id:string,result:ImageResult)=>void;photos:Photo[];disabled:boolean;onRemove:(id:string)=>void;camera:()=>void;library:()=>void;original:()=>void;next:()=>void;canContinue:boolean;limit:number;existing:number;notice:string;noticeVersion:number};
+type Props={voiceLabel?:string;voice?:()=>void;onManageDraft?:()=>void;onEdited:(id:string,result:ImageResult)=>void;photos:Photo[];disabled:boolean;onRemove:(id:string)=>void;camera:()=>void;library:()=>void;original:()=>void;next:()=>void;canContinue:boolean;limit:number;existing:number;notice:string;noticeVersion:number};
 export function SlidePage({children}:{children:React.ReactNode}){
  const reduced=useReducedMotion(),x=useRef(new Animated.Value(0)).current;
  useEffect(()=>{if(reduced)return;x.setValue(55);const anim=Animated.timing(x,{toValue:0,duration:220,useNativeDriver:true});anim.start();return()=>anim.stop();},[reduced,x]);
@@ -41,7 +41,7 @@ export default function PhotoTray(p:Props){
    </Pressable>)}
   </ScrollView></TravelSheet>}
  <View style={{flexDirection:'row',alignItems:'center'}}>{action(t('사진 찍기'),p.camera)}{action(t('사진 목록'),p.library)}<Text style={{marginLeft:'auto',color:colors.ink}}>{p.photos.length+p.existing} / {p.limit}</Text></View>
- {p.voice&&<Action label={t('찍고 말로 기록')} onPress={p.voice} disabled={p.disabled}/>}
+ {p.voice&&<Action label={t(p.voiceLabel ?? '찍고 말로 기록')} onPress={p.voice} disabled={p.disabled}/>}
  <ScrollView horizontal showsHorizontalScrollIndicator={false}>{p.photos.map((photo,i)=><View key={photo.id} style={{marginRight:6,paddingRight:15,paddingTop:9}}><Pressable accessibilityRole="button" accessibilityLabel={msg`사진 ${i+1} 미리보기`} onPress={()=>{setIndex(i);pager.current?.scrollTo({x:width*i,animated:false});}}><Image source={{uri:photo.asset.uri}} style={{width:72,height:72,borderWidth:i===active?2:0,borderColor:'#33453D',borderRadius:8}}/></Pressable><Pressable disabled={p.disabled||photo.locked} accessibilityState={{disabled:p.disabled||photo.locked}} accessibilityRole="button" accessibilityLabel={msg`사진 ${i+1} 빼기`} hitSlop={8} onPress={()=>p.onRemove(photo.id)} style={{position:'absolute',right:0,top:0,width:28,height:28,borderRadius:14,alignItems:'center',justifyContent:'center',backgroundColor:photo.locked?'#777':'#303632'}}><Text style={{color:'white'}}>−</Text></Pressable></View>)}</ScrollView>
  {!!p.notice&&<Animated.View style={{opacity}}><Text accessibilityLiveRegion="polite">{p.notice}</Text></Animated.View>}</SlidePage>;
 }

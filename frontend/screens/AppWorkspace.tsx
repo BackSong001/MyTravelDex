@@ -1,3 +1,4 @@
+import {liveVoiceEndpoint} from '../src/voice/live';
 import VoiceInbox from '../src/voice/VoiceInbox';
 import {registerTripPhoto,matchingTripPhoto,readDraftPhoto} from '../src/tripPhotoUpload';
 import RegionalArchive,{type ArchivePosition} from '../src/RegionalArchive';
@@ -53,8 +54,9 @@ const tabPaths: Record<JournalTab,string> = {
  home:'/home', feed:'/feed', map:'/map', album:'/dex', account:'/my', friends:'/friends',
 };
 const recordIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const webJournal = Platform.OS === 'web' && !!liveVoiceEndpoint;
 const returnPathKey = 'travel-return-path';
-function isProtectedPath(path:string|null){return path==='/record/new'||path==='/my'||path==='/my/edit'||!!path?.match(/^\/record\/[\da-f-]+\/edit$/i);}
+function isProtectedPath(path:string|null){return path==='/record/new'||path==='/record/voice'||path==='/my'||path==='/my/edit'||!!path?.match(/^\/record\/[\da-f-]+\/edit$/i);}
 function takeReturnPath(){
  const path=sessionStorage.getItem(returnPathKey);
  sessionStorage.removeItem(returnPathKey);
@@ -416,6 +418,10 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
 
   }catch(error){cleanupPickedPhotos(picked.assets);throw error;}
  }
+ function startVoice() {
+  startCreate();
+  if (webJournal && !pending && !photos.length && (!composer || step==='photos')) setVoiceMode('new');
+ }
  function startCreate(){cancelDetailRead();setScopeOpen(false);setLocationOpen(false);navigationVersion.current++;setReplacement(null);if(composer&&session){setScreen('create');return;}if(!session){if(Platform.OS==='web')sessionStorage.setItem(returnPathKey,'/record/new');setScreen('login');return;}setCompletedId(null);setError('');setInvalidField('');edited.current={start:false,end:false,location:false};setPhotos([]);setPending(null);setTitle('');setContent('');setStart('');setEnd('');setLatitude('');setLongitude('');setVisibility('private');setDateConfirmed('');setStep('photos');setPhotoNotice('');reverseCache.current.clear();setLegacyDraft(false);setPlaceInfo(null);setComposer(true);setScreen('create');}
  function exploreAsGuest(next:'map'|'feed'){
   if(Platform.OS==='web')sessionStorage.removeItem(returnPathKey);
@@ -463,7 +469,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  function locationValues(){return {owner_id:session.user.id,latitude:Number(latitude),longitude:Number(longitude),source:placeInfo?.source||'manual',place_name:placeInfo?.place_name||null,google_place_id:placeInfo?.google_place_id||null,provider_place_id:placeInfo?.provider_place_id||null,address:placeInfo?.address||null,attribution:placeInfo?.attribution||null,country_code:placeInfo?.country_code||null,country_name:placeInfo?.country_name||null,region_name:placeInfo?.region_name||null,city_name:placeInfo?.city_name||null};}
  async function showCompleted(id:string,version:number){
   try{
-   await latestLoad.current();
+   void latestLoad.current().catch(()=>{});
    if(version===navigationVersion.current)await open({id},version);
   }catch{
    if(version!==navigationVersion.current)return;
@@ -539,8 +545,13 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  {screen==='list'&&session&&(tab==='home'||(tab==='album'&&!friendOwner&&!myStamps))&&<VoiceInbox key={session.user.id} api={socialApi} refresh={socialRevision}
   onOpen={id=>{ownJournal();readDetail({id},'album');}} onComplete={()=>void latestLoad.current().catch(()=>{})}
   onRetry={id=>{startCreate();setVoiceMode(id);}} onManual={id=>readDetail({id},'album','edit')}/>}
- {screen==='create'&&voiceMode&&session&&<VoiceComposer key={session.user.id+voiceMode} api={socialApi} owner={session.user.id} existing={voiceMode==='new'?undefined:voiceMode}
-  onExit={()=>setVoiceMode(null)} onQueued={()=>{setVoiceMode(null);setComposer(false);setPending(null);setPhotos([]);setSocialRevision(n=>n+1);ownJournal();}}
+ {screen==='create'&&voiceMode&&session&&<VoiceComposer journal={webJournal} key={session.user.id+voiceMode} api={socialApi} owner={session.user.id} existing={voiceMode==='new'?undefined:voiceMode}
+  onExit={()=>setVoiceMode(null)} onQueued={id=>{
+   setVoiceMode(null);setComposer(false);setPending(null);setPhotos([]);setSocialRevision(n=>n+1);
+   if(!id){ownJournal();return;}
+   setCompletedId(id);setScreen('completed');setSaved(t('여행을 저장했어요.'));
+   void showCompleted(id,navigationVersion.current);
+  }}
   onManual={async(photo,record,place,day)=>{
     if(record)return !!(record.owner_id===authOwner.current&&await recoverDraft(record,true,photo));
     if(photo){changePhotos([photo]);if(day){setStart(day);setEnd(day);}if(place)applyPlace(place);setStep('info');}
@@ -548,7 +559,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   }}/>}
  {replacement&&<View accessibilityRole="alert" style={s.error}><Text style={s.sectionTitle}>{t("작성 중인 입력을 바꿀까요?")}</Text><Text style={s.description}>{t("현재 선택한 사진과 입력은 지워집니다. 서버에 등록한 초안은 임시저장 복구에 남아요.")}</Text>{button(t('기존 입력 버리고 초안 복구'),()=>recoverDraft(replacement,true))}{button(t('기존 작성 유지'),()=>setReplacement(null),true)}</View>}
 
- {screen==='list'&&tab==='home'&&<TravelDashboard onOpen={r=>readDetail(r,'home')} onCreate={startCreate} onDraw={()=>setDrawRequest(n=>n+1)} key={session?.user.id??'guest'} owner={session?.user.id} api={socialApi} records={ownRows} ready={ownLoaded} error={listError} refresh={socialRevision} onRetryRecords={()=>void load().catch(()=>{})} onJournal={allMyTrips} visited={Object.keys(ownGroups)} onStamps={openStamps} onMap={()=>navigate('map')} onFeed={()=>navigate('feed')} onDrafts={()=>{ownJournal();setDrafts(true);}}/>}
+ {screen==='list'&&tab==='home'&&<TravelDashboard onVoice={webJournal&&session&&!pending&&!photos.length&&(!composer||step==='photos')?startVoice:undefined} onOpen={r=>readDetail(r,'home')} onCreate={startCreate} onDraw={()=>setDrawRequest(n=>n+1)} key={session?.user.id??'guest'} owner={session?.user.id} api={socialApi} records={ownRows} ready={ownLoaded} error={listError} refresh={socialRevision} onRetryRecords={()=>void load().catch(()=>{})} onJournal={allMyTrips} visited={Object.keys(ownGroups)} onStamps={openStamps} onMap={()=>navigate('map')} onFeed={()=>navigate('feed')} onDrafts={()=>{ownJournal();setDrafts(true);}}/>}
  {screen==='list'&&tab==='album'&&!myStamps&&<>
   {!!listError&&<View accessibilityRole="alert"><Text>{t('목록을 불러오지 못했어요.')}</Text>{button(t('목록 다시 불러오기'),()=>perform(()=>load()),true)}</View>}
   {!listError&&extraErrors.authors&&button(t('작성자 정보 다시 불러오기'),()=>void perform(()=>loadExtras('authors',rows,session?.user.id,listRequest.current)),true)}
@@ -577,7 +588,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   {(trialLogin||process.env.EXPO_PUBLIC_APP_ENV==='local')&&<><Text style={[s.description,{textAlign:'center'}]}>{trialLogin?'MOAI 시험 계정 로그인':t("로컬 테스트 계정으로 로그인")}</Text>{field(t('이메일'),email,setEmail,{autoCapitalize:'none',keyboardType:'email-address'})}{field(t('비밀번호'),password,setPassword,{secureTextEntry:true})}{button(t('테스트 계정 로그인'),()=>perform(login))}</>}
   <LegalLink/>
  </Welcome>}
- {screen==='create'&&!voiceMode&&<><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Pressable accessibilityRole="button" accessibilityLabel={t("잠시 접기")} disabled={busy} onPress={()=>setScreen('list')} style={{alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:26}}>×</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t("작성 취소")} disabled={busy} onPress={()=>setDiscard(true)} style={{justifyContent:'center'}}><Text style={{color:c.muted}}>{t("작성 취소")}</Text></Pressable></View>{discard&&<View accessibilityRole="alert"><Text style={{color:c.ink}}>{t("작성 중인 입력을 버릴까요? 서버에 등록된 초안은 임시저장 복구에서 이어갈 수 있습니다.")}</Text>{button(t('입력 버리기'),()=>{setComposer(false);setPending(null);setPhotos([]);setDiscard(false);setScreen('list');},true)}{button(t('계속 작성'),()=>setDiscard(false),true)}</View>}{step==='photos'?<PhotoTray voice={!pending&&!photos.length&&session?()=>setVoiceMode('new'):undefined} onManageDraft={pending&&!pending.complete?()=>readDetail({id:pending.id},'album','delete'):undefined} onEdited={(id,result)=>setPhotos(items=>items.map(photo=>photo.id===id&&!photo.locked?{...photo,asset:{...photo.asset,...result,file:undefined,mimeType:'image/jpeg'}}:photo))} photos={photos} limit={limit} existing={pending?.existing??0} canContinue={!!(photos.length||pending?.existing)} disabled={busy} camera={()=>perform(()=>choose('camera'))} library={()=>perform(()=>choose())} original={()=>perform(()=>choose('original'))} onRemove={id=>changePhotos(photos.filter(p=>p.id!==id||p.locked))} next={()=>setStep('info')} notice={photoNotice} noticeVersion={noticeVersion}/>:<SlidePage>{!pending?.complete&&button(t('사진으로 돌아가기'),()=>setStep('photos'),true)}<Text accessibilityRole="header" style={[s.sectionTitle,{fontSize:26}]}>{t("여행 정보")}</Text>
+ {screen==='create'&&!voiceMode&&<><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Pressable accessibilityRole="button" accessibilityLabel={t("잠시 접기")} disabled={busy} onPress={()=>setScreen('list')} style={{alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:26}}>×</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t("작성 취소")} disabled={busy} onPress={()=>setDiscard(true)} style={{justifyContent:'center'}}><Text style={{color:c.muted}}>{t("작성 취소")}</Text></Pressable></View>{discard&&<View accessibilityRole="alert"><Text style={{color:c.ink}}>{t("작성 중인 입력을 버릴까요? 서버에 등록된 초안은 임시저장 복구에서 이어갈 수 있습니다.")}</Text>{button(t('입력 버리기'),()=>{setComposer(false);setPending(null);setPhotos([]);setDiscard(false);setScreen('list');},true)}{button(t('계속 작성'),()=>setDiscard(false),true)}</View>}{step==='photos'?<PhotoTray voiceLabel={webJournal?'실시간 음성 기록':undefined} voice={!pending&&!photos.length&&session?()=>setVoiceMode('new'):undefined} onManageDraft={pending&&!pending.complete?()=>readDetail({id:pending.id},'album','delete'):undefined} onEdited={(id,result)=>setPhotos(items=>items.map(photo=>photo.id===id&&!photo.locked?{...photo,asset:{...photo.asset,...result,file:undefined,mimeType:'image/jpeg'}}:photo))} photos={photos} limit={limit} existing={pending?.existing??0} canContinue={!!(photos.length||pending?.existing)} disabled={busy} camera={()=>perform(()=>choose('camera'))} library={()=>perform(()=>choose())} original={()=>perform(()=>choose('original'))} onRemove={id=>changePhotos(photos.filter(p=>p.id!==id||p.locked))} next={()=>setStep('info')} notice={photoNotice} noticeVersion={noticeVersion}/>:<SlidePage>{!pending?.complete&&button(t('사진으로 돌아가기'),()=>setStep('photos'),true)}<Text accessibilityRole="header" style={[s.sectionTitle,{fontSize:26}]}>{t("여행 정보")}</Text>
  {photos[0]&&<Image source={{uri:photos[0].asset.uri}} resizeMode="contain" accessibilityLabel={t('대표사진')} style={{width:'100%',height:Math.min(height*.34,310),backgroundColor:c.warm}}/>}
 {!pending&&(!start||!end||!latitude||!longitude)&&<View style={{borderLeftColor:c.sea,borderLeftWidth:3,padding:12,marginVertical:8,backgroundColor:c.warm,gap:4}}>
  {(!start||!end)&&<Text style={{color:c.ink,fontSize:15}}>{t("여행 기간을 직접 입력해 주세요.")}</Text>}
@@ -620,7 +631,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const [drawerRoute,setDrawerRoute]=useState<'menu'|'discovery'|null>(null);
  const regionPath=tab==='album'&&(districtFilter||provinceFilter);
  const viewPath=drawerRoute==='menu'?'/settings':drawerRoute==='discovery'?'/explore/random':
-  screen==='completed'&&completedId?'/record/'+completedId:screen==='unavailable'?pathname:screen==='login'?(trialLogin?'/login/moai':'/login'):screen==='account'?(editingProfile?'/my/edit':'/my'):screen==='create'?(pending?.complete?'/record/'+pending.id+'/edit':'/record/new'):
+  screen==='completed'&&completedId?'/record/'+completedId:screen==='unavailable'?pathname:screen==='login'?(trialLogin?'/login/moai':'/login'):screen==='account'?(editingProfile?'/my/edit':'/my'):screen==='create'?(webJournal&&voiceMode==='new'?'/record/voice':pending?.complete?'/record/'+pending.id+'/edit':'/record/new'):
   (screen==='detail'||screen==='confirm')&&selected?'/record/'+selected.id:regionPath?'/dex/'+regionPath:tabPaths[tab];
  const lastAddress=useRef<string|null>(null),sentAddress=useRef<string|null>(null),lastView=useRef(''),returnOwner=useRef<string|null>(null);
  useEffect(()=>{
@@ -649,7 +660,8 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
    if(pathname==='/login'||trialLogin){cancelDetailRead();if(owner)replace('/home');else setScreen('login');return;}
    if(pathname.endsWith('/edit')&&recordIdPattern.test(pathname.slice(8,-5))&&pathname.startsWith('/record/')){readDetail({id:pathname.slice(8,-5)},'album','edit');return;}
    if(pathname==='/my/edit'){navigate('account');setEditingProfile(true);return;}
-   if(pathname==='/record/new'){startCreate();return;}
+   if(pathname==='/record/voice'&&webJournal){startVoice();return;}
+   if(pathname==='/record/new'){setVoiceMode(null);startCreate();return;}
    if(pathname.startsWith('/record/')&&recordIdPattern.test(pathname.slice(8))){
     lastView.current='/feed';setTab('feed');setScreen('list');readDetail({id:pathname.slice(8)},'feed',undefined,false);return;
    }

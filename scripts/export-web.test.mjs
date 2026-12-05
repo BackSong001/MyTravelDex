@@ -22,7 +22,7 @@ test('production export omits obsolete map and search credentials',()=>{
 });
 
 test('long-lived web caching is limited to the hashed Expo JavaScript directory',()=>{
- const rules=readFileSync(new URL('../frontend/public/_headers',import.meta.url),'utf8').trim().split(/\n(?=\/)/);
+ const rules=readFileSync(new URL('../frontend/public/_headers',import.meta.url),'utf8').trim().split(/\n+(?=\/)/);
  const cached=rules.filter(rule=>/^\s+Cache-Control:.*immutable/m.test(rule));
  assert.equal(cached.length,1);
  assert.match(cached[0],/^\/_expo\/static\/js\/web\/\*\n +Cache-Control: public, max-age=31536000, immutable$/);

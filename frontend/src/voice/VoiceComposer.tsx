@@ -9,9 +9,9 @@ import {cleanupPickedPhotos, pickPhotos, photoMetadata} from '../photos';
 import {LocationPicker} from '../DeferredScreens';
 import {ApiError, type TravelApi} from '../api';
 import {clearPending, manualAsset, readPending, savePending} from './pending';
-import {liveVoice} from './live';
+import {liveVoice, liveVoiceEndpoint, type LiveText} from './live';
 import {recordVoice} from './recorder';
-import {submitVoice} from './submit';
+import {prepareVoiceDraft, submitVoice} from './submit';
 import type {VoiceDraft, SpokenPhoto, Place, StopRecording, Recording} from './types';
 
 type Props = {
@@ -19,7 +19,8 @@ type Props = {
   api: TravelApi;
   existing?: string;
   onManual: (photo?: SpokenPhoto, record?: any, place?: Place | null, day?: string) => Promise<boolean>;
-  onQueued: () => void;
+  journal?: boolean;
+  onQueued: (completedId?: string) => void;
   onExit: () => void;
 };
 export default function VoiceComposer(p: Props) {
@@ -29,8 +30,8 @@ export default function VoiceComposer(p: Props) {
   const [message, setMessage] = useState(''),
     [picker, showPicker] = useState(false),
     [seconds, time] = useState(0);
-  const [polished, setPolished] = useState(false);
-  const [transcript, setTranscript] = useState('');
+  const [view, setView] = useState<LiveText>({raw:'', journal:'', text:''});
+  const [batch, setBatch] = useState(false);
   const stream = useRef<ReturnType<typeof liveVoice> | null>(null);
   const live = useRef(true),
     current = useRef<VoiceDraft | null>(null),
@@ -46,6 +47,31 @@ export default function VoiceComposer(p: Props) {
   async function keep(d: VoiceDraft) {
     show(d);
     await savePending(p.owner, d);
+  }
+  async function prepare(d: VoiceDraft) {
+    if (saving.current || !live.current) return;
+    if (!d.place) {
+      setPhase('place');
+      showPicker(true);
+      return;
+    }
+    saving.current = true;
+    setPhase('preparing');
+    setMessage('');
+    try {
+      const version = await prepareVoiceDraft(p.api, p.owner, d, () => live.current,
+        () => keep({...d, uploadStarted: true}));
+      if (!version) throw Error('초안을 다시 확인해 주세요.');
+      if (live.current) await keep({...d, draftVersion: version, uploadStarted: true});
+      if (live.current) setPhase('ready');
+    } catch (error) {
+      if (live.current) {
+        setPhase('prepareRetry');
+        setMessage(error instanceof Error ? t(error.message) : t('사진을 준비하지 못했어요.'));
+      }
+    } finally {
+      saving.current = false;
+    }
   }
   async function submit(d: VoiceDraft) {
     if (saving.current || !live.current) return;
@@ -65,7 +91,7 @@ export default function VoiceComposer(p: Props) {
       });
       await clearPending(p.owner, d.recordId);
       if (!d.registered) cleanupPickedPhotos([d.photo.asset]);
-      if (live.current) p.onQueued();
+      if (live.current) p.onQueued(p.journal && d.transcript ? d.recordId : undefined);
     } catch (e) {
       if (live.current) {
         setPhase('retry');
@@ -118,7 +144,9 @@ export default function VoiceComposer(p: Props) {
       if (!live.current) return;
       if (d) {
         show(d);
-        setPhase(d.audio || d.transcript ? 'retry' : 'ready');
+        if (d.transcript) setView({raw:'', journal:'', text:d.transcript});
+        if (p.journal && !d.audio && !d.transcript && !(d.uploadStarted && d.draftVersion)) await prepare(d);
+        else setPhase(p.journal && d.audio ? 'offlineClip' : d.audio || d.transcript ? 'retry' : 'ready');
       } else setPhase('camera');
     } catch {
       if (live.current) {
@@ -149,65 +177,72 @@ export default function VoiceComposer(p: Props) {
     return () => clearInterval(timer);
   }, [phase]);
 
-  async function listen(d: VoiceDraft) {
+  async function listen(d: VoiceDraft, offline = false) {
     const seq = ++generation.current;
+    const valid = () => live.current && seq === generation.current;
     setPhase('permission');
     setMessage('');
-    const valid = () => live.current && seq === generation.current;
-    setTranscript('');
-    setPolished(false);
-    const endpoint = process.env.EXPO_PUBLIC_APP_ENV === 'local' ? process.env.EXPO_PUBLIC_VOICE_LIVE_URL : undefined;
-    const session = endpoint && p.api.token && (!d.registered || d.draftVersion)
-      ? liveVoice(endpoint, p.api.token, p.owner, d.clipId, (text, corrected) => {
-          if (valid()) { setTranscript(text); if (corrected) setPolished(true); }
-        }, () => { if (valid()) setMessage(t('녹음을 마치면 여행평을 받아써요.')); })
+    setBatch(offline);
+    setView({raw:'', journal:'', text:''});
+    const session = !offline && liveVoiceEndpoint && p.api.token && (!d.registered || d.draftVersion)
+      ? liveVoice(liveVoiceEndpoint, p.api.token, p.owner, d.clipId, {
+          journal: !!p.journal,
+          display: next => { if (valid()) setView(next); },
+          fallback: reason => { if (valid()) setMessage(t(p.journal ? reason : '녹음을 마치면 여행평을 받아써요.')); },
+        })
       : null;
     stream.current = session;
     async function finished(audio: Recording | null) {
       if (!valid()) return;
       handle.current = null;
-      if (!audio) {
-        session?.close();
+      setPhase('sending');
+      const text = await session?.finish();
+      if (!valid()) return;
+      if (!text && !audio) {
         setPhase('ready');
         setMessage(t('목소리가 들리지 않았어요. 다시 말하거나 직접 적어 주세요.'));
         return;
       }
-      setPhase('sending');
-      const text = await session?.finish();
-      if (!valid()) return;
-      const next = {...d, audio: text ? undefined : audio, transcript: text};
+      const next = {...d, audio: text ? undefined : audio ?? undefined, transcript: text};
       try {
         await keep(next);
-        if (valid()) await submit(next);
+        if (!valid()) return;
+        if (p.journal && !offline && !text) {
+          setPhase('offlineClip');
+          setMessage(t('받아쓰기를 끝까지 확인하지 못했어요. 녹음은 이 기기에 보관했어요.'));
+        } else await submit(next);
       } catch {
         if (valid()) {
-          setPhase('retry');
-          setMessage(t('음성을 기기에 보관하지 못했어요. 접수를 다시 시도해 주세요.'));
+          setPhase(p.journal && !text && !offline ? 'offlineClip' : 'retry');
+          setMessage(t('기기에 보관하지 못했어요. 이 화면에서 다시 시도해 주세요.'));
         }
       }
     }
     try {
-      const recorder = await recordVoice((clip) => void finished(clip), session?.frame, d.clipId, session?.prepare);
+      if (p.journal && !offline && !session) throw Error('실시간 로그인 연결을 확인해 주세요.');
+      const connect = p.journal && session ? session.requireReady : session ? () => { void session.prepare(); } : undefined;
+      const recorder = await recordVoice((clip) => void finished(clip), session?.frame, d.clipId, connect);
       if (!valid()) {
         recorder.cancel();
         return;
       }
       handle.current = recorder;
       setPhase('recording');
-    } catch {
+    } catch (error) {
       session?.close();
       if (valid()) {
-        setPhase('ready');
-        setMessage(t('마이크를 열 수 없어요. 권한을 확인하거나 직접 작성해 주세요.'));
+        const issue = error instanceof Error && error.message.includes('실시간') ? error.message : '마이크를 열 수 없어요. 권한을 확인하거나 직접 작성해 주세요.';
+        setPhase(p.journal && issue.includes('실시간') ? 'connectRetry' : 'ready');
+        setMessage(t(issue));
       }
     }
   }
-  async function take() {
+  async function take(source: 'system' | 'camera' = 'camera') {
     setMessage('');
     setPhase('taking');
     const seq = ++generation.current;
     try {
-      const picked = await pickPhotos(false, 'camera', 1);
+      const picked = await pickPhotos(false, source, 1);
       if (!live.current || seq !== generation.current) {
         if (!picked.canceled) cleanupPickedPhotos(picked.assets);
         return;
@@ -251,7 +286,10 @@ export default function VoiceComposer(p: Props) {
         day,
       };
       await keep(d);
-      if (live.current && seq === generation.current) await listen(d);
+      if (live.current && seq === generation.current) {
+        if (p.journal) await prepare(d);
+        else await listen(d);
+      }
     } catch (e) {
       if (live.current && seq === generation.current) {
         setPhase(current.current ? 'ready' : 'camera');
@@ -294,7 +332,10 @@ export default function VoiceComposer(p: Props) {
     };
     try {
       await keep(next);
-      if (live.current) await submit(next);
+      if (live.current) {
+        if (p.journal && !next.audio && !next.transcript) await prepare(next);
+        else await submit(next);
+      }
     } catch {
       if (live.current) {
         setPhase('retry');
@@ -329,7 +370,7 @@ export default function VoiceComposer(p: Props) {
           }
           if (state === 'complete' || record.status === 'complete') {
             await clearPending(p.owner, d.recordId);
-            if (live.current) p.onQueued();
+            if (live.current) p.onQueued(p.journal ? d.recordId : undefined);
             return;
           }
         }
@@ -361,58 +402,74 @@ export default function VoiceComposer(p: Props) {
       saving.current = false;
     }
   }
-  const canLeave = !['sending', 'loading', 'leaving'].includes(phase);
+  const canLeave = !['preparing', 'sending', 'loading', 'leaving'].includes(phase);
   return (
     <View style={{gap: 16, paddingVertical: 16}}>
       <Text accessibilityRole="header" style={{fontSize: 26, fontWeight: '700', color: c.ink}}>
-        {t('찍고 말로 기록')}
+        {t(p.journal ? '실시간 음성 기록' : '찍고 말로 기록')}
       </Text>
       {draft && (
         <Image
           source={{uri: draft.photo.asset.uri}}
           accessibilityLabel={t('촬영한 여행 사진')}
           resizeMode="contain"
-          style={{height: 185, width: '100%', backgroundColor: c.warm, borderRadius: 12}}
+          style={{height: p.journal ? 108 : 185, width: '100%', backgroundColor: c.warm, borderRadius: 12}}
         />
       )}
-      <Text style={{color: c.ink, fontSize: 16, lineHeight: 24}} accessibilityLiveRegion="polite">
-        {phase === 'recording'
-          ? t('지금 여행평을 들려주세요.') + '　' + seconds + ' / 30' + t('초')
-          : phase === 'sending'
-            ? t('사진과 음성을 접수하고 있어요.')
-            : phase === 'place'
-              ? t('사진에 위치가 없어요. 대표 장소를 선택하면 완성해 드려요.')
-              : phase === 'permission'
-                ? t('마이크를 준비하고 있어요.')
-                : phase === 'loading'
-                  ? t('임시 기록을 확인하고 있어요.')
-                  : t(
-                      '사진을 찍으면 마이크가 열려요. 30초 안에 여행평을 들려주세요. 말이 끝나면 나만 보는 여행으로 저장해요.',
-                    )}
-      </Text>
-      {phase === 'camera' && (
-        <Text style={{color: c.muted}}>{t('최대 30초 녹음해 춘천의 여행가봥 서버에서 받아써요. 완성된 여행은 비공개로 저장하고 녹음은 처리 후 삭제해요.')}</Text>
-      )}
-      {!!transcript && phase === 'recording' && (
-        <Text accessibilityLabel={t('실시간 받아쓰기')} style={{color: c.ink, fontSize: 18}}>{transcript}</Text>
-      )}
-      {phase === 'recording' && polished && <Text style={{color: c.muted}}>{t('AI가 앞 구절을 정돈했어요.')}</Text>}
+      {p.journal ? <>
+        <Text style={{color:c.muted, fontSize:16, lineHeight:24}} accessibilityLiveRegion="polite">
+          {phase === 'camera' ? t('여행 사진 한 장을 고른 뒤, 마이크로 최대 30초 동안 여행 이야기를 남겨 보세요. 기록은 나만 볼 수 있어요.')
+          : phase === 'place' ? t('사진에 위치가 없어요. 녹음 전에 대표 장소를 선택해 주세요.')
+          : phase === 'preparing' ? t('여행 사진과 장소를 준비하고 있어요.')
+          : phase === 'ready' ? t('사진과 장소가 준비됐어요. 녹음 시작을 누르고 말해 주세요.')
+          : phase === 'permission' ? t('마이크와 음성 서버를 연결하고 있어요.')
+          : phase === 'recording' ? (batch ? t('일반 녹음 중') : t('듣고 있어요')) + ' · ' + seconds + ' / 30' + t('초')
+          : phase === 'sending' ? t('마지막 발화를 확인하고 여행기록을 저장하고 있어요.')
+          : phase === 'loading' ? t('임시 기록을 확인하고 있어요.') : ''}
+        </Text>
+        {!!draft && !batch && ['ready','permission','recording','sending','retry','offlineClip','connectRetry'].includes(phase) &&
+          <View style={{gap:12}}>
+            <View style={{gap:4, padding:14, borderWidth:1, borderColor:c.line, borderRadius:12}}>
+              <Text accessibilityRole="header" style={{color:c.muted,fontWeight:'600'}}>{t('실시간 받아쓰기')}</Text>
+              <Text accessibilityLabel={t('실시간 받아쓰기')} style={{fontSize:18,color:c.ink}}>{view.raw}</Text>
+            </View>
+            <View style={{gap:4,padding:14,backgroundColor:c.warm,borderRadius:12}}>
+              <Text accessibilityRole="header" style={{color:c.ink,fontWeight:'700'}}>{t('AI 여행기록')}</Text>
+              <Text accessibilityLabel={t('AI 여행기록')} style={{fontSize:18,color:c.ink,lineHeight:27}}>{view.journal}</Text>
+            </View>
+          </View>}
+      </> : <>
+        <Text style={{color: c.ink, fontSize: 16, lineHeight: 24}} accessibilityLiveRegion="polite">
+          {phase === 'recording'
+            ? t('지금 여행평을 들려주세요.') + '　' + seconds + ' / 30' + t('초')
+            : phase === 'sending' ? t('사진과 음성을 접수하고 있어요.')
+            : phase === 'place' ? t('사진에 위치가 없어요. 대표 장소를 선택하면 완성해 드려요.')
+            : phase === 'permission' ? t('마이크를 준비하고 있어요.')
+            : phase === 'loading' ? t('임시 기록을 확인하고 있어요.')
+            : t('사진을 찍으면 마이크가 열려요. 30초 안에 여행평을 들려주세요. 말이 끝나면 나만 보는 여행으로 저장해요.')}
+        </Text>
+        {phase === 'camera' && <Text style={{color: c.muted}}>{t('최대 30초 녹음해 춘천의 여행가봥 서버에서 받아써요. 완성된 여행은 비공개로 저장하고 녹음은 처리 후 삭제해요.')}</Text>}
+        {!!view.text && phase === 'recording' && <Text accessibilityLabel={t('실시간 받아쓰기')} style={{color:c.ink,fontSize:18}}>{view.text}</Text>}
+        {!!view.journal && phase === 'recording' && <Text style={{color:c.muted}}>{t('AI가 앞 구절을 정돈했어요.')}</Text>}
+      </>}
       {!!message && <Notice message={message} />}
       {phase === 'loadError' && <Action label={t('다시 불러오기')} onPress={() => void load()} />}
-      {phase === 'camera' && <Action primary label={t('촬영 시작')} onPress={() => void take()} />}
-      {phase === 'ready' && draft && (
-        <Action
-          primary
-          label={t('다시 말하기')}
-          onPress={() => void listen({...draft, clipId: Crypto.randomUUID(), audio: undefined, transcript: undefined})}
-        />
+      {phase === 'camera' && (p.journal ? <>
+        <Action primary label={t('여행 사진 선택')} onPress={() => void take('system')} />
+        <Action label={t('사진 촬영')} onPress={() => void take('camera')} />
+      </> : <Action primary label={t('촬영 시작')} onPress={() => void take()} />)}
+      {phase === 'prepareRetry' && draft && <Action primary label={t('사진 준비 다시 시도')} onPress={() => void prepare(draft)} />}
+      {(phase === 'ready' || phase === 'connectRetry') && draft && (
+        <Action primary label={t(p.journal ? '녹음 시작' : '다시 말하기')} onPress={() => void listen(draft)} />
       )}
+      {phase === 'connectRetry' && draft && <Action label={t('일반 녹음 후 처리')} onPress={() => void listen(draft, true)} />}
       {phase === 'recording' && (
-        <Action primary label={t('말하기 끝내기')} onPress={() => handle.current?.stop()} />
+        <Action primary label={t(p.journal ? '녹음 끝내고 저장' : '말하기 끝내기')} onPress={() => handle.current?.stop()} />
       )}
       {phase === 'place' && <Action primary label={t('대표 장소 선택')} onPress={() => showPicker(true)} />}
+      {phase === 'offlineClip' && draft && <Action primary label={t('보관한 녹음으로 지연 처리')} onPress={() => void submit(draft)} />}
       {phase === 'retry' && draft && (
-        <Action primary label={t('음성 기록 접수')} onPress={() => void submit(draft)} />
+        <Action primary label={t(p.journal && draft.transcript ? '여행기록 저장 다시 시도' : '음성 기록 접수')} onPress={() => void submit(draft)} />
       )}
       {canLeave && (
         <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>

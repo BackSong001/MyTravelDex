@@ -273,12 +273,12 @@ test('앞 문장의 늦은 정돈은 다음 문장을 보존하고 저장에서 
   vi.stubGlobal('WebSocket', Socket);
   try {
     const display = vi.fn(), fallback = vi.fn();
-    const voice = liveVoice('wss://example.test/voice/live', 'test-token', 'owner', 'clip', display, fallback);
-    voice.prepare(); socket!.onopen?.(); socket!.emit({type:'ready'});
+    const voice = liveVoice('wss://example.test/voice/live', 'test-token', 'owner', 'clip', {journal:true, display, fallback});
+    voice.prepare(); socket!.onopen?.(); socket!.emit({type:'ready', mode:'journal'});
     socket!.emit({type:'final', segment:0, text:'제주에 갔다'});
     socket!.emit({type:'partial', segment:1, text:'바다'});
-    socket!.emit({type:'polished', segment:0, text:'제주에 갔다.'});
-    expect(display).toHaveBeenLastCalledWith('제주에 갔다. 바다', true);
+    socket!.emit({type:'polished', segment:0, text:'제주에 갔다.', source:'qwen'});
+    expect(display).toHaveBeenLastCalledWith({raw:'제주에 갔다 바다', journal:'제주에 갔다.', text:'제주에 갔다. 바다'});
     const saved = voice.finish();
     socket!.emit({type:'done', count:1});
     expect(await saved).toBe('제주에 갔다.');

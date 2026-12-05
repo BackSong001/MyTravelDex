@@ -11,6 +11,7 @@ import numpy as np
 import sherpa_onnx
 from aiohttp import web, WSMsgType
 from kiwipiepy import Kiwi
+from journal import faithful, write_sentence
 
 RATE = 16000
 MODEL = "qwen3-vl:2b-instruct"
@@ -80,19 +81,38 @@ async def serve(request):
     async def emit(kind, **values):
         await ws.send_json({"type": kind, **values})
 
-    async def correction(segment, raw, variants):
+    journal = False
+
+    async def correction(segment, raw, variants, preview=False):
         try:
             async with correction_slot:
-                result = await polish(app["http"], raw, variants)
+                result = None
+                if journal and not preview:
+                    try:
+                        written = await write_sentence(app["http"], CHAT, MODEL, raw)
+                        if await asyncio.to_thread(faithful, app["spacer"], raw, written):
+                            result = written
+                    except (asyncio.TimeoutError, aiohttp.ClientError, ValueError, KeyError):
+                        pass
+                if result is None:
+                    result = await polish(app["http"], raw, variants)
             if result:
-                await emit("polished", segment=segment, text=result, source="qwen")
+                await emit("preview" if preview else "polished", segment=segment, text=result,
+                           base=raw, source="qwen")
         except (asyncio.TimeoutError, aiohttp.ClientError, ValueError, KeyError, ConnectionError):
             pass
+
+    def edit(segment, raw, variants, preview=False):
+        job = asyncio.create_task(correction(segment, raw, variants, preview))
+        tasks.add(job)
+        job.add_done_callback(tasks.discard)
+        return job
 
     try:
         intro = await ws.receive_json(timeout=3)
         token, owner = intro["token"], str(UUID(intro["owner"]))
         UUID(intro["clip"])
+        journal = intro.get("mode") == "journal"
         if not isinstance(token, str) or not 10 < len(token) < 7500:
             raise ValueError()
         async with app["http"].get(app["auth"] + "/auth/v1/user",
@@ -107,7 +127,9 @@ async def serve(request):
         claimed = True
         asr = app["asr"]
         stream = asr.create_stream()
-        await emit("ready")
+        await emit("ready", mode="journal" if journal else "dictation")
+        preview_job = None
+        last_edit = 0.0
         segment, total, previous = 0, 0, ""
         deadline = asyncio.get_running_loop().time() + 40
         # 첫 단어에만 짧은 임시 디코딩을 사용한다. 저장용 스트림에는 무음을 넣지 않는다.
@@ -147,17 +169,27 @@ async def serve(request):
                 previewed = True
             if raw and (end or raw != previous):
                 await emit("final" if end else "partial", segment=segment, text=raw)
+            now = asyncio.get_running_loop().time()
+            if journal and not end and raw != previous and len(raw.split()) >= 2 and not tasks and now-last_edit >= 1.4:
+                _, variants = await asyncio.to_thread(choices, app["spacer"], raw)
+                preview_job = edit(segment, raw, variants, preview=True)
+                last_edit = now
             previous = raw
             if end:
                 if raw:
                     cleaned, variants = await asyncio.to_thread(choices, app["spacer"], raw)
                     await emit("polished", segment=segment, text=cleaned, source="kiwi")
-                    if not finish:
-                        job = asyncio.create_task(correction(segment, raw, variants))
-                        tasks.add(job)
-                        job.add_done_callback(tasks.discard)
+                    if preview_job and not preview_job.done():
+                        preview_job.cancel()
+                    preview_job = None
+                    if journal or not finish:
+                        edit(segment, raw, variants)
                     segment += 1
                 if finish:
+                    if journal:
+                        await emit("sealed", count=segment)
+                        if tasks:
+                            await asyncio.wait(tuple(tasks), timeout=3.8)
                     await emit("done", count=segment)
                     break
                 previous = ""

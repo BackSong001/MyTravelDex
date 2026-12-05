@@ -1,38 +1,42 @@
 import {silenceClock, type Recording, type StopRecording} from './types';
 
-export async function recordVoice(done: (clip: Recording | null) => void, frame?: (bytes: ArrayBuffer) => void, clipId?: string, prepare?: () => void): Promise<StopRecording> {
+export async function recordVoice(done: (clip: Recording | null) => void, frame?: (bytes: ArrayBuffer) => void, _clipId?: string, prepare?: () => void | Promise<void>): Promise<StopRecording> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
     throw Error('이 브라우저에서는 마이크를 사용할 수 없어요.');
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: frame ? {channelCount: 1, echoCancellation: false, autoGainControl: false, noiseSuppression: false}
-      : {channelCount: 1, echoCancellation: true},
-  });
-  prepare?.();
+  const ctx = new AudioContext({latencyHint: 'interactive'});
+  let stream: MediaStream | undefined, tap: AudioWorkletNode | undefined, flushed: (() => void) | undefined;
   let onHide: (() => void) | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
-  let ctx: AudioContext | undefined, timer: ReturnType<typeof setInterval> | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined;
   const release = () => {
     clearInterval(timer);
     clearTimeout(deadline);
     if (onHide) document.removeEventListener('visibilitychange', onHide);
-    stream.getTracks().forEach((t) => t.stop());
-    void ctx?.close().catch(() => {});
+    stream?.getTracks().forEach(t => t.stop());
+    if (ctx.state !== 'closed') void ctx.close().catch(() => {});
   };
   try {
-    try { ctx = frame ? new AudioContext({sampleRate: 16000}) : new AudioContext(); }
-    catch { ctx = new AudioContext(); }
-    await ctx.resume();
+    const resumed = ctx.resume();
+    void resumed.catch(() => {});
+    stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true}});
+    await resumed;
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
     const source = ctx.createMediaStreamSource(stream);
     source.connect(analyser);
-    if (frame && ctx.sampleRate === 16000 && ctx.audioWorklet) {
+    if (frame) {
       try {
         await ctx.audioWorklet.addModule('/voice-pcm.js');
-        const tap = new AudioWorkletNode(ctx, 'voice-pcm');
-        tap.port.onmessage = (event) => frame(event.data);
-        source.connect(tap).connect(ctx.destination);
-      } catch { /* 기존 MediaRecorder로 같은 녹음을 보관한다. */ }
+        tap = new AudioWorkletNode(ctx, 'voice-pcm');
+      } catch {
+        throw Error('이 브라우저에서 실시간 음성을 준비할 수 없어요.');
+      }
+      tap.port.onmessage = ({data}) => {
+        if (data === 'flushed') flushed?.();
+        else frame(data);
+      };
     }
+    await prepare?.();
+    if (tap) source.connect(tap).connect(ctx.destination);
     const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) =>
       MediaRecorder.isTypeSupported(m),
     );
@@ -46,8 +50,19 @@ export async function recordVoice(done: (clip: Recording | null) => void, frame?
       finished = false;
     const tick = silenceClock(),
       samples = new Float32Array(analyser.fftSize);
+    let stopping = false;
     const stop = () => {
-      if (recorder.state !== 'inactive') recorder.stop();
+      if (stopping || recorder.state === 'inactive') return;
+      stopping = true;
+      if (tap) {
+        const guard = setTimeout(() => flushed?.(), 150);
+        flushed = () => {
+          clearTimeout(guard);
+          flushed = undefined;
+          if (recorder.state !== 'inactive') recorder.stop();
+        };
+        tap.port.postMessage('flush');
+      } else recorder.stop();
     };
     const finish = (clip: Recording | null) => {
       if (finished) return;
@@ -81,7 +96,7 @@ export async function recordVoice(done: (clip: Recording | null) => void, frame?
       for (const v of samples) sum += v * v;
       const state = tick(Math.sqrt(sum / samples.length) > 0.012);
       heard = state.heard;
-      if (state.end) stop();
+      if (!frame && state.end) stop();
     }, 100);
     return {
       stop,

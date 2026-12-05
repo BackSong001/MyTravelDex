@@ -14,7 +14,7 @@ import Pressable from './Feedback';
 import {Action,Notice,SocialPhoto,useSocialStyles} from './SocialUI';
 import {temporaryReadFailure,type TravelApi} from './api';
 
-type Props={onCreate:()=>void;onDraw:()=>void;onOpen:(record:any)=>void;owner?:string;records:any[];ready:boolean;error:string;refresh:number;onRetryRecords:()=>void;onJournal:()=>void;visited:string[];onStamps:()=>void;onMap:()=>void;onFeed:()=>void;onDrafts:()=>void;api:TravelApi};
+type Props={onVoice?:()=>void;onCreate:()=>void;onDraw:()=>void;onOpen:(record:any)=>void;owner?:string;records:any[];ready:boolean;error:string;refresh:number;onRetryRecords:()=>void;onJournal:()=>void;visited:string[];onStamps:()=>void;onMap:()=>void;onFeed:()=>void;onDrafts:()=>void;api:TravelApi};
 export default function TravelDashboard(p:Props){
  const {iconTheme}=usePreferences(),{width,fontScale}=useWindowDimensions();
  const wide=width>=900&&fontScale<1.5;
@@ -73,6 +73,7 @@ export default function TravelDashboard(p:Props){
   </View>}
   <TravelMascot compact owner={p.owner} api={p.api}/>
   <Action primary label={t('새 여행 기록')} onPress={p.onCreate}/>
+  {p.onVoice&&<Action label={t('실시간 음성 기록')} onPress={p.onVoice}/>}
   <View>
    {p.owner&&link(t('이어서 쓰기'),'album',p.onDrafts,draftCount===null?t(countFailed?'확인 실패':'확인 중'):msg`임시저장 ${draftCount}개`,t('임시저장 보기'))}
    {countFailed&&<Notice message={t('임시저장 개수를 확인하지 못했어요.')} retry={()=>retryCount(n=>n+1)} retryLabel={t('임시저장 개수 다시 확인')}/>}

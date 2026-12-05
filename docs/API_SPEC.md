@@ -2,6 +2,8 @@
 
 ## 실시간 비공개 음성 기록
 
+웹은 첫 프레임에 `mode: "journal"`을 요청하고 같은 모드의 ready 응답을 확인한다. Qwen의 중간 여행평은 preview, 확정 구절 교정은 polished로 보낸다. sealed.count는 모든 음성 수신·전사 완료를 뜻한다. done 또는 정돈 대기 한도에서 확정 구절만 저장한다.
+
 시험용 `/voice/live`에 연결해 첫 JSON에 `token`, `owner`, `clip`을 보낸다. `ready` 이후 16 kHz PCM16LE 바이너리를 전송한다. 사용 중이면 `busy`와 함께 연결을 닫는다. `partial`·`final`·`polished` 이벤트의 `segment`와 `text`로 해당 구절을 교체한다. `polished.source`는 kiwi 또는 qwen이다. `stop`을 보내면 `done.count`개 확정 구절만 저장한다.
 
 인증된 `voice_live_save(record_key,clip_key,expected_version,review)`는 본인의 비공개 사진 초안을 한 번만 완료한다. 같은 완료 건 재시도는 `complete`, 다른 소유자의 여행은 PT404, 변경된 초안은 PT409다.
