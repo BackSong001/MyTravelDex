@@ -1,3 +1,4 @@
+import {dragPickerMap} from './locationPin';
 import {expect,test} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
@@ -19,7 +20,9 @@ for(const scenario of ['자동 채움·상세 복구','수동 보완·목록 복
   const place={id:'N:1',provider:'photon',source:'photon',name:'전주 한옥마을',place_name:'전주 한옥마을',address:'대한민국 전주시',latitude:35.8151,longitude:127.1539,provider_place_id:'N:1',attribution:'© OpenStreetMap'};
   try{
    await admin.request('/rest/v1/profiles?id=eq.'+user.id,'PATCH',{profile_setup_complete:true});
+   // 사진 EXIF 역조회와 수동 검색 모두 대역한다. 수동 검색은 카메라 이동 후 지도 핀을 직접 맞춘다.
    await page.route('**/functions/v1/photon-location',route=>route.fulfill({json:route.request().postDataJSON().query?[place]:place}));
+   await page.route('**/functions/v1/kakao-place-search',route=>route.fulfill({json:[{id:'kakao:1',provider:'kakao',camera_only:true,name:place.name,address:place.address,latitude:place.latitude,longitude:place.longitude}]}));
    await page.route('**/auth/v1/**',route=>new URL(route.request().url()).origin===status.API_URL?route.continue():route.abort());
    const abandon=scenario==='비공개 저장 후 지도';
    if(hasMetadata||abandon){await page.goto('/map');await page.getByRole('button',{name:'여행 기록 추가',exact:true}).click();}
@@ -62,6 +65,7 @@ for(const scenario of ['자동 채움·상세 복구','수동 보완·목록 복
     await page.getByRole('textbox',{name:'장소 검색'}).fill('전주 한옥마을');
     await page.getByRole('button',{name:'장소 찾기'}).click();
     await page.getByRole('button',{name:'전주 한옥마을 대한민국 전주시'}).click();
+    await dragPickerMap(page);
     await page.getByRole('button',{name:'이 위치로 선택'}).click();
    }
    await expect(page.getByLabel('선택한 장소')).toContainText('전주 한옥마을');

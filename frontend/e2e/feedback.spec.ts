@@ -1,3 +1,4 @@
+import {dragPickerMap} from './locationPin';
 import {test, expect, chromium, type Page} from '@playwright/test';
 import {execFileSync, execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -154,8 +155,12 @@ test('no GPS keeps the photo and recording across a refresh until place is chose
   await page.route('**/functions/v1/photon-location', (r) =>
     r.fulfill({json: r.request().postDataJSON().query ? [place] : place}),
   );
+  await page.route('**/functions/v1/kakao-place-search', (r) =>
+    r.fulfill({json: [{id: 'kakao:1', provider: 'kakao', camera_only: true, name: place.name, address: place.address, latitude: place.latitude, longitude: place.longitude}]}),
+  );
   await page.getByRole('textbox', {name: '장소 검색', exact: true}).fill('서울숲');
   await page.getByRole('button', {name: /서울숲.*서울특별시/}).click();
+  await dragPickerMap(page);
   await page.getByRole('button', {name: '이 위치로 선택'}).click();
   await expect
     .poll(async () => (await api.rpc('voice_status', {})).map((r: any) => r.state))

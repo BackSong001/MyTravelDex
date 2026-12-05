@@ -1,5 +1,6 @@
 import {localSupabaseStatus} from '../../scripts/local-supabase.mjs';
 import {expect,type Page} from '@playwright/test';
+import {dragPickerMap} from './locationPin';
 export const status=localSupabaseStatus();
 if(status.API_URL!=='http://127.0.0.1:54321')throw new Error('Only local Supabase is allowed');
 export const headers={apikey:status.SERVICE_ROLE_KEY,Authorization:`Bearer ${status.SERVICE_ROLE_KEY}`,'Content-Type':'application/json',Prefer:'return=representation'};
@@ -11,14 +12,20 @@ export async function admin(path:string,method='GET',body?:unknown){const r=awai
  return result;}
 export const jpeg=Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABLAAEBAAAAAAAAAAAAAAAAAAAABwEBAAAAAAAAAAAAAAAAAAAAABABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAAIAAgMBIgACEQADEQD/2gAMAwEAAhEDEQA/AL+AD//Z','base64');
 
-// shortcut: UI 전용 장소 대역이며 실제 Edge/Geoapify 경계 계약은 backend geocode-vnext 테스트에서 검증한다.
+// shortcut: UI 전용 장소 대역이며 실제 Edge 계약은 backend kakao-search·osm-photon 테스트에서 검증한다.
+// TC-LOCATION-PIN-01: 검색 결과는 카메라만 옮기고, 지도를 끌어 맞춘 중앙 좌표를 확정한다.
 export async function choosePlace(page:Page) {
  const calls:unknown[]=[];
- await page.route('**/functions/v1/photon-location',async route=>{
+ await page.route('**/functions/v1/kakao-place-search',async route=>{
   const body=route.request().postDataJSON();
   if(body.query!=='제주 시청'){await route.fallback();return;}
   calls.push(body);expect(route.request().method()).toBe('POST');
-  await route.fulfill({json:[{id:'N:1',name:'제주 시청',provider:'photon',latitude:33.4996,longitude:126.5312,source:'photon',place_name:'제주 시청',provider_place_id:'N:1',address:'대한민국 제주특별자치도 제주시',attribution:'© OpenStreetMap',country_code:'KR',country_name:'대한민국',region_name:'제주특별자치도',city_name:'제주시'}]});
+  await route.fulfill({json:[{id:'kakao:1',name:'제주 시청',address:'대한민국 제주특별자치도 제주시',provider:'kakao',camera_only:true,latitude:33.4996,longitude:126.5312}]});
+ });
+ await page.route('**/functions/v1/photon-location',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.query!==undefined||Math.abs(body.latitude-33.4996)>0.05){await route.fallback();return;}
+  await route.fulfill({json:{source:'photon',place_name:'제주 시청',address:'대한민국 제주특별자치도 제주시',attribution:'© OpenStreetMap',country_code:'KR',country_name:'대한민국',region_name:'제주특별자치도',city_name:'제주시',latitude:body.latitude,longitude:body.longitude}});
  });
  await expect(page.getByLabel('위도',{exact:true})).toHaveCount(0);
  await expect(page.getByLabel('경도',{exact:true})).toHaveCount(0);
@@ -27,6 +34,7 @@ export async function choosePlace(page:Page) {
  await page.getByLabel('장소 검색',{exact:true}).fill('제주 시청');
  await page.getByRole('button',{name:'장소 찾기',exact:true}).click();
  await page.getByRole('button',{name:'제주 시청 대한민국 제주특별자치도 제주시',exact:true}).click();
+ await dragPickerMap(page);
  await expect(page.getByLabel('선택한 위치',{exact:true})).toContainText('제주 시청');
  await page.getByRole('button',{name:'이 위치로 선택',exact:true}).click();
  await expect(page.getByLabel('선택한 장소',{exact:true})).toContainText('제주 시청');

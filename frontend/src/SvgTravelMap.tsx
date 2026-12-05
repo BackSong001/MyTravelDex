@@ -50,7 +50,7 @@ type Touch={identifier:string|number;pageX:number;pageY:number};
 type Gesture={base:GeoProjection;latest:GeoProjection;points:Point[];last:Point[];ids:string;moved:boolean};
 const maxTapZooms=3;
 const emptyNavigation=():MapNavigation=>({province:null,selected:null,camera:null,detail:false,island:null,tapZoomCount:0,fitScale:null,labelRevealed:false,regionOffset:0,recordOffset:0});
-export default function TravelMap({onCanvasReady,records,covers={},authors={},ownerColors,selectedRecordId,onPhotoOpen,onPhotoGroup,onHome,onSelect,onRegion,onCoordinate,focus,onDraw,fullScreen,navigation,navigationOwner,homeMap=false}:TravelMapProps){
+export default function TravelMap({onCanvasReady,records,covers={},authors={},ownerColors,selectedRecordId,onPhotoOpen,onPhotoGroup,onHome,onSelect,onRegion,onCoordinate,onCenterChange,focus,onDraw,fullScreen,navigation,navigationOwner,homeMap=false}:TravelMapProps){
  const [background,setBackground]=useState<'initial'|'ready'|'failed'|'recovering'>('initial');
  const retryAttempt=useRef(0);
  const failed=background==='failed',fallback=failed||background==='recovering',showOutline=background!=='ready';
@@ -227,8 +227,14 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   </G>
  </>;
  // 공통 Mercator 변환으로 제스처마다 경계 경로를 다시 생성하지 않는다.
- const current=useRef({p,size,onCoordinate,onSelect,entries,reduced});
- current.current={p:camera===live.current.camera?p:current.current.p,size,onCoordinate,onSelect,entries,reduced};
+ const current=useRef({p,size,onCoordinate,onCenterChange,onSelect,entries,reduced});
+ current.current={p:camera===live.current.camera?p:current.current.p,size,onCoordinate,onCenterChange,onSelect,entries,reduced};
+ // FR-LOCATION-PIN-01: 중앙 핀 모드는 사용자가 지도 조작을 마친 뒤의 화면 중심만 알린다.
+ const emitCenter=()=>{
+  const {p,size,onCenterChange}=current.current;if(!onCenterChange)return;
+  const center=p.invert!([size.width/2,size.height/2]);
+  if(center&&center.every(Number.isFinite)&&Math.abs(center[0])<=180&&Math.abs(center[1])<=90)onCenterChange(center[1],center[0]);
+ };
  const gesture=useRef<Gesture|null>(null),position=useRef({x:0,y:0});
  const measurePosition=()=>{
   if(Platform.OS==='web'){
@@ -393,7 +399,8 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   else if(onPhotoGroup)onPhotoGroup(group.records,()=>fitPhotos(group.records));
   else setSummary(group.records.map(r=>r.id));
  };
- const handlers=useRef({updateGesture,choose,activatePhoto,country});handlers.current={updateGesture,choose,activatePhoto,country};
+ const centerOn=(coordinate:Point)=>fly(geoMercator().center(coordinate).scale(current.current.p.scale()).translate([size.width/2,size.height/2]),{onComplete:emitCenter});
+ const handlers=useRef({updateGesture,choose,activatePhoto,country,centerOn,emitCenter});handlers.current={updateGesture,choose,activatePhoto,country,centerOn,emitCenter};
  const responder=useMemo(()=>PanResponder.create({
   onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,
   onPanResponderGrant:e=>{stopAnimation();const point=touch(e.nativeEvent);setPressedPhoto(!hitEvent(point)&&!current.current.reduced&&e.nativeEvent.touches.length===1?[...groupsRef.current].reverse().find(g=>hitPrint(g,point))?.records[0].id??null:null);const touches=[...e.nativeEvent.touches].sort((a,b)=>String(a.identifier).localeCompare(String(b.identifier))),points=touches.map(touch);gesture.current={base:current.current.p,latest:current.current.p,points,last:points,ids:touches.map(t=>t.identifier).join(','),moved:touches.length>1};if(touches.length>1)setMoving(true);},
@@ -409,7 +416,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    handlers.current.updateGesture(touches);
   },
   onPanResponderRelease:e=>{
-   const g=gesture.current;gesture.current=null;flushDrag();setPressedPhoto(null);setMoving(false);if(!g||g.moved)return;
+   const g=gesture.current;gesture.current=null;flushDrag();setPressedPhoto(null);setMoving(false);if(g?.moved)handlers.current.emitCenter();if(!g||g.moved)return;
    if(Platform.OS==='web')measurePosition();
    const tapped=touch(e.nativeEvent.changedTouches?.[0]??e.nativeEvent),event=hitEvent(tapped);
    if(event){e.preventDefault();pinEvents(event.group,eventTouch.current.map);return;}
@@ -419,6 +426,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     handlers.current.activatePhoto(group);return;
    }
    const coordinate=current.current.p.invert!(tapped);if(!coordinate||!coordinate.every(Number.isFinite)||Math.abs(coordinate[0])>180||Math.abs(coordinate[1])>90)return;
+   if(current.current.onCenterChange){handlers.current.centerOn(coordinate as Point);return;}
    if(current.current.onCoordinate){
     const point=tapped,{p,entries,onSelect}=current.current;
     const pin=entries.map(record=>({record,point:p([Number(record.locations.longitude),Number(record.locations.latitude)])!})).filter(x=>x.point).map(x=>({...x,distance:Math.hypot(x.point[0]-point[0],x.point[1]-point[1])})).filter(x=>x.distance<=18).sort((a,b)=>a.distance-b.distance)[0];
@@ -478,7 +486,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    const delta=Math.max(-120,Math.min(120,event.deltaY*unit));
    if(end===undefined){gesture.current=null;stopAnimation();}
    setMoving(true);clearTimeout(end);
-   end=setTimeout(()=>{end=undefined;setMoving(false);},100);
+   end=setTimeout(()=>{end=undefined;setMoving(false);handlers.current.emitCenter();},100);
    if(!frame){
     wheelZoom.current(1.25**(-delta/120),true);
     frame=requestAnimationFrame(flush);
@@ -530,7 +538,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
      <G pointerEvents="none" accessible={false}>{labels.map(label=><G key={label.code}>
      {Math.hypot(label.x-label.anchor[0],label.y-label.anchor[1])>label.fontSize&&<Line x1={label.anchor[0]} y1={label.anchor[1]} x2={label.x} y2={label.y} stroke={c.muted} strokeWidth={.7} opacity={.5}/>}
      {[true,false].map(halo=><SvgText key={String(halo)} testID={halo?undefined:`map-label-${label.code}`} x={label.x} y={label.y-(label.lines.length-1)*(label.fontSize+2)/2+label.fontSize*.35} fontSize={label.fontSize} fontFamily="sans-serif" fontWeight="500" textAnchor="middle" fill={halo?'#FFFFFF':'#7D868B'} stroke={halo?'#FFFFFF':'none'} strokeWidth={halo?3:0} strokeLinejoin="round">{label.lines.map((line,i)=><TSpan key={i} x={label.x} dy={i?label.fontSize+2:0}>{line}</TSpan>)}</SvgText>)}
-    </G>)}</G>{onCoordinate||!fullScreen?<>{entries.map(record=>{const point=p([Number(record.locations.longitude),Number(record.locations.latitude)]);return point?<Circle key={record.id} testID={`map-location-${record.id}`} cx={point[0]} cy={point[1]} r={6} fill={c.primary} stroke="#FFFFFF" strokeWidth={2}/>:null;})}{lat!=null&&lng!=null&&!entries.some(r=>Number(r.locations.latitude)===Number(lat)&&Number(r.locations.longitude)===Number(lng))&&p([Number(lng),Number(lat)])&&<Circle cx={p([Number(lng),Number(lat)])![0]} cy={p([Number(lng),Number(lat)])![1]} r={9} fill={c.primary} stroke="#FFFFFF" strokeWidth={3}/>}</>:null}{photoGroups.map(g=>{
+    </G>)}</G>{onCoordinate||!fullScreen?<>{entries.map(record=>{const point=p([Number(record.locations.longitude),Number(record.locations.latitude)]);return point?<Circle key={record.id} testID={`map-location-${record.id}`} cx={point[0]} cy={point[1]} r={6} fill={c.primary} stroke="#FFFFFF" strokeWidth={2}/>:null;})}{!onCenterChange&&lat!=null&&lng!=null&&!entries.some(r=>Number(r.locations.latitude)===Number(lat)&&Number(r.locations.longitude)===Number(lng))&&p([Number(lng),Number(lat)])&&<Circle cx={p([Number(lng),Number(lat)])![0]} cy={p([Number(lng),Number(lat)])![1]} r={9} fill={c.primary} stroke="#FFFFFF" strokeWidth={3}/>}</>:null}{photoGroups.map(g=>{
      const record=g.records[0],active=g.records.some(r=>r.id===selectedRecordId||summary.includes(r.id));
      const color=ownerColors?.[record.owner_id]??(active?c.focus:c.ink);
      return <PinGroup key={record.id} pointerEvents="none" opacity={g.opacity}
@@ -540,6 +548,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
       <PhotoPrint id={record.id} count={g.records.length} source={covers[record.id]} color={color} thick={active||!!ownerColors?.[record.owner_id]} land={c.map.landDefault}/>
      </PinGroup>;
     })}{destinationPoint&&<G pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></G>}{eventPins.map(({group,x,y})=><EventPin key={group.records[0].id} group={group} x={x} y={y} open={()=>pinEvents(group,eventMap)}/>)}</Svg>
+     {onCenterChange&&<View pointerEvents="none" testID="map-center-pin" style={{position:'absolute',zIndex:2,left:size.width/2-11,top:size.height/2-11,width:22,height:22,borderRadius:11,backgroundColor:c.primary,borderWidth:3,borderColor:'#FFFFFF'}}/>}
 
    </View>
     {mapControls}
