@@ -1,0 +1,20 @@
+[Unit]
+Description=MyTravelDex private voice notes
+Wants=network-online.target
+After=network-online.target ollama.service
+
+[Service]
+DynamicUser=yes
+EnvironmentFile=/etc/traveldex-voice/worker.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -u /opt/traveldex-voice/worker.py
+Restart=always
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

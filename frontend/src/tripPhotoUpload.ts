@@ -69,3 +69,22 @@ export async function uploadTripPhoto(api:TravelApi,guard:Guard,owner:string,rec
   width:pair.main.width,height:pair.main.height,file_size_bytes:objects['original.'+ext]??pair.main.bytes.byteLength};
  }finally{if(restored)cleanupPickedPhotos([restored]);}
 }
+
+export function matchingTripPhoto(photo:any,owner:string,record:string,id:string){
+ const root=owner+'/'+record+'/'+id+'/';
+ return photo?.id===id&&photo.owner_id===owner&&photo.travel_record_id===record&&(
+   ['webp','r2.webp','r2.jpg'].some(ext=>photo.original_path===root+'original.'+ext&&photo.thumbnail_path===root+'thumbnail.'+ext)||
+   ([root+'original.jpg',root+'original.png'].includes(photo.original_path)&&photo.thumbnail_path===root+'thumbnail.jpg'));
+}
+
+export async function registerTripPhoto(api:TravelApi,guard:Guard,owner:string,record:string,p:{id:string;asset:ImagePickerAsset;storedOriginal?:boolean;captured_date:string|null;captured_at:string|null;latitude:number|null;longitude:number|null},order:number){
+ const encoded=await uploadTripPhoto(api,guard,owner,record,p.id,p.asset,p.storedOriginal);
+ try{
+   await guard('photo.register',()=>api.request('/rest/v1/photos','POST',{id:p.id,owner_id:owner,travel_record_id:record,...encoded,
+     display_order:order,captured_date:p.captured_date,captured_at:p.captured_at,exif_latitude:p.latitude,exif_longitude:p.longitude}));
+ }catch(e){
+   if(!(e instanceof ApiError)||e.serverCode!=='23505')throw e;
+   const rows=await guard('photo.verify',()=>api.request('/rest/v1/photos?id=eq.'+p.id+'&select=id,owner_id,travel_record_id,original_path,thumbnail_path'));
+   if(!matchingTripPhoto(rows[0],owner,record,p.id))throw e;
+ }
+}

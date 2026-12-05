@@ -2653,3 +2653,19 @@ osm-test의 OSM 단일 MapLibre 지도·본인 방문색과 Photon 검색/역조
 `a54640f`의 지도 표시 배율과 타일 자료로 복원했다. 강원·경북을 선택하면 도 전체가 보이고 직접 확대하면 시군구 타일을 읽는다. 시·도 이동은 0.75초다.
 
 변경 파일은 `frontend/src/osmMapStyle.ts`, `frontend/src/TileSurface.tsx`, `frontend/src/TileSurface.web.tsx`, `frontend/src/TileSurface.types.ts`, `frontend/src/webAtlas.ts`, `frontend/src/SvgTravelMap.tsx`, `frontend/e2e/map-fixture.ts`, `frontend/e2e/simple-map.spec.ts`, `backend/tests/osm-photon.test.ts`, 삭제한 `frontend/src/data/maps/osm-regional-version.json`, `frontend/public/boundary-tiles/regional-df9954ade84e/`의 59개 XYZ와 `scripts/build-osm-regional-overview.py`, `AGENTS.md`, `docs/REQUIREMENT.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/API_SPEC.md`, `docs/TEST_CASE.md`, `docs/FIGMA_WORKSPACE.md`, `docs/OSM_TEST.md`, `docs/prompts.md`다.
+
+## 2026-11-30 23:31 KST
+
+> Implement the plan.
+>
+> /feedback 현재 커밋푸쉬 안된것도 적용해서 메인에 푸쉬해야한다. refactor
+>
+> 원자료와 참고 이미지는 로컬에 보관
+>
+> /feedback 사용자 스토리는 유저가 사진을 찍고 바로 여행평을 말하면, 자동으로 여행기록이 작성되는거야
+>
+> 기존 11.22초 시험은 Google FLEURS 한국어 화자의 실제 녹음입니다. 공개 원본 https://huggingface.co/datasets/google/fleurs/resolve/main/data/ko_kr/audio/test.tar.gz 안에서 파일명이 정확히 10449970185079774245.wav 인 항목을 쓰세요. 정답 전사 TSV는 https://huggingface.co/datasets/google/fleurs/resolve/main/data/ko_kr/test.tsv 이며 같은 파일명으로 찾을 수 있습니다.
+
+미커밋 R2 용량 보호와 Expo 설정을 기존 refactor와 main에 반영했다. feedback에서는 사진 촬영 직후 녹음·자동 비공개 저장·복구, 캐릭터 의상 저장과 프로필 표시를 구현했다. 50명씩 같은 공개 링크를 여는 시험에서 권한과 사진 바이트를 확인했고 해시 JS 캐시를 적용했다. FLEURS 원본과 브라우저 녹음을 실제 Oracle 모델로 각각 대조했다. 운영 웹·DB의 새 기능 배포 및 Android 빌드는 수행하지 않았다. SSH 접속 정보와 원자료는 이력에서 제외했다.
+
+변경 범위는 backend/supabase 음성·꾸미기 migration과 voice-worker, backend/voice, frontend의 녹음·작성·캐릭터 화면·정적 헤더, 격리 API·Playwright·export 검사와 설정, 환경 예제와 요구사항·운영·수용 문서다. [음성 동작·재현](VOICE_TRAVEL.md) · [공유 부하 검증](R2_PHOTO_STORAGE.md) · [실행 결과](TEST_CASE.md)

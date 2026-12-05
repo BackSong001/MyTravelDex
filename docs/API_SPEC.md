@@ -1,5 +1,13 @@
 # MyTravelDex API 명세서
 
+## 실시간 비공개 음성 기록
+
+웹은 첫 프레임에 `mode: "journal"`을 요청하고 같은 모드의 ready 응답을 확인한다. Qwen의 중간 여행평은 preview, 확정 구절 교정은 polished로 보낸다. sealed.count는 모든 음성 수신·전사 완료를 뜻한다. done 또는 정돈 대기 한도에서 확정 구절만 저장한다.
+
+시험용 `/voice/live`에 연결해 첫 JSON에 `token`, `owner`, `clip`을 보낸다. `ready` 이후 16 kHz PCM16LE 바이너리를 전송한다. 사용 중이면 `busy`와 함께 연결을 닫는다. `partial`·`final`·`polished` 이벤트의 `segment`와 `text`로 해당 구절을 교체한다. `polished.source`는 kiwi 또는 qwen이다. `stop`을 보내면 `done.count`개 확정 구절만 저장한다.
+
+인증된 `voice_live_save(record_key,clip_key,expected_version,review)`는 본인의 비공개 사진 초안을 한 번만 완료한다. 같은 완료 건 재시도는 `complete`, 다른 소유자의 여행은 PT404, 변경된 초안은 PT409다.
+
 ## 지역 여행 혜택
 
 FR-BM-003. 공개 GET /benefits.json에서 선택 필드 round는 공식 모집 차수(양의 정수)다. closedAt과 함께 sourceClosed가 true이면 공식 자료에서 확인한 자동 마감이다. 수동 철회는 자동 해제하지 않는다. 확정 마감·변경은 기존 ID에 적용하고 다음 회차에는 새 ID를 발급한다. 검토 대기 데이터와 키는 이 응답에 포함하지 않는다.
@@ -10,7 +18,15 @@ FR-BM-003. 공개 GET /benefits.json에서 선택 필드 round는 공식 모집 
 
 POST /api/benefit-events는 id, placement(feed/map), kind(impression/click) 세 값만 받아 일별 합계를 증가시킨다. 성공 204, 잘못된 입력 400, 허용되지 않는 웹 출처 403, 미등록 캠페인 404, 처리 장애 503이다. 사용자 인증·정밀 위치·여행기록 식별자를 수집하지 않는다.
 
+## 촬영하고 말로 남기는 여행 · 교수 피드백
+
 FR-MAP-MOTION-01. 손동작은 클라이언트 카메라와 이미 허가받은 사진만 사용한다. 사진 목록·서명·지도 타일의 기존 API와 권한을 적용한다.
+
+voice_submit(clip_key)의 PGRST202는 서버에 접수 함수가 없는 상태다. 클라이언트는 재시도·직접 작성·취소를 제공한다. 접수 가능성이 있는 기록은 voice_cancel 결과와 소유자 초안을 확인한다.
+
+음성 API는 voice_prepare(record_key,clip_key), voice_submit(clip_key), voice_cancel(clip_key), voice_status()를 제공한다. 비공개 travel-voice/<owner>/<record>/<서버 객체 UUID>에 한 번 쓰고 같은 녹음 UUID로 접수한다. 앱은 준비 응답의 불변 경로를 사용한다. 워커는 전용 Bearer로 voice-worker의 claim, finish, sweep를 호출한다. claim은 만료되는 음성 URL과 임대 키를 반환한다. 클라이언트에는 상태와 본인 기록 ID만 반환한다. 캐릭터는 save_companion(kind,hat,bag,color)로 저장하며 social_profile의 companion 필드에서 읽는다.
+
+설치·음성 보관·격리 시험은 [음성 여행 기록](VOICE_TRAVEL.md)을 따른다.
 
 FR-MAP-REGION-01. 기본 지도는 `a54640f`와 같은 정적 지형과 확대 배율별 국내 XYZ를 사용한다. 도 전체를 보기 위한 별도 광역 타일 요청은 0건이다.
 

@@ -14,6 +14,7 @@ export default function PrivacyNotice() {
     <Text accessibilityRole="header" style={styles.heading}>어떤 정보를 왜 쓰나요?</Text>
     <Text style={styles.body}><Text style={{fontWeight:'700'}}>로그인·계정 유지</Text> — Google 로그인으로 받은 계정 식별자, 이메일, 제공된 이름·사진과 여행가봥의 사용자 ID를 이용합니다. 로그인 세션은 기기 또는 브라우저 저장소에 보관합니다.</Text>
     <Text style={styles.body}><Text style={{fontWeight:'700'}}>여행 기록</Text> — 직접 작성한 제목·한줄평·기간·장소와 선택한 사진의 압축본·썸네일을 저장합니다. 선택한 사진에 촬영일·정밀 GPS가 있으면 읽어 날짜와 장소를 제안하며, 사진에 연결된 좌표와 기록의 대표 위치를 보관합니다.</Text>
+    <Text style={styles.body}><Text style={{fontWeight:'700'}}>선택 음성 기록</Text> — ‘찍고 말로 기록’을 선택하면 최대 30초의 음성을 비공개 Supabase 저장소에 임시로 보관합니다. 여행가봥이 운영하는 Oracle Cloud 춘천 서버에서 음성을 받아쓰고 제목과 여행평을 만듭니다. 결과는 내 비공개 여행에 저장됩니다. 녹음은 완료·취소·최종 실패 후 삭제하며, 미처리 녹음은 24시간 뒤 만료되어 정리됩니다. 마이크를 사용하지 않고 직접 작성할 수 있습니다.</Text>
     <Text style={styles.body}><Text style={{fontWeight:'700'}}>위치 찾기</Text> — 검색어 또는 역주소 조회에 필요한 좌표를 서버를 통해 전용 Photon 서비스에 보냅니다. 현재 위치를 누르면 전경 위치 권한을 요청합니다. 위치 권한을 거절해도 장소를 검색하거나 지도에서 직접 선택할 수 있습니다.</Text>
     <Text style={styles.body}><Text style={{fontWeight:'700'}}>커뮤니티·안전</Text> — 프로필 이름·선택한 소개와 사진, 친구·팔로우·차단 관계, 좋아요·저장·댓글·답글·앱 내 알림, 신고 사유와 처리 기록을 기능 제공과 악용 대응에 이용합니다.</Text>
     <Text accessibilityRole="header" style={styles.heading}>누가 볼 수 있나요?</Text>

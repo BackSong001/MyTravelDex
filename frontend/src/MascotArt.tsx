@@ -10,6 +10,9 @@ export const companions = {
   beaver:{name:'여행 비버', fur:'#BB8968', cream:'#F6DBC0'},
 } as const;
 export type Companion = keyof typeof companions;
+export type Outfit = {kind:Companion; hat:'classic'|'none'|'trail'|'cap'; bag:'classic'|'none'|'pack'|'satchel'; color:'classic'|'tide'|'fern'|'berry'};
+export const classic:Outfit={kind:'squirrel',hat:'classic',bag:'classic',color:'classic'};
+export const threads={classic:'#BF644A',tide:'#4B8295',fern:'#69845D',berry:'#A25976'};
 const outline = {stroke:ink, strokeWidth:2.6, strokeLinecap:'round', strokeLinejoin:'round'} as const;
 const width = 216, height = 180;
 
@@ -17,10 +20,10 @@ function Drawing({children}:React.PropsWithChildren) {
   return <Svg width={width} height={height} viewBox="0 0 216 180" accessible={false}>{children}</Svg>;
 }
 
-function TrailHat() {
+function TrailHat({ribbon}:{ribbon:string}) {
   return <G rotation={-6} origin="103,53">
           <Path d="M74 55L80 34Q83 25 94 26Q106 31 116 26Q124 25 129 35L135 52Z" fill="#E1AC59"/>
-          <Path d="M76 45Q103 50 131 42L134 51Q107 60 74 54Z" fill="#BF644A"/>
+          <Path d="M76 45Q103 50 131 42L134 51Q107 60 74 54Z" fill={ribbon}/>
           <Path d="M62 55Q76 51 94 52Q126 53 141 47Q151 45 148 51Q144 62 112 65Q84 67 63 61Q56 58 62 55Z" fill="#F1C975"/>
           <Path d="M84 34Q89 29 96 33" fill="none" stroke="#F6D897" strokeWidth={2}/>
         </G>;
@@ -43,7 +46,7 @@ function MascotFace({kind}:{kind:Companion}) {
     <Path d="M60 96Q68 86 83 91Q90 80 104 80Q120 81 125 91Q140 86 148 97Q150 120 116 125Q79 130 62 112Z" fill={palette.cream} stroke="none"/>
     <Path d="M91 96Q92 84 104 83Q116 84 118 97Q115 102 104 101Q92 102 91 96Z" fill={ink}/>
     <Path d="M105 101L105 108M84 106Q101 119 124 106M69 95L53 92M69 99L51 100M139 93L154 89M140 98L156 97" fill="none"/>
-    <TrailHat/>
+
   </G>;
   if (kind==='beaver') return <G {...outline}>
     <Ellipse cx={69} cy={61} rx={11} ry={10} fill={palette.fur}/><Ellipse cx={138} cy={61} rx={11} ry={10} fill={palette.fur}/>
@@ -65,7 +68,7 @@ function MascotFace({kind}:{kind:Companion}) {
         <Path d="M99 94Q104 91 109 94Q108 99 104 99Q101 98 99 94Z" fill={ink}/>
         <Path d="M104 98L104 101M95 100Q99 107 104 101Q109 106 114 99" fill="none" strokeWidth={2}/>
         <Path d="M101 104L103 108Q106 109 107 104" fill="#FFF9EF" strokeWidth={1.4}/>
-    <TrailHat/>
+
   </G>;
 }
 
@@ -73,13 +76,25 @@ function Eyes() {
   return <G fill={ink}><Ellipse cx={88} cy={81} rx={3.2} ry={4.1}/><Ellipse cx={121} cy={81} rx={3.2} ry={4.1}/></G>;
 }
 
-export function CompanionPortrait({kind}:{kind:Companion}) {
-  return <Svg width={46} height={39} viewBox="44 21 120 112" accessible={false}><MascotFace kind={kind}/><Eyes/></Svg>;
+function Headwear({kind,outfit}:{kind:Companion;outfit:Outfit}){
+ const color=threads[outfit.color];
+ if(outfit.hat==='cap')return <G {...outline}>
+   <Path d="M72 56Q73 29 98 28Q125 27 133 48L135 53Q114 60 72 56Z" fill={color}/>
+   <Path d="M77 53Q107 51 133 48Q148 46 153 52Q148 59 123 58L102 62Z" fill={color}/>
+   <Path d="M101 32Q109 37 112 48" fill="none" stroke="#FFFEF5" strokeWidth={1.6}/>
+ </G>;
+ if(outfit.hat==='trail'||(outfit.hat==='classic'&&(kind==='squirrel'||kind==='otter')))return <G {...outline}><TrailHat ribbon={color}/></G>;
+ return null;
+}
+export function CompanionPortrait({kind,outfit=classic}:{kind:Companion;outfit?:Outfit}) {
+  return <Svg width={46} height={39} viewBox="44 21 120 112" accessible={false}><MascotFace kind={kind}/><Eyes/><Headwear kind={kind} outfit={outfit}/></Svg>;
 }
 
-type Props = {kind:Companion; idle:Animated.Value; wave:Animated.Value; photo:Animated.Value; hop:Animated.Value};
+type Props = {kind:Companion; outfit?:Outfit; idle:Animated.Value; wave:Animated.Value; photo:Animated.Value; hop:Animated.Value};
 
-export default function MascotArt({kind, idle, wave, photo, hop}:Props) {
+export default function MascotArt({kind, outfit=classic, idle, wave, photo, hop}:Props) {
+  const pack=outfit.bag==='pack'||(outfit.bag==='classic'&&kind!=='beaver');
+  const accent=threads[outfit.color];
   const {fur,cream} = companions[kind];
   const breath = idle.interpolate({inputRange:[0,.27,.5,.76,1],outputRange:[0,-1.6,0,-2,0]});
   const blink = idle.interpolate({inputRange:[0,.43,.451,.473,.9,.918,.94,1],outputRange:[1,1,.1,1,1,.1,1,1]});
@@ -108,19 +123,20 @@ export default function MascotArt({kind, idle, wave, photo, hop}:Props) {
         </G></Drawing>
       </Animated.View>
       <View style={StyleSheet.absoluteFill}><Drawing><G {...outline}>
-        {kind!=='beaver' && <>
+        {pack && <>
         {kind==='otter' && <G><Path d="M78 113L71 69Q69 63 64 66L61 68L65 116ZM65 114L58 80Q55 74 50 78L47 82L52 119Z" fill="#AE997C"/></G>}
-        <Path d="M70 102Q54 96 51 114L47 144Q47 152 59 153L83 153L87 110Z" fill={kind==='otter'?'#629B91':'#AD7244'}/>
+        <Path d="M70 102Q54 96 51 114L47 144Q47 152 59 153L83 153L87 110Z" fill={outfit.color==='classic'?(kind==='otter'?'#629B91':'#AD7244'):accent}/>
         <Path d="M50 125L66 127L63 144Q54 148 48 142Z" fill="#DFA455"/>
         <Path d="M62 101L49 94Q43 91 42 96L38 103Q38 107 43 109L65 119" fill="#71937B"/>
         <Ellipse cx={44} cy={101} rx={6} ry={9} rotation={25} origin="44,101" fill="#A9B69A"/>
         <Path d="M41 104Q40 95 46 98Q49 101 44 104" fill="none" strokeWidth={1.5}/></>}
         <Path d="M71 103Q80 93 103 98Q129 95 140 116Q146 131 138 149L141 156Q147 166 128 165Q119 166 118 156Q106 160 91 155Q91 165 78 165Q65 165 70 155L74 146Q65 130 71 103Z" fill={fur}/>
         <Path d="M86 145Q83 120 101 118Q121 115 126 147Q111 155 90 150Z" fill={cream} stroke="none"/>
-        {kind!=='beaver' && <Path d="M75 107Q70 119 76 129M131 108L134 119" fill="none" stroke="#845736" strokeWidth={5}/>}
+        {pack && <Path d="M75 107Q70 119 76 129M131 108L134 119" fill="none" stroke="#845736" strokeWidth={5}/>}
+        {outfit.bag==='satchel'&&<G {...outline}><Path d="M75 103L135 145" fill="none" stroke={accent} strokeWidth={5}/><Rect x={118} y={132} width={29} height={23} rx={5} fill={accent}/><Path d="M119 136Q132 150 146 136" fill="none"/><Circle cx={133} cy={142} r={2} fill="#FFEDC8"/></G>}
         <Path d="M77 109Q81 133 99 142Q121 133 129 108" fill="none" strokeWidth={2}/>
       </G></Drawing></View>
-      <View testID="mascot-face" style={StyleSheet.absoluteFill}><Drawing><MascotFace kind={kind}/></Drawing></View>
+      <View testID="mascot-face" style={StyleSheet.absoluteFill}><Drawing><MascotFace kind={kind}/><Headwear kind={kind} outfit={outfit}/></Drawing></View>
       <Animated.View style={{position:'absolute',left:82,top:74,width:45,height:13,transform:[{scaleY:blink}]}}>
         <Svg width={45} height={13} viewBox="82 74 45 13" accessible={false}><Eyes/></Svg>
       </Animated.View>
@@ -132,7 +148,7 @@ export default function MascotArt({kind, idle, wave, photo, hop}:Props) {
       </Drawing></Animated.View>
       <Animated.View testID="squirrel-camera" style={[StyleSheet.absoluteFill,{transform:[{translateX:aim},{translateY:lens}]}]}>
         <Drawing><G {...outline}>
-          <Path d="M85 131L90 130L92 125L104 125L108 130L121 130Q125 130 125 134L124 147Q124 150 120 150L88 150Q83 150 83 146L83 135Q83 132 85 131Z" fill="#627971"/>
+          <Path d="M85 131L90 130L92 125L104 125L108 130L121 130Q125 130 125 134L124 147Q124 150 120 150L88 150Q83 150 83 146L83 135Q83 132 85 131Z" fill={outfit.color==='classic'?'#627971':accent}/>
           <Circle cx={105} cy={139} r={7.5} fill="#F0D9A9"/><Circle cx={105} cy={139} r={4} fill="#537072" strokeWidth={1.5}/>
           <Rect x={114} y={133} width={6} height={3} rx={1} fill="#F4D794" stroke="none"/>
           <Path d="M76 124Q78 119 83 122L92 129Q96 135 89 138Q83 140 77 135" fill={fur}/>
@@ -143,4 +159,14 @@ export default function MascotArt({kind, idle, wave, photo, hop}:Props) {
       </Drawing></Animated.View>
     </Animated.View>
   </View>;
+}
+
+
+// 프로필에는 같은 원화와 장비를 정지 상태로 축소해 표시한다.
+export function OutfitBadge({outfit}:{outfit:Outfit}) {
+ const pose=React.useMemo(()=>new Animated.Value(0),[]);
+ return <View accessibilityLabel={companions[outfit.kind].name} style={{width:86,height:72,overflow:'hidden'}}>
+   <View style={{width:216,height:180,marginLeft:-65,marginTop:-54,transform:[{scale:.4}]}}>
+     <MascotArt kind={outfit.kind} outfit={outfit} idle={pose} wave={pose} photo={pose} hop={pose}/>
+   </View></View>;
 }

@@ -7,16 +7,17 @@ import Text from './FontText';
 import TravelSheet from './TravelSheet';
 import {useThemeColors} from './ThemeContext';
 import {JournalIcon} from './Journal';
-import MascotArt, {companions, CompanionPortrait, type Companion} from './MascotArt';
+import MascotArt, {companions, CompanionPortrait, OutfitBadge, classic, threads, type Outfit, type Companion} from './MascotArt';
+import type {TravelApi} from './api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {guestCompanionKey, readCompanion} from './companionPreference';
 
 type Trick = 'wave' | 'photo' | 'hop';
 const ink = '#48382D';
 
-const preferenceKey = 'home.mascot';
 const choices = Object.keys(companions) as Companion[];
 
-export default function TravelMascot({compact=false}:{compact?:boolean}={}) {
+export default function TravelMascot({compact=false,owner,api}:{compact?:boolean;owner?:string;api?:TravelApi}={}) {
   const [open,setOpen]=useState(false),c=useThemeColors();
   const reduced = useReducedMotion();
   const [motion] = useState(() => ({idle:new Animated.Value(0), wave:new Animated.Value(0), photo:new Animated.Value(0), hop:new Animated.Value(0)}));
@@ -24,21 +25,33 @@ export default function TravelMascot({compact=false}:{compact?:boolean}={}) {
   const playing = useRef<Animated.CompositeAnimation | null>(null);
   const [reaction,setReaction] = useState<Trick | null>(null);
 
-  const [companion,setCompanion] = useState<Companion>('squirrel');
-  const picked = useRef(false);
+  const [saved,setSaved]=useState<Outfit>(classic),[outfit,setOutfit]=useState<Outfit>(classic);
+  const [saving,setSaving]=useState(false),[ready,setReady]=useState(!owner),[issue,setIssue]=useState(''),[attempt,retry]=useState(0);
+  const companion=outfit.kind, picked=useRef(false),editing=useRef(false),savingRef=useRef(false),alive=useRef(true);
+  const saveVersion=useRef(0);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   useEffect(() => {
-    let active = true;
-    AsyncStorage.getItem(preferenceKey).then(saved=>{
-      if(saved==='cheeky')saved='beaver';
-      if (active && !picked.current && choices.some(id=>id===saved)) setCompanion(saved as Companion);
-    }).catch(()=>{});
-    return () => {active=false;};
-  },[]);
-
+    let active=true;
+    const version=saveVersion.current;
+    const load=async()=>{
+      const next=await readCompanion(owner,api);
+      if(!active||version!==saveVersion.current)return;
+      setSaved(next);if(!editing.current&&!picked.current)setOutfit(next);
+      setReady(true);setIssue('');
+    };
+    void load().catch(()=>{if(active&&version===saveVersion.current)setIssue(t('동행 설정을 불러오지 못했어요.'));});
+    return()=>{active=false;};
+  },[owner,api,attempt]);
+  function change<K extends keyof Outfit>(key:K,value:Outfit[K]){
+    editing.current=true;setOutfit(last=>({...last,[key]:value}));
+  }
   function choose(next:Companion) {
-    picked.current = true;
-    setCompanion(next);
-    void AsyncStorage.setItem(preferenceKey,next).catch(()=>{});
+    change('kind',next);
+    if(!owner){
+      saveVersion.current++;
+      picked.current=true;setSaved(last=>({...last,kind:next}));
+      void AsyncStorage.setItem(guestCompanionKey,next).catch(()=>{});
+    }
     if (next===companion) return;
     playing.current?.stop();
     wave.setValue(0);
@@ -80,12 +93,25 @@ export default function TravelMascot({compact=false}:{compact?:boolean}={}) {
   const caption = reaction==='photo' ? t('찰칵! 렌즈를 봐요.') : reaction==='hop' ? t('폴짝! 출발할 준비 됐어요.') :
     reaction==='wave' ? t('반가워요, 여행자님!') : t(companions[companion].name);
 
+  const options = {
+    hat:{classic:'기본 모자',trail:'여행 모자',cap:'볼캡',none:'모자 벗기'},
+    bag:{classic:'기본 가방',pack:'배낭',satchel:'크로스백',none:'가방 벗기'},
+    color:{classic:'노을',tide:'바다',fern:'숲',berry:'산딸기'}
+  } as const;
+  function close(){if(savingRef.current)return;editing.current=false;setOutfit(saved);setOpen(false);}
+  async function save(){
+    if(!api||!owner||savingRef.current)return;
+    savingRef.current=true;setSaving(true);setIssue('');
+    try{const confirmed=await api.rpc('save_companion',outfit);if(alive.current){saveVersion.current++;editing.current=false;setSaved(confirmed);setOutfit(confirmed);setOpen(false);}}
+    catch{if(alive.current)setIssue(t('꾸미기를 저장하지 못했어요. 다시 시도해 주세요.'));}
+    finally{savingRef.current=false;if(alive.current)setSaving(false);}
+  }
   const stage=<View>
     <View testID="mascot-stage" style={styles.card}>
       <Pressable testID="travel-squirrel" accessibilityRole="button" accessibilityLabel={t(companions[companion].name)+t('에게 인사하기')}
         accessibilityHint={t("누르면 손을 흔들어요")}
         onPress={() => play('wave')} style={styles.stage}>
-        <MascotArt kind={companion} idle={idle} wave={wave} photo={photo} hop={hop}/>
+        <MascotArt outfit={outfit} kind={companion} idle={idle} wave={wave} photo={photo} hop={hop}/>
         <Text accessibilityLiveRegion="polite" style={styles.caption}>{caption}</Text>
       </Pressable>
       <View style={styles.controls}>
@@ -105,20 +131,32 @@ export default function TravelMascot({compact=false}:{compact?:boolean}={}) {
         {choices.map(id=>{
           const selected = id===companion;
           return <Pressable key={id} accessibilityRole="button" accessibilityLabel={t(companions[id].name)+t(" 선택")}
-            accessibilityState={{selected}} onPress={()=>choose(id)} style={styles.choice}>
+            disabled={saving} accessibilityState={{selected}} onPress={()=>choose(id)} style={styles.choice}>
             <View style={[styles.portrait,selected&&styles.activePortrait]}><CompanionPortrait kind={id}/></View>
             <Text style={[styles.choiceName,selected&&styles.activeName]}>{t(companions[id].name)}</Text>
           </Pressable>;
         })}
       </View>
+      {!!owner&&<View style={{padding:16,gap:10}}>
+        {(['hat','bag','color'] as const).map(key=><View key={key}><Text style={styles.controlText}>{t({hat:'모자',bag:'가방',color:'포인트 색상'}[key])}</Text>
+          <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{Object.entries(options[key]).map(([v,label])=><Pressable
+            key={v} accessibilityRole="button" aria-pressed={outfit[key]===v} accessibilityState={{selected:outfit[key]===v}} disabled={saving} onPress={()=>change(key,v as Outfit[typeof key])}
+            style={[styles.control,{paddingHorizontal:10,borderColor:outfit[key]===v?ink:'#DFDDD8'}]}>
+            {key==='color'&&<View style={{width:12,height:12,borderRadius:6,backgroundColor:threads[v as Outfit['color']]}}/>}
+            <Text style={styles.controlText}>{t(label)}</Text></Pressable>)}</View></View>)}
+        {!!issue&&<Text accessibilityRole="alert" style={styles.controlText}>{issue}</Text>}
+        {!ready&&!!issue&&<Pressable accessibilityRole="button" onPress={()=>retry(x=>x+1)} style={styles.control}><Text>{t('다시 불러오기')}</Text></Pressable>}
+        <Pressable accessibilityRole="button" disabled={saving||!ready} onPress={()=>void save()} style={[styles.control,{backgroundColor:ink}]}>
+          <Text style={{color:'white',fontWeight:'700'}}>{t('동행 꾸미기 저장')}</Text></Pressable>
+      </View>}
     </View>
   </View>;
   if(!compact)return stage;
   return <><Pressable accessibilityRole="button" accessibilityLabel={t('나의 여행 동행')} onPress={()=>setOpen(true)} style={{minHeight:68,flexDirection:'row',alignItems:'center',gap:14}}>
-    <View style={{width:52,height:52}}><CompanionPortrait kind={companion}/></View>
-    <View style={{flex:1}}><Text style={{color:c.ink,fontSize:17,fontWeight:'700'}}>{t(companions[companion].name)}</Text><Text style={{color:c.muted,fontSize:13}}>{t('나의 여행 동행')}</Text></View>
+    <View>{owner?(ready&&<OutfitBadge outfit={saved}/>):<CompanionPortrait kind={companion}/>}</View>
+    <View style={{flex:1}}>{ready&&<Text style={{color:c.ink,fontSize:17,fontWeight:'700'}}>{t(companions[owner?saved.kind:companion].name)}</Text>}<Text style={{color:c.muted,fontSize:13}}>{t('나의 여행 동행')}</Text></View>
     <JournalIcon name="next" size={17}/>
-  </Pressable>{open&&<TravelSheet title={t('나의 여행 동행')} onClose={()=>setOpen(false)}><ScrollView>{stage}</ScrollView></TravelSheet>}</>;
+  </Pressable>{open&&<TravelSheet title={t('나의 여행 동행')} onClose={close}><ScrollView>{stage}</ScrollView></TravelSheet>}</>;
 }
 
 const styles = StyleSheet.create({

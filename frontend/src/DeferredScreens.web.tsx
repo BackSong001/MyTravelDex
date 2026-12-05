@@ -13,3 +13,5 @@ export const SocialFeed=deferred(()=>import('./SocialSpace'));
 export const SocialAccount=deferred(async()=>({default:(await import('./SocialSpace')).SocialAccount}));
 
 export const SocialOverlay=deferred(async()=>({default:(await import('./SocialSpace')).SocialOverlay}));
+
+export const VoiceComposer=deferred(()=>import('./voice/VoiceComposer'));

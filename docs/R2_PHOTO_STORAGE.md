@@ -19,3 +19,24 @@
 사진이 가득 차면 두 업로드 함수는 HTTP 507과 `PHOTO_STORAGE_FULL`을 돌려준다. 기존 사진을 열거나 삭제할 수 있다. 구버전의 Supabase 직접 업로드는 R2 모드에서 새 사진을 만들 수 없고 기존에 일부 파일이 있는 사진은 같은 저장소에서 마저 올릴 수 있다. 프로필 이미지는 자격 확인 뒤 최대 300초짜리 URL로 제공한다.
 
 운영 초기화는 배포 migration과 분리한다. 연결된 프로젝트와 전용 버킷을 확인하고 대상 계정·두 Supabase 버킷·R2 실파일을 조회한다. 소유 계정과 종속 기록·정리 대기열을 지운 뒤 각각 다시 세어 확인한다. 행정 경계·스키마·인증 제공자 설정은 초기화 대상 밖이다. 운영 버킷에 파일을 쓰는 앱 경로는 두 Edge 업로더로 제한한다.
+
+## 같은 공개 링크의 동시 열람 시험
+
+R2가 사진 바이트를 전달해도 방문자는 Supabase에서 여행과 공개 사진 목록을 읽고 접근 권한 검사를 거쳐 서명 URL을 받는다. 저장 공간과 조회 처리량을 각각 측정한다. 앱이 예약하는 여행·프로필 사진 한도는 9,000,000,000바이트다. R2 Standard 무료 저장량은 계정의 월별 GB-month로 계산하며 읽기·쓰기 횟수도 별도 집계된다. [Cloudflare 공식 요금](https://developers.cloudflare.com/r2/pricing/)
+
+`frontend/e2e/share-load.spec.ts`는 격리 Supabase 55321에 시험 계정과 사진 3장짜리 공개 여행을 만든다. 공급자마다 처음·반복 50명씩 동시에 실제 여행·사진·서명 HTTP를 호출하고 대표 JPEG 바이트가 일치하는지 확인한다. 새 Chromium 모바일 컨텍스트에서는 같은 공개 링크를 열고 9 Mbps 수신·2 Mbps 송신·85 ms 지연에서 첫 사진이 가시 영역에 들어와 디코딩되는 시간도 잰다. 비공개 전환 또는 상대 차단 이후 새 서명 거절을 확인한다. 이미 발급된 URL은 원래 만료 시각까지 유효할 수 있다.
+
+재현에는 시험용 로컬 Edge와 S3가 필요하다. 실제 Cloudflare 계정 자격증명을 사용하지 않는다.
+
+1. 시험 환경에서 `R2_ACCOUNT_ID`를 0을 32번 반복한 문자열, `R2_BUCKET`을 `feedback-test`로 설정하고 전용 임시 access key/secret을 준비한다. 같은 값을 격리 Edge의 환경 파일에 등록해 `photo-url`을 로컬 실행한다.
+2. 루프백 55881 포트에 S3 호환 시험 저장소를 연다. 검증한 서버는 SeaweedFS 4.56이다. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`에 같은 시험 값, `S3_BUCKET`에 `feedback-test`를 주고 `weed mini -dir=/tmp/travel-share-s3 -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3.port=55881 -volume.max=12 -admin.ui=false`로 실행한다. 사진 준비·정리에 사용할 Python에는 boto3가 필요하다.
+3. 격리 웹앱을 열고 저장소 루트에서 아래 명령을 실행한다. 시험 중 격리 DB의 신규 사진 저장소 선택을 잠시 바꾸므로 이 시간에 같은 DB의 업로드 시험을 동시에 실행하지 않는다. 종료 시 원래 값을 복구한다.
+
+```bash
+FEEDBACK_WEB_URL=http://localhost:8003 SHARE_LOAD_LOCAL=1 SHARE_S3_PYTHON=python3 \
+  npx playwright test -c playwright.sns.config.ts share-load.spec.ts
+```
+
+해시 파일명으로 export된 웹 JavaScript에는 1년 immutable 응답을 적용해 재방문 전송량을 줄인다. 여행·사진 읽기와 서명은 각 방문자의 현재 권한으로 처리한다.
+
+서명 검증, DB·Storage·사진 읽기는 실제 HTTP다. R2 호스트 연결만 해당 로컬 S3로 보내므로 Cloudflare의 실사용 지연이나 운영 최대 트래픽은 이 수치와 별개다. 배포 파일 압축 여부와 캐시 상태도 첫 사진 시간과 함께 기록한다.
