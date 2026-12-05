@@ -38,7 +38,7 @@ FR-MAP-ARCHIVE-01. 전국·주변국 경계 자료는 앱에 포함하고 줌 8�
 
 FR-ARCHIVE-TILES-02. 연월·지역 집계는 기존 목록 응답으로 계산한다. 선택한 본인 완료 기록의 가시성은 기존 travel_records PATCH의 public 또는 private를 사용하고 삭제는 delete_travel_record로 처리한다. 각 대상의 서버 상태를 확인해 이미 반영된 변경은 재시도에서 제외한다.
 
-FR-FIGMA-WORKSPACE-02는 기존 기록·공개 프로필·사진·작성 API를 재사용한다. 도감 월 필터와 지도 핀 선택은 현재 열람 가능한 데이터로 계산한다. [화면별 계약](FIGMA_WORKSPACE.md)
+FR-FIGMA-WORKSPACE-02는 기존 기록·공개 프로필·사진·작성 API를 재사용한다. 게스트 홈은 `GET /rest/v1/travel_records?status=eq.complete&visibility=eq.public&order=created_at.desc,id.desc&limit=6`과 `public_photos` 일괄 조회로 최근 사진 최대 6장을 읽고, 로그인 홈은 기존 본인 완료 기록과 `photos` 일괄 조회를 재사용한다. 도감 월 필터와 지도 핀 선택은 현재 열람 가능한 데이터로 계산한다. [화면별 계약](FIGMA_WORKSPACE.md)
 
 FR-WORKSPACE-01. 홈은 본인 세션으로 `HEAD /rest/v1/travel_records?owner_id=eq.{owner}&status=eq.draft&select=id&limit=1`에 `Prefer: count=exact`를 보낸다. 기존 RLS가 허용한 행의 개수는 응답 `Content-Range`의 정수 합계로 읽는다. 헤더 누락·잘못된 값과 응답 오류는 재시도 가능한 화면 상태로 전달한다. 게스트는 초안을 요청하지 않는다.
 

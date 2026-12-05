@@ -32,7 +32,7 @@ FR-BM-003에 따라 운영자는 자료가 모호한 회차를 검토한다. 자
 
 지도 경계는 `main`의 OSM 시도·세계 원본과 배율별 표시를 따른다. 사진 핀의 지역 확대·도감 보기 전환은 [FR-MAP-ARCHIVE-01](docs/FIGMA_WORKSPACE.md)을 따른다.
 
-현재 앱 Figma 구현은 [FR-FIGMA-WORKSPACE-02](docs/FIGMA_WORKSPACE.md)와 t19c의 전체 화면 보드 40:56001 및 최신 지도 보드 65:8을 따른다. 웹 검증은 격리 Local 55321에서 수행한다.
+현재 앱 Figma 구현은 [FR-FIGMA-WORKSPACE-02](docs/FIGMA_WORKSPACE.md)와 t19c의 전체 화면 보드 40:56001 및 최신 지도 보드 65:8을 따르며, 홈은 여행 동행 캐릭터 스테이지를 상단 메인에 두고 최근 업로드 사진은 소형 타일(최대 6장)로 표시한다. 웹 검증은 격리 Local 55321에서 수행한다.
 
 게스트 탐색·도감 도구·키보드 탭·홈 초안 집계는 [FR-WORKSPACE-01](docs/REQUIREMENT.md)을 따른다. 홈 요약과 초안 복구 목록의 요청을 구분한다.
 

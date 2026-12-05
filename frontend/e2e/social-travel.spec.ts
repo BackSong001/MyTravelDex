@@ -117,8 +117,9 @@ test('TC-SNS-001 five tabs, dashboard, regional stamps and map compose preserve 
  const previousBadges=await viewer.api.rpc('badge_inventory',{}),badgeRequests:string[]=[];
  page.on('request',request=>{const path=new URL(request.url()).pathname;if(/\/rpc\/(badge_inventory|draw_badge|set_representative_badge)$/.test(path))badgeRequests.push(path);});
  await login(page);for(const name of ['홈','피드','지도','도감','My'])await expect(page.getByRole('tab',{name,exact:true})).toBeVisible();
+ await expect(page.getByTestId('travel-squirrel')).toBeVisible();
  const companion=page.getByRole('button',{name:'나의 여행 동행',exact:true});
- await companion.click();await expect(page.getByTestId('travel-squirrel')).toBeVisible();
+ await companion.click();await expect(page.getByRole('dialog').getByTestId('travel-squirrel')).toBeVisible();
  await page.getByRole('dialog').getByRole('button',{name:'닫기',exact:true}).click();
  await expect(companion).toBeFocused();
  await page.getByRole('button',{name:'지역 스탬프 보기',exact:true}).click();
@@ -579,10 +580,8 @@ test('TC-ALBUM-13 map waits for its atlas, searches guest regions and focuses si
 });
 
 test('studio appends five images, confirms date and city, then publishes to the public feed',async({page})=>{
- await login(page);await page.getByRole('button',{name:'나의 여행 동행',exact:true}).click();
+ await login(page);
  await page.getByTestId('travel-squirrel').click();await expect(page.getByText('반가워요, 여행자님!')).toBeVisible();
- await page.getByRole('dialog').getByRole('button',{name:'닫기',exact:true}).click();
- await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.getByRole('button',{name:'새 여행 기록',exact:true}).click();
  const add=async(n:number,second:boolean)=>{
   const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'사진 목록',exact:true}).click();
@@ -1559,18 +1558,34 @@ test('TC-WORKSPACE-01 archive searches stay with completed trips and the current
  await expect(shelf.getByTestId('album-record-'+privateRecord.id)).toBeVisible();
 });
 
-test('TC-FIGMA-WORKSPACE-02 personal cover, month and sheet return on the real workspace',async({page})=>{
+test('TC-FIGMA-WORKSPACE-02 character hero, recent photo tiles, month and sheet return on the real workspace',async({page})=>{
+ await record(viewer,'강릉 산책','private',3);
+ const latest=await record(viewer,'속초 바다','private',4);
  await login(page);
- const cover=page.getByTestId('dashboard-cover');
- await expect(cover).toContainText(ownRecord.title);
- await cover.click();
- await expect(page.getByRole('heading',{name:ownRecord.title})).toBeVisible();
+ await expect(page.getByTestId('mascot-stage')).toBeVisible();
+ await expect(page.getByTestId('travel-squirrel')).toBeVisible();
+ const grid=page.getByTestId('dashboard-recent-photos');
+ const tiles=grid.locator('[data-testid^="dashboard-photo-"]');
+ await expect(tiles).toHaveCount(6);
+ await expect(grid.getByRole('button',{name:'속초 바다 사진 1',exact:true})).toBeVisible();
+ await expect(grid.getByRole('button',{name:'속초 바다 사진 4',exact:true})).toBeVisible();
+ await expect(grid.getByRole('button',{name:'강릉 산책 사진 1',exact:true})).toBeVisible();
+ await expect(grid.getByRole('button',{name:'강릉 산책 사진 2',exact:true})).toBeVisible();
+ await expect(grid.getByRole('button',{name:'강릉 산책 사진 3',exact:true})).toHaveCount(0);
+ const firstBox=(await tiles.nth(0).boundingBox())!,thirdBox=(await tiles.nth(2).boundingBox())!,fourthBox=(await tiles.nth(3).boundingBox())!;
+ expect(Math.abs(firstBox.width-firstBox.height)).toBeLessThanOrEqual(1);
+ expect(firstBox.width).toBeGreaterThanOrEqual(96);
+ expect(Math.abs(firstBox.y-thirdBox.y)).toBeLessThanOrEqual(1);
+ expect(fourthBox.y).toBeGreaterThan(firstBox.y+firstBox.height);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await grid.getByRole('button',{name:'속초 바다 사진 2',exact:true}).click();
+ await expect(page.getByRole('heading',{name:latest.title})).toBeVisible();
  await page.getByRole('button',{name:'목록으로',exact:true}).click();
  const draw=page.getByRole('button',{name:'어디로 가봥?',exact:true});
  await draw.click();
  const sheet=page.getByTestId('travel-sheet');
  await expect(sheet).toContainText('어디로 가봥?');
- await expect(cover).toBeAttached();
+ await expect(grid).toBeAttached();
  await page.keyboard.press('Escape');
  await expect(sheet).toHaveCount(0);await expect(draw).toBeFocused();
  await page.getByRole('tab',{name:'도감',exact:true}).click();

@@ -6,7 +6,6 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.goto('/');
     await page.getByRole('button', {name:'대한민국 지도 둘러보기'}).click();
     await page.getByRole('tab', {name:'홈', exact:true}).click();
-    await page.getByRole('button', {name:'나의 여행 동행',exact:true}).click();
     const squirrel = page.getByTestId('travel-squirrel');
     await squirrel.click();
     await expect(page.getByText('반가워요, 여행자님!')).toBeVisible();
@@ -48,7 +47,6 @@ test('white mascot stage switches between all four sketches and remembers the co
     await page.goto('/');
     await page.getByRole('button', {name:'대한민국 지도 둘러보기'}).click();
     await page.getByRole('tab', {name:'홈', exact:true}).click();
-    await page.getByRole('button', {name:'나의 여행 동행',exact:true}).click();
   }
   await enterHome();
   await expect(page.getByTestId('mascot-stage')).toHaveCSS('background-color','rgb(255, 255, 255)');
@@ -88,7 +86,7 @@ test('home waits for its entrance and map waits for its rendered atlas, includin
   const home = page.getByRole('tab',{name:'홈',exact:true});
   await home.click();
   await expect(page.getByLabel('홈 준비 중',{exact:true})).toBeVisible();
-  await expect(page.getByLabel('나의 여행 동행',{exact:true})).toBeAttached();
+  await expect(page.getByTestId('mascot-stage')).toBeAttached();
   await page.clock.runFor(800);
   try{
     await page.getByRole('tab',{name:'지도',exact:true}).click();
