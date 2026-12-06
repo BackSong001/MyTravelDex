@@ -2,7 +2,7 @@
 
 ## 수동 위치 지도 핀 확정
 
-FR-LOCATION-PIN-01에 따라 카카오 로컬 검색은 `kakao-place-search`로 지도 카메라 이동에만 쓴다. 카카오 응답의 이름·주소·좌표·ID를 DB·캐시·입력칸에 넣지 않는다. 확정은 사용자가 움직인 지도 중심과 직접 입력 또는 OSM·로컬 경계 기본값 제목만 `source='manual'`로 저장한다. `KAKAO_REST_API_KEY`는 Supabase 서버 Secret이며 클라이언트에 노출하지 않는다.
+FR-LOCATION-PIN-01에 따라 카카오 로컬 검색은 `kakao-place-search`로 지도 카메라 이동에만 쓴다. 카카오 응답의 이름·주소·ID를 DB·캐시·입력칸에 넣지 않는다. 검색 이동 후 현재 또는 미세 조정한 지도 중심과 직접 입력 또는 OSM·로컬 경계 기본값 제목만 `source='manual'`로 저장한다. `KAKAO_REST_API_KEY`는 Supabase 서버 Secret이며 클라이언트에 노출하지 않는다.
 
 ## 실시간 비공개 음성 기록
 

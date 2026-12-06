@@ -54,23 +54,23 @@ test('Korean composition, delayed suggestions and explicit search keep the lates
  release();await (await completed).finished();await page.clock.runFor(64);
  await expect(suggestion).toBeVisible();expect(queries).toEqual(['서울역','여수엑스포엳']);
  await page.clock.resume();
- // TC-LOCATION-PIN-01: 검색 결과는 카메라만 옮긴다. 지도를 움직이기 전에는 확정할 수 없다.
+ // TC-LOCATION-PIN-01: 검색 결과 선택 시 지도가 이동하며 바로 확정할 수 있고, 끌기로 미세 조정도 가능하다.
  await suggestion.click();
  const confirm=page.getByRole('button',{name:'이 위치로 선택'});
  await expect(page.getByTestId('map-center-pin')).toBeVisible();
- await expect(confirm).toBeDisabled();
- await page.waitForTimeout(400);expect(reverse).toEqual([]);
+ await expect(confirm).toBeEnabled();
+ await expect(page.getByLabel('선택한 위치')).toContainText('덕충동');
  const box=(await page.getByTestId('svg-map-canvas').boundingBox())!;
  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();
  await page.mouse.move(box.x+box.width/2+40,box.y+box.height/2+25,{steps:8});await page.mouse.up();
  await expect(confirm).toBeEnabled();
- await expect(page.getByLabel('선택한 위치')).toContainText('덕충동');
- expect(reverse).toHaveLength(1);
- expect(Math.abs(reverse[0].latitude-34.7)+Math.abs(reverse[0].longitude-127.7)).toBeGreaterThan(1e-6);
+ await expect.poll(()=>reverse.length).toBe(2);
+ const latest=reverse.at(-1)!;
+ expect(Math.abs(latest.latitude-34.7)+Math.abs(latest.longitude-127.7)).toBeGreaterThan(1e-6);
  await confirm.click();
  const confirmed=await page.evaluate(()=>(window as any).confirmed);
  // 기본 제목은 자체 OSM 역조회 이름이고, 카카오 이름·주소·ID는 확정 객체에 없다.
- expect(confirmed).toEqual({latitude:reverse[0].latitude,longitude:reverse[0].longitude,source:'manual',place_name:'덕충동',provider_place_id:null,
+ expect(confirmed).toEqual({latitude:latest.latitude,longitude:latest.longitude,source:'manual',place_name:'덕충동',provider_place_id:null,
   address:'대한민국 전라남도 여수시 덕충동',attribution:'© OpenStreetMap',country_code:'KR',country_name:'대한민국',region_name:'전라남도',city_name:'여수시'});
  expect(JSON.stringify(confirmed)).not.toContain('여수엑스포역');
  expect(JSON.stringify(confirmed)).not.toContain('망양로');
@@ -98,7 +98,8 @@ test('TC-LOCATION-PIN-01 typed place titles win over the OSM default and map tap
  await page.getByRole('button',{name:'장소 찾기'}).click();
  await page.getByRole('button',{name:'사상 위스키바 부산 사상구 사상로 1'}).click();
  const confirm=page.getByRole('button',{name:'이 위치로 선택'});
- await expect(confirm).toBeDisabled();
+ await expect(confirm).toBeEnabled();
+ await expect(page.getByLabel('선택한 위치')).toContainText('사상구');
  const canvas=page.getByTestId('svg-map-canvas'),box=(await canvas.boundingBox())!;
  await canvas.click({position:{x:box.width/2+20,y:box.height/2+10}});
  await expect(confirm).toBeEnabled();

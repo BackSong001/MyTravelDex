@@ -74,7 +74,7 @@ test('위치 후보는 지도에서 비교하고 취소하면 기존 부모 위�
  await expect(picker.getByRole('button',{name:`${other.name} ${other.address}`,exact:true})).toBeVisible();
  await picker.getByRole('button',{name:`${place.name} ${place.address}`,exact:true}).click();
  await expect(picker.getByTestId('map-center-pin')).toBeInViewport();
- await expect(picker.getByRole('button',{name:'이 위치로 선택',exact:true})).toBeDisabled();
+ await expect(picker.getByRole('button',{name:'이 위치로 선택',exact:true})).toBeEnabled();
  await dragPickerMap(page,picker);
  await expect(picker.getByLabel('선택한 위치',{exact:true})).toContainText(place.address);
  await expect(picker.getByRole('button',{name:'이 위치로 선택',exact:true})).toBeEnabled();
@@ -203,7 +203,7 @@ test('검색 결과 선택은 결과 핀을 그리지 않고 지도 중앙 핀 �
  await expect(map.getByTestId('map-center-pin')).toBeInViewport();
  await expect(map.getByRole('button',{name:/모아 보기/})).toHaveCount(0);
  await expect(map.getByTestId(`map-location-${other.id}`)).toHaveCount(0);
- await expect(picker.getByRole('button',{name:'이 위치로 선택',exact:true})).toBeDisabled();
+ await expect(picker.getByRole('button',{name:'이 위치로 선택',exact:true})).toBeEnabled();
 });
 
 

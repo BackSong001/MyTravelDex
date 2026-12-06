@@ -57,7 +57,6 @@ export default function LocationPicker({searchScope, initialPlace, onConfirm, on
   const [results, setResults] = useState<any[]>([]);
   const [target, setTarget] = useState<(Point & {label:string}) | null>(() => initialPoint ? {...initialPoint,label:initial.place_name||initial.name||t('선택한 위치')} : null);
   const [center, setCenter] = useState<(Point & {source:'manual'|'device'|'initial'}) | null>(() => initialPoint ? {...initialPoint,source:'initial'} : null);
-  const [jumped, setJumped] = useState<Point | null>(null);
   const [detail, setDetail] = useState<any | null>(() => initial);
   const [fallbackTitle, setFallbackTitle] = useState('');
   const [title, setTitle] = useState('');
@@ -112,11 +111,11 @@ export default function LocationPicker({searchScope, initialPlace, onConfirm, on
   function selectHint(place: any) {
     invalidate(); Keyboard.dismiss(); setSelectedId(place.id);
     if(searchScope){setResults([]);setQuery('');setSearched(false);setMessage('');onConfirm({latitude:place.latitude,longitude:place.longitude,name:place.name});return;}
-    // 검색 결과 좌표는 카메라 이동 대상일 뿐이다. 사용자가 지도를 움직이기 전에는 확정할 수 없다.
+    // 검색 결과로 지도를 이동하고, 이동한 지도 중심에 대해 자체 OSM 역조회·로컬 경계로 기본 제목을 채운다.
+    // 필요 시 사용자가 지도를 끌거나 눌러 중앙 핀을 미세 조정할 수 있다.
     const point={latitude:Number(place.latitude),longitude:Number(place.longitude)};
-    lookup.current++;
-    setTarget({...point,label:place.name}); setJumped(point); setCenter(null); setDetail(null); setFallbackTitle('');
-    setMessage(t('지도를 움직여 가운데 핀을 정확한 위치에 맞춰 주세요.'));
+    setTarget({...point,label:place.name}); setCenter({...point,source:'manual'}); setMessage('');
+    void describe(point);
     scroll.current?.scrollTo({y: mapY.current, animated: false});
   }
   async function describe(point: Point) {
@@ -134,7 +133,7 @@ export default function LocationPicker({searchScope, initialPlace, onConfirm, on
   }
   function moveCenter(latitude: number, longitude: number) {
     const point = {latitude, longitude};
-    if (samePoint(point, jumped) || samePoint(point, center)) return;
+    if (samePoint(point, center)) return;
     setCenter({...point, source:'manual'}); setMessage('');
     void describe(point);
   }
@@ -153,7 +152,7 @@ export default function LocationPicker({searchScope, initialPlace, onConfirm, on
       if (!current(request)) return;
       if (!validPlace(coords)) throw new Error('INVALID_COORDINATES');
       const point = {latitude: coords.latitude, longitude: coords.longitude};
-      setJumped(null); setTarget({...point, label: t('현재 위치')}); setCenter({...point, source:'device'});
+      setTarget({...point, label: t('현재 위치')}); setCenter({...point, source:'device'});
       void describe(point);
     } catch (error) {
       if (current(request)) setMessage(msg`현재 위치를 확인하지 못했어요. ${error instanceof Error ? error.message : 'LOCATION_ERROR'}`);
@@ -214,7 +213,7 @@ export default function LocationPicker({searchScope, initialPlace, onConfirm, on
         <ScrollView ref={scroll} style={s.main} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
           {searchBar}
           {suggestions}
-          <Text style={s.description}>{t("검색하면 지도가 그 근처로 이동해요. 지도를 끌거나 눌러 가운데 핀을 실제 위치에 맞춘 뒤 확정해 주세요.")}</Text>
+          <Text style={s.description}>{t("검색하면 지도가 그 위치로 이동해요. 필요하면 지도를 끌거나 눌러 가운데 핀을 조정한 뒤 확정해 주세요.")}</Text>
           {tab === 'map' && <Pressable accessibilityRole="button" accessibilityLabel={t("현재 위치 사용")} onPress={() => void currentPosition()} style={s.button}><Text style={s.text}>{t("현재 위치 사용")}</Text></Pressable>}
           <View onLayout={event => {mapY.current = event.nativeEvent.layout.y;}} style={[s.map, tab === 'map' && {flexGrow: 1}]}>
             <TravelMap focus={focus} records={[]} fullScreen onCoordinate={() => {}} onCenterChange={moveCenter}/>

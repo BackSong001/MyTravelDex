@@ -2,7 +2,7 @@
 
 ## 수동 위치 지도 핀 확정 (2026-12-05)
 
-FR-LOCATION-PIN-01. 인증된 Edge Function `kakao-place-search`가 서버 Secret `KAKAO_REST_API_KEY`로 카카오 로컬 키워드 검색, 결과가 없으면 주소 검색, 그래도 없으면 기존 `PHOTON_BASE_URL` 검색을 호출한다. 응답은 `Cache-Control: no-store`이며 서버·DB·클라이언트 저장소에 캐시하지 않는다. 카카오 이용정책상 응답 데이터(상호·주소·좌표)는 저장할 수 없고 장소 ID 단건 재조회 API도 없으므로, 앱은 결과를 카메라 이동 대상(메모리)으로만 사용한다. `LocationPicker`는 결과 좌표와 확정 좌표를 별도 상태로 두고, 지도 끌기·핀치·휠·탭이 끝난 뒤의 지도 중심만 확정 후보로 삼는다. 검색 결과 좌표와 동일한 중심은 확정할 수 없다. 확정 후보의 주소·국가·지역은 기존 `photon-location` 역조회(OSM)로만 채우고 `source='manual'`, 사용자 제목 또는 기본값 `place_name`으로 기존 `locations` 경로·`edit_journal_record`에 저장한다. DB 스키마 변경은 없다. 키가 없으면 503 `EXTERNAL_SERVICE_ERROR`(`reason: KAKAO_CONFIGURATION`)이다.
+FR-LOCATION-PIN-01. 인증된 Edge Function `kakao-place-search`가 서버 Secret `KAKAO_REST_API_KEY`로 카카오 로컬 키워드 검색, 결과가 없으면 주소 검색, 그래도 없으면 기존 `PHOTON_BASE_URL` 검색을 호출한다. 응답은 `Cache-Control: no-store`이며 서버·DB·클라이언트 저장소에 캐시하지 않는다. 앱은 검색 결과를 지도 카메라 이동 대상으로만 쓰고 카카오 상호명·주소·장소 ID는 저장 객체나 입력칸에 복사하지 않는다. `LocationPicker`는 검색 이동 직후 지도 중심을 확정 후보로 설정하며, 사용자가 지도를 끌기·핀치·휠·탭하면 변경된 지도 중심으로 갱신한다. 확정 후보의 주소·국가·지역은 기존 `photon-location` 역조회(OSM)로만 채우고 `source='manual'`, 사용자 제목 또는 기본값 `place_name`으로 기존 `locations` 경로·`edit_journal_record`에 저장한다. DB 스키마 변경은 없다. 키가 없으면 503 `EXTERNAL_SERVICE_ERROR`(`reason: KAKAO_CONFIGURATION`)이다.
 
 ## 실시간 비공개 음성 기록
 
