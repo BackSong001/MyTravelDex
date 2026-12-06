@@ -4,6 +4,16 @@
 
 FR-TERMS-CONSENT-01에 따라 약관 미동의 계정(신규·기존 전체)은 Android·웹 공통으로 서비스 이용약관·개인정보·위치·사진 필수 4종에 동의(`accept_terms`)해야 시작할 수 있다. FR-PHOTO-CHOOSER-01에 따라 Android 사진 선택은 `READ_MEDIA_IMAGES` 권한 요청 없이 `photo-chooser` 로컬 모듈의 시스템 앱 선택기를 1회만 띄우며 `기기 사진`/`원본 파일`은 `사진 목록`으로 통일하고 아이콘 버튼으로 표기한다. 앱 아이콘은 `lavender-backpack.png` 기반 `icon`/`adaptiveIcon`을 사용한다.
 
+### Android Play Store 제출용 AAB 빌드 지침
+
+- 업로드 키스토어(`~/.android/keystores/mytraveldex-upload.jks`)와 서명 환경 파일(`~/.android/mytraveldex-prod.env`, `chmod 600`)은 저장소 밖에 보관하며 비밀번호·키는 문서·로그·Git에 절대 기록하지 않는다.
+- 제출용 서명 AAB는 외부 환경 파일을 로드해 `scripts/android-bundle.mjs`로 빌드·서명 검증한다:
+  ```bash
+  set -a; source ~/.android/mytraveldex-prod.env; set +a
+  nice -n 15 ionice -c 3 npm --prefix frontend run android:bundle
+  ```
+- Release R8(`android.enableMinifyInReleaseBuilds=true`) 단계에서 JVM 힙이 2GB 미만이면 GC 루프로 멈출 수 있으므로, 자원 제한 빌드 시에도 `-Xmx4096m -XX:MaxMetaspaceSize=768m`을 유지하고 CPU 부하는 `nice -n 15 ionice -c 3`·`--max-workers=4`·`-PreactNativeArchitectures=arm64-v8a,armeabi-v7a`로 조절한다. 결과물은 `frontend/android/app/build/outputs/bundle/release/app-release.aab`다.
+
 ## 수동 위치 지도 핀 확정
 
 FR-LOCATION-PIN-01에 따라 카카오 로컬 검색은 `kakao-place-search`로 지도 카메라 이동에만 쓴다. 카카오 응답의 이름·주소·ID를 DB·캐시·입력칸에 넣지 않는다. 검색 이동 후 현재 또는 미세 조정한 지도 중심과 직접 입력 또는 OSM·로컬 경계 기본값 제목만 `source='manual'`로 저장한다. `KAKAO_REST_API_KEY`는 Supabase 서버 Secret이며 클라이언트에 노출하지 않는다.
