@@ -2,18 +2,24 @@ import {test, expect, type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {admin, choosePlace, cleanRecords, login, save, status} from './helpers';
+import {dragPickerMap} from './locationPin';
 
 test.use({launchOptions:{args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}});
 
+// 카카오 검색 결과는 카메라 이동 전용, 역조회는 자체 OSM 응답이다(TC-LOCATION-PIN-01).
 const place = {
- id:'e2e-jeonju-hanok', name:'전주 한옥마을', address:'대한민국 전북특별자치도 전주시 완산구',
- provider:'photon', latitude:35.8151, longitude:127.1539,
+ id:'kakao:e2e-jeonju-hanok', name:'전주 한옥마을', address:'대한민국 전북특별자치도 전주시 완산구',
+ provider:'kakao', camera_only:true, latitude:35.8151, longitude:127.1539,
 };
 const detail = {
- latitude:35.8151, longitude:127.1539, source:'photon', place_name:place.name,
- provider_place_id:place.id, address:place.address, country_code:'KR', country_name:'대한민국',
+ source:'photon', place_name:place.name, provider_place_id:'N:1', address:place.address, country_code:'KR', country_name:'대한민국',
  region_name:'전북특별자치도', city_name:'전주시', attribution:'© OpenStreetMap',
 };
+const saved = {...detail, source:'manual', provider_place_id:null};
+async function routeSearch(page:Page,hints:unknown[],calls:unknown[]=[]){
+ await page.route('**/functions/v1/kakao-place-search',async route=>{calls.push(route.request().postDataJSON());await route.fulfill({json:hints});});
+ await page.route('**/functions/v1/photon-location',async route=>{const body=route.request().postDataJSON();await route.fulfill({json:{...detail,...body}});});
+}
 const other = {...place, id:'e2e-seoul', name:'서울 후보', address:'대한민국 서울특별시', latitude:37.5665, longitude:126.978};
 let user:{id:string;email:string;password:string};
 
@@ -23,6 +29,7 @@ test.beforeEach(async({page})=>{
  user={id,email,password};
  // 랜드마크 자동 검색도 외부 장소 대역으로 처리하고 Auth·DB·Storage는 실제 HTTP를 사용한다.
  await page.route('**/functions/v1/photon-location',route=>route.fulfill({json:[]}));
+ await page.route('**/functions/v1/kakao-place-search',route=>route.fulfill({json:[]}));
  await login(page,email,password);
  await page.getByRole('button',{name:'기록 만들기',exact:true}).click();
  await page.getByLabel('여행 제목',{exact:true}).fill('ocean-ui-test');
@@ -61,19 +68,14 @@ async function unchangedParent(page:Page){
 test('위치 후보는 지도에서 비교하고 취소하면 기존 부모 위치·입력을 유지한다',async({page})=>{
  await choosePlace(page);
  const calls:unknown[]=[];
- await page.route('**/functions/v1/photon-location',async route=>{
-  const body=route.request().postDataJSON();calls.push(body);
-  await route.fulfill({json:body.query?[place,other]:detail});
- });
+ await routeSearch(page,[place,other],calls);
  let picker=await openPicker(page);
  await search(page);
- await expect(picker.getByRole('button',{name:`${place.name} ${place.address}`,exact:true})).toBeVisible();
- const map=picker.getByTestId('svg-travel-map');
- const pin=map.getByTestId(`map-location-${place.id}`);
- await expect(pin).toBeInViewport();
- await expect(map.getByTestId(`map-location-${other.id}`)).toBeAttached();
- await expect(picker.getByRole('button',{name:'이 위치로 선택',exact:true})).toBeDisabled();
- await pin.click();
+ await expect(picker.getByRole('button',{name:`${other.name} ${other.address}`,exact:true})).toBeVisible();
+ await picker.getByRole('button',{name:`${place.name} ${place.address}`,exact:true}).click();
+ await expect(picker.getByTestId('map-center-pin')).toBeInViewport();
+ await expect(picker.getByRole('button',{name:'이 위치로 선택',exact:true})).toBeEnabled();
+ await dragPickerMap(page,picker);
  await expect(picker.getByLabel('선택한 위치',{exact:true})).toContainText(place.address);
  await expect(picker.getByRole('button',{name:'이 위치로 선택',exact:true})).toBeEnabled();
  expect(calls).toEqual([{query:place.name}]);
@@ -87,7 +89,7 @@ test('위치 후보는 지도에서 비교하고 취소하면 기존 부모 위�
  expect(await admin(`/rest/v1/travel_records?owner_id=eq.${user.id}`)).toEqual([]);
 });
 
-test('명시 확정은 Photon 후보의 원래 좌표를 저장하고 실제 사진을 홈 지역목록에 표시한다',async({page})=>{
+test('명시 확정은 사용자가 맞춘 지도 중심과 OSM 기본 제목을 저장하고 실제 사진을 홈 지역목록에 표시한다',async({page})=>{
  const chooser=page.waitForEvent('filechooser');
  await page.getByRole('button',{name:'사진 선택',exact:true}).click();
  await(await chooser).setFiles(path.resolve('frontend/e2e/fixtures/jeonju.jpg'));
@@ -96,15 +98,13 @@ test('명시 확정은 Photon 후보의 원래 좌표를 저장하고 실제 사
  await page.getByLabel('여행 시작일',{exact:true}).fill('2026-11-01');
  await page.getByLabel('여행 종료일',{exact:true}).fill('2026-11-03');
  const calls:unknown[]=[];
- await page.route('**/functions/v1/photon-location',async route=>{
-  const body=route.request().postDataJSON();calls.push(body);
-  await route.fulfill({json:body.query?[{...place,...detail}]:detail});
- });
+ await routeSearch(page,[place],calls);
  const picker=await openPicker(page);
  await search(page);
  await picker.getByRole('button',{name:`${place.name} ${place.address}`,exact:true}).click();
+ await dragPickerMap(page,picker,12,8);
  await expect(picker.getByLabel('선택한 위치',{exact:true})).toContainText(place.address);
- await expect(picker.getByTestId('map-location-selection')).toBeInViewport();
+ await expect(picker.getByTestId('map-center-pin')).toBeInViewport();
  await picker.getByRole('button',{name:'이 위치로 선택',exact:true}).click();
  await expect(picker).toHaveCount(0);
  await expect(page.getByLabel('선택한 장소',{exact:true})).toContainText(place.name);
@@ -112,7 +112,9 @@ test('명시 확정은 Photon 후보의 원래 좌표를 저장하고 실제 사
  await save(page);
  const records=await admin(`/rest/v1/travel_records?owner_id=eq.${user.id}&select=*,locations(*)`);
  expect(records).toHaveLength(1);
- expect(records[0]).toMatchObject({title:'ocean-ui-test',visibility:'private',status:'complete',start_date:'2026-11-01',end_date:'2026-11-03',locations:detail});
+ expect(records[0]).toMatchObject({title:'ocean-ui-test',visibility:'private',status:'complete',start_date:'2026-11-01',end_date:'2026-11-03',locations:saved});
+ expect(Number(records[0].locations.latitude)).not.toBe(place.latitude);
+ expect(Math.abs(Number(records[0].locations.latitude)-place.latitude)).toBeLessThan(0.01);
  const photos=await admin(`/rest/v1/photos?travel_record_id=eq.${records[0].id}`);
  expect(photos).toHaveLength(1);
  expect(photos[0].is_cover).toBe(true);
@@ -152,11 +154,7 @@ test('닫힌 검색·상세의 지연 응답은 다시 연 창의 후보와 부�
  {
   let release!:()=>void;
   const gate=new Promise<void>(resolve=>{release=resolve;});
-  await page.route('**/functions/v1/photon-location',async route=>{
-   const body=route.request().postDataJSON();
-   if(body.query)await gate;
-   await route.fulfill({json:body.query?[place]:detail});
-  });
+  await page.route('**/functions/v1/kakao-place-search',async route=>{await gate;await route.fulfill({json:[place]});});
   let picker=await openPicker(page);
   try{
    await search(page);
@@ -164,7 +162,7 @@ test('닫힌 검색·상세의 지연 응답은 다시 연 창의 후보와 부�
    await picker.getByRole('button',{name:'닫기',exact:true}).click();
    await unchangedParent(page);
    picker=await openPicker(page);
-   const response=page.waitForResponse(r=>r.url().endsWith('/functions/v1/photon-location')&&!!r.request().postDataJSON().query);
+   const response=page.waitForResponse(r=>r.url().endsWith('/functions/v1/kakao-place-search'));
    release();await(await response).finished();
    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
    await expect(picker.getByLabel('선택한 위치',{exact:true})).toContainText('제주 시청');
@@ -180,7 +178,7 @@ test('닫힌 검색·상세의 지연 응답은 다시 연 창의 후보와 부�
 test('검색 결과 없음·검색 오류·상세 오류에도 검색어와 기존 작성 입력을 보존한다',async({page})=>{
  await choosePlace(page);
  for(const kind of ['empty','search-error']){
-  await page.route('**/functions/v1/photon-location',async route=>{
+  await page.route('**/functions/v1/kakao-place-search',async route=>{
    if(kind==='search-error'){
     await route.fulfill({status:502,json:{error:'EXTERNAL_SERVICE_ERROR'}});
    }else await route.fulfill({json:kind==='empty'?[]:[place]});
@@ -196,18 +194,16 @@ test('검색 결과 없음·검색 오류·상세 오류에도 검색어와 기�
  expect(await admin(`/rest/v1/travel_records?owner_id=eq.${user.id}`)).toEqual([]);
 });
 
-test('서로 가까운 검색 결과도 확정 후보는 묶지 않고 선택한 장소 핀 하나로 표시한다',async({page})=>{
+test('검색 결과 선택은 결과 핀을 그리지 않고 지도 중앙 핀 하나만 표시한다',async({page})=>{
  const nearby={...other,latitude:place.latitude+0.0001,longitude:place.longitude+0.0001};
- await page.route('**/functions/v1/photon-location',async route=>{
-  const body=route.request().postDataJSON();await route.fulfill({json:body.query?[nearby,place]:detail});
- });
+ await routeSearch(page,[nearby,place]);
  const picker=await openPicker(page);await search(page);
  await picker.getByRole('button',{name:`${place.name} ${place.address}`,exact:true}).click();
- await expect(picker.getByLabel('선택한 위치',{exact:true})).toContainText(place.address);
  const map=picker.getByTestId('svg-travel-map');
- await expect(map.getByTestId('map-location-selection')).toBeInViewport();
+ await expect(map.getByTestId('map-center-pin')).toBeInViewport();
  await expect(map.getByRole('button',{name:/모아 보기/})).toHaveCount(0);
  await expect(map.getByTestId(`map-location-${other.id}`)).toHaveCount(0);
+ await expect(picker.getByRole('button',{name:'이 위치로 선택',exact:true})).toBeEnabled();
 });
 
 

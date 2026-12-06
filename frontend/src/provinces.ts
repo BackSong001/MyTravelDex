@@ -88,6 +88,8 @@ export type TravelMapProps = {
   onRegion?: (id: string, name: string, district?:string) => void;
   ownRecords?: any[];
   onCoordinate?: (latitude: number, longitude: number) => void;
+  /** 중앙 고정 핀 모드: 사용자가 끌기·핀치·휠·탭을 마친 뒤의 지도 중심을 전달한다. */
+  onCenterChange?: (latitude: number, longitude: number) => void;
   expanded?: boolean;
   fullScreen?: boolean;
 };

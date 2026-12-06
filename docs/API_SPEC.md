@@ -1,5 +1,9 @@
 # MyTravelDex API 명세서
 
+## 수동 위치 지도 핀 확정 (2026-12-05)
+
+`POST /functions/v1/kakao-place-search` (FR-LOCATION-PIN-01). 로그인 bearer 필수. 요청 `{query}`(공백 제외 1~200자, 다른 키 금지). 응답 200은 최대 5개 배열 `[{id, name, address, latitude, longitude, provider: "kakao"|"photon", camera_only: true}]`이며 헤더 `Cache-Control: no-store`다. 결과는 지도 이동 전용으로 저장 요청 본문에 포함하지 않는다. 미인증 401, 잘못된 입력 400, 공급자 제한 429, 키 미설정 503, 그 외 외부 실패 502이며 502·503의 선택적 `reason`은 `KAKAO_CONFIGURATION|KAKAO_HTTP_nnn|KAKAO_NETWORK|KAKAO_INVALID_JSON` 또는 기존 Photon 분류만 담는다. 확정 위치는 기존 `photon-location` `{latitude,longitude}` 역조회와 `locations` 삽입·`edit_journal_record` 계약을 그대로 사용한다.
+
 ## 실시간 비공개 음성 기록
 
 웹은 첫 프레임에 `mode: "journal"`을 요청하고 같은 모드의 ready 응답을 확인한다. Qwen의 중간 여행평은 preview, 확정 구절 교정은 polished로 보낸다. sealed.count는 모든 음성 수신·전사 완료를 뜻한다. done 또는 정돈 대기 한도에서 확정 구절만 저장한다.

@@ -524,7 +524,7 @@ test('composer, position picker and journal detail share the map tab presentatio
  await expect(picker.getByTestId('world-overview')).toBeAttached();
  const canvas=picker.getByTestId('svg-map-canvas');
  await canvas.click({position:{x:140,y:120}});
- await expect(picker.getByTestId('map-location-selection')).toBeAttached();
+ await expect(picker.getByTestId('map-center-pin')).toBeAttached();
  await picker.getByRole('button',{name:'이 위치로 선택'}).click();
  await expect(picker).toHaveCount(0);
  await page.getByRole('button',{name:'잠시 접기'}).click();
@@ -549,10 +549,10 @@ test('TC-ALBUM-13 map waits for its atlas, searches guest regions and focuses si
   workerRequests++;await hold;await route.continue();
  });
  page.on('response',r=>{if(r.ok()&&/\/12\/\d+\/\d+\.pbf/.test(new URL(r.url()).pathname))tiles++;});
- await page.route('**/functions/v1/photon-location',route=>{
+ await page.route('**/functions/v1/kakao-place-search',route=>{
   searches++;
   expect(route.request().postDataJSON().query).toBe('서울시청');
-  return route.fulfill({json:[{id:'test-seoul',provider:'photon',name:'서울시청',address:'대한민국 서울특별시 중구 세종대로 110',latitude:37.5665,longitude:126.978}]});
+  return route.fulfill({json:[{id:'kakao:seoul',provider:'kakao',camera_only:true,name:'서울시청',address:'대한민국 서울특별시 중구 세종대로 110',latitude:37.5665,longitude:126.978}]});
  });
  try{
   await page.goto('/map');
