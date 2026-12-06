@@ -30,6 +30,7 @@ import {router,useLocalSearchParams,type Href} from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {ImagePickerAsset} from 'expo-image-picker';
 import {photoPermission,photoMetadata,pickPhotos,cleanupPickedPhotos} from '../src/photos';
+import {registerPushToken,subscribePushTaps,unregisterPushToken} from '../src/pushNotifications';
 import * as Crypto from 'expo-crypto';
 import {api} from '../src/runtime';
 import {suggestRecord,validateRecord,RecordValidationError} from '../src/domain';
@@ -309,6 +310,15 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   void auth.auth.getSession().then(({data})=>{if(active&&!changed)receiveSession(data.session);}).catch(error=>{if(active&&!changed)setError(error.message);});
   return()=>{active=false;data.subscription.unsubscribe();};
  },[]);
+ useEffect(()=>{
+  if(!session?.user?.id)return;
+  void registerPushToken(api,session.user.id,true);
+ },[session?.user?.id,session?.access_token]);
+ useEffect(()=>subscribePushTaps(target=>{
+  if(target.record_id){readDetail({id:target.record_id},'feed');return;}
+  if(target.event_id||target.path==='/map'){navigate('map');return;}
+  if(target.path==='/feed'){navigate('feed');}
+ }),[]);
  useEffect(()=>{void load().catch(()=>{});},[session,scope,drafts,friendOwner,provinceFilter,districtFilter,readAlbum,needsAuthors,needsCovers,mapHome,mapOwnerIds]);
  useEffect(()=>{const refresh=()=>{setSocialRevision(x=>x+1);const epoch=sessionEpoch.current,version=navigationVersion.current,record=selectedRef.current;void latestLoad.current().catch(()=>{});void refreshDetailUrls().catch(e=>{if(epoch===sessionEpoch.current&&version===navigationVersion.current&&record===selectedRef.current&&screenRef.current==='detail')setError(e.message);});};const timer=setInterval(refresh,240000);const subscription=AppState.addEventListener('change',state=>{if(state==='active')refresh();});return()=>{clearInterval(timer);subscription.remove();};},[session,scope,drafts,friendOwner,provinceFilter,districtFilter]);
  async function changeJournalVisibility(record:any,target:'private'|'public'){
@@ -621,7 +631,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   {!!session&&ownRead==='failed'&&button(t('목록 다시 불러오기'),()=>perform(()=>load()),true)}
   <StampCatalog guest={!session} records={ownRows} failed={ownRead==='failed'} groups={ownGroups} confirmed={ownLoaded} onBack={()=>{setMyStamps(false);scroll.current?.scrollTo({y:0,animated:false});}}/>
  </>}
- {screen==='account'&&!myStamps&&socialSupported===false&&<><ProfileEditor onSummaryReady={restoreAccountScroll} session={session} visitsFailed={!!listError} visits={ownLoaded&&!loading&&!listError?Object.keys(ownGroups).length:null} onStamps={openStamps} onFollowing={()=>navigate('friends')} onChanged={()=>{void perform(()=>load());}}><MyTrips key={session.user.id} owner={session.user.id} records={ownRows} covers={covers} loaded={ownLoaded} loading={loading} failed={!!listError} disabled={busy} onOpen={record=>{readDetail(record,'account');}}/></ProfileEditor>{button(t('내 여행 보기'),allMyTrips,true)}{button(t('로그아웃'),()=>perform(async()=>{const result=await auth.auth.signOut();if(result.error)throw result.error;}))}<ProfileMapCredits/></>}
+ {screen==='account'&&!myStamps&&socialSupported===false&&<><ProfileEditor onSummaryReady={restoreAccountScroll} session={session} visitsFailed={!!listError} visits={ownLoaded&&!loading&&!listError?Object.keys(ownGroups).length:null} onStamps={openStamps} onFollowing={()=>navigate('friends')} onChanged={()=>{void perform(()=>load());}}><MyTrips key={session.user.id} owner={session.user.id} records={ownRows} covers={covers} loaded={ownLoaded} loading={loading} failed={!!listError} disabled={busy} onOpen={record=>{readDetail(record,'account');}}/></ProfileEditor>{button(t('내 여행 보기'),allMyTrips,true)}{button(t('로그아웃'),()=>perform(async()=>{await unregisterPushToken(api);const result=await auth.auth.signOut();if(result.error)throw result.error;}))}<ProfileMapCredits/></>}
  {screen==='account'&&!myStamps&&socialSupported===true&&<><SocialAccount editingProfile={editingProfile} onEditing={setEditingProfile} key={session.user.id} {...socialProps} headerActions={desktop?undefined:tools} onCreate={startCreate} snapshot={accountSnapshot} onSummaryReady={restoreAccountScroll} onOpen={r=>readDetail(r,'account')}/>{!editingProfile&&<View style={{gap:4,marginTop:18}}>{button(t('여행 스탬프'),openStamps,true)}{button(t('친구 관리'),()=>navigate('friends'),true)}{button(t('계정 관리'),()=>setDrawerRoute('menu'),true)}</View>}<ProfileMapCredits compact/></>}
 
  {screen!=='completed'&&!!listError&&!(screen==='list'&&(tab==='album'||tab==='home'))&&<View accessibilityRole="alert" style={s.error}><Text style={{color:c.error}}>{listError}</Text>{button(t('목록 다시 불러오기'),()=>perform(()=>load()),true)}</View>}
@@ -727,7 +737,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const settings=<AppSettings onGuide={()=>{setPendingGuideOwner(null);guideOrigin.current=tab;visitGuide(0);}} routePane={Platform.OS==='web'||archivePage?drawerRoute:undefined} onRoutePane={Platform.OS==='web'||archivePage?setDrawerRoute:undefined} key={'settings:'+(session?.user.id??'guest')} hideTrigger={Platform.OS==='web'||mapHome||archivePage} drawRequest={drawRequest} records={ownRows} failed={!!listError}
   owner={session?.user.id} busy={busy} tab={tab} onTab={navigate} onStamps={openStamps}
   onAccount={()=>navigate('account')}
-  onLogout={()=>perform(async()=>{const result=await auth.auth.signOut();if(result.error)throw result.error;})} visited={ownLoaded&&!loading&&!listError?Object.keys(ownGroups):null} onRegion={district=>{navigate('map');setDestination({latitude:district.point[1],longitude:district.point[0],label:district.label,bounds:district.bounds});}} onAlbum={id=>{setDistrictFilter('');setProvinceFilter(id);navigate('album');}}/>;
+  onLogout={()=>perform(async()=>{await unregisterPushToken(api);const result=await auth.auth.signOut();if(result.error)throw result.error;})} visited={ownLoaded&&!loading&&!listError?Object.keys(ownGroups):null} onRegion={district=>{navigate('map');setDestination({latitude:district.point[1],longitude:district.point[0],label:district.label,bounds:district.bounds});}} onAlbum={id=>{setDistrictFilter('');setProvinceFilter(id);navigate('album');}}/>;
  const settingsControl=Platform.OS==='web'
   ?!mapHome&&!archivePage&&<SettingsButton open={!!drawerRoute} onPress={()=>setDrawerRoute('menu')}/>
   :settings;
@@ -761,7 +771,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
    <DateField label={t('시작일')} value={rangeDraft.start} onChange={value=>setRangeDraft({...rangeDraft,start:value})}/>
    <DateField label={t('종료일')} value={rangeDraft.end} onChange={value=>setRangeDraft({...rangeDraft,end:value})}/>
    <Action primary label={t('기간 적용')} disabled={!rangeDraft.start||!rangeDraft.end||rangeDraft.start>rangeDraft.end} onPress={()=>{edited.current.start=edited.current.end=true;setStart(rangeDraft.start);setEnd(rangeDraft.end);setRangeDraft(null);}}/>
-  </ScrollView></TravelSheet>}{utility&&<SocialOverlay {...socialProps} overlay={utility} onOverlay={setUtility} onClose={()=>setUtility(null)} onLogin={()=>{setUtility(null);setScreen('login');}} onOpen={r=>{setUtility(null);readDetail(r,tab==='account'?'account':tab==='home'?'home':'feed');}}/>}{session&&<ProfileSetupGate onRegistered={id=>{if(authOwner.current===id)setPendingGuideOwner(id);}} key={session.user.id} session={session} onLogout={async()=>{const result=await auth.auth.signOut();if(result.error)throw result.error;}}/>}{guide!==null&&guideOwner&&<TravelGuide step={guide} anchors={guideAnchors.current} companion={companion} next={()=>visitGuide(guide+1)} back={()=>visitGuide(guide-1)} close={finishGuide}/>}</SafeAreaView>;
+  </ScrollView></TravelSheet>}{utility&&<SocialOverlay {...socialProps} overlay={utility} onOverlay={setUtility} onClose={()=>setUtility(null)} onLogin={()=>{setUtility(null);setScreen('login');}} onOpen={r=>{setUtility(null);readDetail(r,tab==='account'?'account':tab==='home'?'home':'feed');}}/>}{session&&<ProfileSetupGate onRegistered={id=>{if(authOwner.current===id)setPendingGuideOwner(id);}} key={session.user.id} session={session} onLogout={async()=>{await unregisterPushToken(api);const result=await auth.auth.signOut();if(result.error)throw result.error;}}/>}{guide!==null&&guideOwner&&<TravelGuide step={guide} anchors={guideAnchors.current} companion={companion} next={()=>visitGuide(guide+1)} back={()=>visitGuide(guide-1)} close={finishGuide}/>}</SafeAreaView>;
 }
 const makeStyles=(c: ThemeColors)=>StyleSheet.create({
  invalidInput:{borderColor:c.error,borderWidth:2},

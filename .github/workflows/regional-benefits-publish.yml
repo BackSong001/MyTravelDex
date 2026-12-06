@@ -25,6 +25,9 @@ jobs:
         env:
           KR_TourAPI_KEY: ${{ secrets.KR_TourAPI_KEY }}
       - name: Commit only a changed verified catalogue
+        env:
+          PUSH_DISPATCH_URL: ${{ secrets.PUSH_DISPATCH_URL }}
+          PUSH_DISPATCH_SECRET: ${{ secrets.PUSH_DISPATCH_SECRET }}
         run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
@@ -34,6 +37,29 @@ jobs:
           else
             git commit -m 'Publish verified regional benefit updates'
             git push origin main
+            if [ -n "${{ secrets.PUSH_DISPATCH_URL }}" ] && [ -n "${{ secrets.PUSH_DISPATCH_SECRET }}" ]; then
+              python3 - <<'PY'
+import json, os, subprocess, urllib.request
+prev = json.loads(subprocess.check_output(['git', 'show', 'HEAD~1:frontend/public/benefits.json'], text=True))
+curr = json.load(open('frontend/public/benefits.json', encoding='utf-8'))
+old_ids = {c.get('id') for c in prev.get('campaigns', [])}
+for c in curr.get('campaigns', []):
+    cid = c.get('id')
+    if not cid or cid in old_ids:
+        continue
+    title = '새 지역 여행 혜택이 열렸어요'
+    region = c.get('regionName') or c.get('region') or ''
+    body = f"{region} {c.get('title', '지역 혜택')}".strip()
+    req = urllib.request.Request(
+        os.environ['PUSH_DISPATCH_URL'],
+        data=json.dumps({'mode': 'benefit_event', 'campaign_id': cid, 'title': title, 'body': body, 'region_name': region}).encode(),
+        headers={'Authorization': 'Bearer ' + os.environ['PUSH_DISPATCH_SECRET'], 'Content-Type': 'application/json'},
+        method='POST',
+    )
+    with urllib.request.urlopen(req, timeout=15) as r:
+        print('PUSH_EVENT:', cid, r.status)
+PY
+            fi
           fi
       - name: Save operator review results
         if: always()

@@ -1,5 +1,9 @@
 # MyTravelDex 단계별 TDD 테스트 케이스
 
+## Firebase 푸시 알림 및 항목별 알림 설정 (2026-12-06)
+
+TC-PUSH-NOTIF-01. 백엔드(Vitest): FCM v1 메시지 포맷(중첩용 고유 tag·채널 ID·collapse_key 미사용), OAuth2 JWT 서명, `UNREGISTERED` 토큰 삭제 판별, 미인증 401/잘못된 입력 400을 검증한다. 로컬 DB(55321): `social_notifications`·친구 공개 완료 트리거의 `private.push_jobs` 적재, 설정 OFF·차단 시 미적재, 타인 RLS 차단을 검증한다. 웹 E2E(`push-settings.spec.ts`): 설정 → `알림 설정` 토글 저장 및 새로고침 유지 검증. Android prebuild·Gradle Kotlin 컴파일 통과를 확인한다.
+
 ## Android 출시 최적화 · 필수 약관 동의 · 사진 선택기 통일 (2026-12-06)
 
 TC-TERMS-CONSENT-01. 백엔드/DB: `profile_setup_status`가 `terms_version: null`을 반환하고, `accept_terms('2026-12-06')` 후 버전·시각이 기록되며 직접 PATCH로는 수정할 수 없음을 검증한다. 웹 E2E: 미동의 로그인 시 4개 필수 약관 미체크 상태에서 시작 버튼이 비활성이고, 전체 동의 후 통과하며 재방문 시 다시 뜨지 않음을 검증한다.

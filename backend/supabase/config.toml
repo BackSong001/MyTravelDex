@@ -67,6 +67,9 @@ verify_jwt = false
 [functions.kakao-place-search]
 verify_jwt = false
 
+[functions.push-dispatch]
+verify_jwt = false
+
 [functions.photo-upload]
 verify_jwt = false
 

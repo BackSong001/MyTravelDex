@@ -4,6 +4,7 @@ import {t} from './translate';
 import {chooseIconTheme,setPreference,usePreferences} from './preferences';
 import LegalLink from './LegalLink';
 import PrivacyNotice from './PrivacyNotice';
+import NotificationSettings from './NotificationSettings';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Image,ScrollView,StyleSheet,useWindowDimensions,View} from 'react-native';
 import TravelSheet from './TravelSheet';
@@ -17,9 +18,9 @@ import {visitedDistricts,type Destination} from './destinationDraw';
 
 import {iconThemes,themeNames,tabIcons} from './iconThemes';
 
-const titles={icons:'아이콘 테마',menu:'전체 메뉴',discovery:'어디로 가봥?',account:'계정 관리',about:'앱 정보',privacy:'개인정보 및 공개 범위'};
+const titles={icons:'아이콘 테마',menu:'전체 메뉴',discovery:'어디로 가봥?',account:'계정 관리',notifications:'알림 설정',about:'앱 정보',privacy:'개인정보 및 공개 범위'};
 type Pane=keyof typeof titles;
-type RowIcon=IconName|'profile'|'next';
+type RowIcon=IconName|'profile'|'next'|'bell';
 
 export function SettingsButton({open,onPress}:{open:boolean;onPress:()=>void}){
  const c=useThemeColors();
@@ -56,7 +57,7 @@ export default function AppSettings({onGuide,routePane,onRoutePane,owner,tab,onT
   return <Pressable accessibilityRole="button" accessibilityLabel={value?label+', '+value:label} disabled={disabled} onPress={action}
    style={[s.row,{opacity:disabled?.55:1,borderColor:c.line}]}>
    <View style={s.icon}>
-    {icon==='profile'||icon==='next'?<View style={[s.subIcon,{backgroundColor:c.warm}]}><JournalIcon name={icon==='profile'?'account':icon} size={20}/></View>:
+    {icon==='profile'||icon==='next'||icon==='bell'?<View style={[s.subIcon,{backgroundColor:c.warm}]}><JournalIcon name={icon==='profile'?'account':icon} size={20}/></View>:
      <Image accessible={false} source={iconAssets[prefs.iconTheme][icon]} resizeMode="contain" style={s.image}/>}
    </View>
    <Text style={[s.label,{color:c.ink}]}>{label}</Text>{value&&<Text style={{color:c.muted,flexShrink:1}}>{value}</Text>}<JournalIcon name="next" size={16} color={c.muted}/>
@@ -80,7 +81,7 @@ export default function AppSettings({onGuide,routePane,onRoutePane,owner,tab,onT
          {row(t(titles.icons),'home',()=>changePane('icons'),false,t(themeNames[prefs.iconTheme]))}
          </>)}
         {section(t('여행 즐기기'),<>{row(t(titles.discovery),'destination',()=>changePane('discovery'))}{row(t('친구 관리'),'friends',()=>leave(()=>onTab('friends')))}{row(t('스탬프 도감'),'stamps',()=>leave(onStamps))}</>)}
-        {section(t('설정'),<>{row(t(titles.account),'account',()=>changePane('account'))}{row(t(titles.privacy),'privacy',()=>changePane('privacy'))}</>)}
+        {section(t('설정'),<>{row(t(titles.account),'account',()=>changePane('account'))}{owner&&row(t(titles.notifications),'bell',()=>changePane('notifications'))}{row(t(titles.privacy),'privacy',()=>changePane('privacy'))}</>)}
         {section(t('고객 지원'),row(t(titles.about),'about',()=>changePane('about')))}
        </>}
        {open&&pane==='icons'&&<View accessibilityRole="radiogroup" accessibilityLabel={t(titles.icons)} style={[s.card,{backgroundColor:c.sheet,borderColor:c.line}]}>
@@ -102,6 +103,7 @@ export default function AppSettings({onGuide,routePane,onRoutePane,owner,tab,onT
         {owner?<>{row(t('내 프로필 관리'),'profile',()=>leave(onAccount),busy)}{row(t('로그아웃'),'next',()=>leave(onLogout),busy)}</>:row(t('로그인'),'profile',()=>leave(onAccount))}
         <LegalLink deletion/>
        </View>}
+       {open&&pane==='notifications'&&owner&&<NotificationSettings owner={owner}/>}
        {open&&pane==='privacy'&&<PrivacyNotice/>}
        {open&&pane==='about'&&<View style={[s.card,{padding:20,gap:8,backgroundColor:c.sheet,borderColor:c.line}]}><Text style={[s.title,{color:c.ink}]}>{expo.name}</Text><Text style={{color:c.muted}}>MyTravelDex</Text><Text style={{color:c.ink}}>{t("버전")} {expo.version}</Text><LegalLink/></View>}
        {open&&full&&<DestinationDraw owner={owner} onDrawStart={()=>scroll.current?.scrollTo({y:0,animated:false})} visited={visits} stamps={owner?visited:null} failed={failed} onRegion={district=>leave(()=>onRegion(district))} onAlbum={onAlbum?id=>leave(()=>onAlbum(id)):undefined}/>}
