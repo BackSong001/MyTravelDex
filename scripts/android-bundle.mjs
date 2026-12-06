@@ -40,7 +40,7 @@ export function uploadCertificate(env) {
 
 export function verifyBundle(path, certificate) {
   try {
-    const result = spawnSync('jarsigner', ['-verify', '-strict', path], {stdio: 'pipe'});
+    const result = spawnSync('jarsigner', ['-verify', '-strict', path], {stdio: 'ignore'});
     // Android 업로드 키는 자체 서명이므로 인증서 체인 경고(4)만 허용한다.
     if (result.error || ![0, 4].includes(result.status)) throw new Error('Invalid JAR signature');
     const pem = execFileSync('keytool', ['-printcert', '-rfc', '-jarfile', path], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
