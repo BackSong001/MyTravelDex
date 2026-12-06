@@ -7,25 +7,21 @@ import {File,Paths} from 'expo-file-system';
 import {readExif,validCoordinates,RecordValidationError} from './domain';
 import {parse} from 'exifr';
 import {compressWebPhoto,photoQuality} from './compressWebPhoto';
+import {getPhotoChooser} from './photoChooser';
 
 export function imageSize(uri:string){
  return new Promise<{width:number;height:number}>((resolve,reject)=>Image.getSize(uri,(width,height)=>resolve({width,height}),reject));
 }
 
 export async function photoPermission(request = true) {
-  if (!request) {
-    if (Platform.OS !== 'android') return false;
-    try {
-      const permission = await MediaLibrary.getPermissionsAsync(false, ['photo']);
-      return permission.granted && permission.accessPrivileges === 'all';
-    } catch { return false; }
-  }
+  // FR-PHOTO-CHOOSER-01: Android는 저장소 권한(READ_MEDIA_IMAGES) 없이 시스템 선택기를 사용한다.
+  if (Platform.OS === 'android') return false;
+  if (!request) return false;
   if (Platform.OS === 'web') return true;
   try {
     const permission = await MediaLibrary.requestPermissionsAsync(false, ['photo']);
-    return permission.granted && (Platform.OS==='android'?permission.accessPrivileges==='all':permission.accessPrivileges!=='limited');
+    return permission.granted && permission.accessPrivileges !== 'limited';
   } catch(error) {
-    if(Platform.OS==='android')return false;
     throw error;
   }
 }
@@ -56,7 +52,7 @@ export async function pickPhotos(fullAccess: boolean, source: 'system' | 'origin
     return result;
   }
   if(Platform.OS==='web'){
-    const result=await DocumentPicker.getDocumentAsync({type:source==='original'?'*/*':'image/*',multiple:true,base64:false});
+    const result=await DocumentPicker.getDocumentAsync({type:'image/*',multiple:true,base64:false});
     if(result.canceled)return {canceled:true as const,assets:null};
     if(capacity===20&&result.assets.length>20){cleanupPickedPhotos(result.assets);throw new RecordValidationError('photos','사진은 20장까지 선택할 수 있습니다.');}
     const assets:ImagePicker.ImagePickerAsset[]= [];let rejectedCount=0,overflow=0;
@@ -73,44 +69,29 @@ export async function pickPhotos(fullAccess: boolean, source: 'system' | 'origin
     if(!assets.length)throw new RecordValidationError('photos','선택한 사진을 읽을 수 없습니다. JPEG·PNG, 20 MiB·40메가픽셀 이하 사진을 선택해 주세요.');
     return {canceled:false as const,assets,rejectedCount,overflow};
   }
-  if (source !== 'original' || Platform.OS !== 'android' || !fullAccess) {
-    const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:20,exif:true,...(Platform.OS==='android'&&fullAccess?{legacy:true}:{})});
-    if (capacity===20 && !result.canceled && result.assets.length > 20) {
-      cleanupPickedPhotos(result.assets);
-      throw new Error('사진은 20장까지 선택할 수 있습니다.');
-    }
-    return result;
-  }
-  // 원본 URI에서 미디어 ID와 EXIF를 확보한 뒤 앱 캐시로 복사한다.
-  const result = await DocumentPicker.getDocumentAsync({type:['image/jpeg','image/png'],multiple:true,copyToCacheDirectory:false});
-  if (result.canceled) return {canceled:true as const,assets:null};
-  if (result.assets.length > 20) throw new Error('사진은 20장까지 선택할 수 있습니다.');
-  const {randomUUID} = await import('expo-crypto');
-  // File.copy는 Android content:// URI를 지원하지 않아 스트림 복사를 사용한다.
-  const {copyAsync} = await import('expo-file-system/legacy');
-  const assets: ImagePicker.ImagePickerAsset[] = [];
-  let rejectedCount=0,firstError:unknown;
-  for (const file of result.assets) {
-    let copy:File|undefined;
-    try {
-      const uri = new URL(file.uri);
-      const documentId=decodeURIComponent(uri.pathname).match(/\/document\/([^/]+)$/)?.[1]??'';
-      const assetId=uri.hostname==='com.android.providers.media.documents'?documentId.match(/^image:(\d+)$/)?.[1]??null:uri.hostname==='com.android.providers.downloads.documents'?documentId.match(/^msf:(\d+)$/)?.[1]??null:null;
-      const info = assetId ? await MediaLibrary.getAssetInfoAsync(assetId).catch(() => null) : null;
-      copy = new File(Paths.cache, `${randomUUID()}.${file.mimeType === 'image/png' ? 'png' : 'jpg'}`);
-      await copyAsync({from:file.uri,to:copy.uri});
-      const fileSize = copy.size;
-      if (!copy.exists || !Number.isSafeInteger(fileSize) || fileSize <= 0) throw new Error('사진 파일을 읽지 못했습니다. 다른 사진을 선택해 주세요.');
-      if(fileSize>MAX_PHOTO_BYTES)throw new RecordValidationError('photos','사진은 20 MiB 이하여야 합니다.');
-      const dimensions = await Image.getSize(copy.uri);
-      assets.push({uri:copy.uri,assetId,fileName:file.name,fileSize,mimeType:file.mimeType,type:'image',exif:info?.exif ?? null,...dimensions});
-    } catch(error) {
-      rejectedCount++;firstError??=error;
-      if(copy)cleanupPickedPhotos([copy]);
+  if (Platform.OS === 'android') {
+    const chooser = getPhotoChooser();
+    if (chooser) {
+      const picked = await chooser.pickImages(Math.min(20, Math.max(1, capacity)), '사진 선택');
+      if (picked.canceled) return {canceled: true as const, assets: null};
+      const mapped: ImagePicker.ImagePickerAsset[] = picked.assets.map(item => ({
+        uri: item.uri, fileName: item.fileName, fileSize: item.fileSize,
+        mimeType: item.mimeType, width: item.width, height: item.height, type: 'image', assetId: null, exif: null,
+      }));
+      if (capacity === 20 && picked.overflow > 0) {
+        cleanupPickedPhotos(mapped);
+        throw new Error('사진은 20장까지 선택할 수 있습니다.');
+      }
+      if (!mapped.length) throw new RecordValidationError('photos', '선택한 사진을 읽을 수 없습니다. JPEG·PNG, 20 MiB·40메가픽셀 이하 사진을 선택해 주세요.');
+      return {canceled: false as const, assets: mapped, rejectedCount: picked.rejectedCount, overflow: picked.overflow};
     }
   }
-  if(!assets.length)throw firstError??new Error('사진 파일을 읽지 못했습니다. 다른 사진을 선택해 주세요.');
-  return {canceled:false as const,assets,rejectedCount};
+  const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:capacity!==1,selectionLimit:Math.min(20,Math.max(1,capacity)),exif:true});
+  if (capacity===20 && !result.canceled && result.assets.length > 20) {
+    cleanupPickedPhotos(result.assets);
+    throw new Error('사진은 20장까지 선택할 수 있습니다.');
+  }
+  return result;
 }
 
 async function validWebPhoto(file:globalThis.File){
