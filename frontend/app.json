@@ -4,8 +4,9 @@
     "slug": "mytraveldex",
     "scheme": "mytraveldex",
     "version": "1.0.0",
+    "icon": "./assets/icon.png",
     "splash": {
-      "image": "./public/lavender-backpack.png",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#FFFFFF"
     },
@@ -13,8 +14,21 @@
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.mytraveldex.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
       "permissions": ["android.permission.CAMERA"],
-      "versionCode": 1
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.ACCESS_MEDIA_LOCATION"
+      ],
+      "versionCode": 2
     },
     "web": {
       "bundler": "metro",
@@ -28,16 +42,6 @@
           "photosPermission": "여행 사진을 선택해 기록에 추가합니다.",
           "cameraPermission": "사진 찍기 버튼을 눌렀을 때 여행 사진을 촬영합니다.",
           "microphonePermission": "찍고 말로 기록을 선택하면 여행평을 녹음합니다."
-        }
-      ],
-      [
-        "expo-media-library",
-        {
-          "photosPermission": "사진의 촬영일과 위치를 여행 기간·대표 위치에 적용합니다.",
-          "isAccessMediaLocationEnabled": true,
-          "granularPermissions": [
-            "photo"
-          ]
         }
       ],
       ["expo-audio", {"microphonePermission":"찍고 말로 기록을 선택하면 여행평을 녹음합니다.","enableBackgroundRecording":false}],

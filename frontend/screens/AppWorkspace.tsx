@@ -24,7 +24,7 @@ import {recordCovers} from '../src/recordCovers';
 import Pressable from '../src/Feedback';
 import React,{useEffect,useState,useRef,useMemo} from 'react';
 import Text from '../src/FontText';
-import {View,TextInput,ScrollView,Image,StyleSheet,ActivityIndicator,Vibration,Platform,AppState,AccessibilityInfo,findNodeHandle} from 'react-native';
+import {View,TextInput,ScrollView,Image,StyleSheet,ActivityIndicator,Vibration,Platform,AppState,AccessibilityInfo,BackHandler,findNodeHandle} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {router,useLocalSearchParams,type Href} from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -392,12 +392,12 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   const suggestion=suggestRecord(result);if(!edited.current.start)setStart(suggestion.start_date);if(!edited.current.end)setEnd(suggestion.end_date);
   if(!edited.current.location){const lat=suggestion.latitude,lng=suggestion.longitude;setLatitude(lat==null?'':String(lat));setLongitude(lng==null?'':String(lng));setPlaceInfo(lat==null?null:{source:'exif',latitude:lat,longitude:lng,place_name:'사진의 촬영 위치'});}
  }
- async function choose(source:'system'|'original'|'camera'='system'){
+ async function choose(source:'system'|'camera'='system'){
   const room=limit-(pending?.existing??0)-photos.length;
   setPhotoNotice('');
   if(room<=0){overflowNotice(0);return;}
   const epoch=sessionEpoch.current;
-  const fullAccess=source==='camera'?false:await photoPermission(source==='original'||Platform.OS==='android');
+  const fullAccess=source==='camera'||Platform.OS==='android'?false:await photoPermission(false);
   if(epoch!==sessionEpoch.current)return;
   const picked=await pickPhotos(fullAccess,source,room);if(picked.canceled)return;
   if(epoch!==sessionEpoch.current){cleanupPickedPhotos(picked.assets);return;}
@@ -595,7 +595,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   {(trialLogin||process.env.EXPO_PUBLIC_APP_ENV==='local')&&<><Text style={[s.description,{textAlign:'center'}]}>{trialLogin?'MOAI 시험 계정 로그인':t("로컬 테스트 계정으로 로그인")}</Text>{field(t('이메일'),email,setEmail,{autoCapitalize:'none',keyboardType:'email-address'})}{field(t('비밀번호'),password,setPassword,{secureTextEntry:true})}{button(t('테스트 계정 로그인'),()=>perform(login))}</>}
   <LegalLink/>
  </Welcome>}
- {screen==='create'&&!voiceMode&&<><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Pressable accessibilityRole="button" accessibilityLabel={t("잠시 접기")} disabled={busy} onPress={()=>setScreen('list')} style={{alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:26}}>×</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t("작성 취소")} disabled={busy} onPress={()=>setDiscard(true)} style={{justifyContent:'center'}}><Text style={{color:c.muted}}>{t("작성 취소")}</Text></Pressable></View>{discard&&<View accessibilityRole="alert"><Text style={{color:c.ink}}>{t("작성 중인 입력을 버릴까요? 서버에 등록된 초안은 임시저장 복구에서 이어갈 수 있습니다.")}</Text>{button(t('입력 버리기'),()=>{setComposer(false);setPending(null);setPhotos([]);setDiscard(false);setScreen('list');},true)}{button(t('계속 작성'),()=>setDiscard(false),true)}</View>}{step==='photos'?<PhotoTray voiceLabel={webJournal?'실시간 음성 기록':undefined} voice={!pending&&!photos.length&&session?()=>setVoiceMode('new'):undefined} onManageDraft={pending&&!pending.complete?()=>readDetail({id:pending.id},'album','delete'):undefined} onEdited={(id,result)=>setPhotos(items=>items.map(photo=>photo.id===id&&!photo.locked?{...photo,asset:{...photo.asset,...result,file:undefined,mimeType:'image/jpeg'}}:photo))} photos={photos} limit={limit} existing={pending?.existing??0} canContinue={!!(photos.length||pending?.existing)} disabled={busy} camera={()=>perform(()=>choose('camera'))} library={()=>perform(()=>choose())} original={()=>perform(()=>choose('original'))} onRemove={id=>changePhotos(photos.filter(p=>p.id!==id||p.locked))} next={()=>setStep('info')} notice={photoNotice} noticeVersion={noticeVersion}/>:<SlidePage>{!pending?.complete&&button(t('사진으로 돌아가기'),()=>setStep('photos'),true)}<Text accessibilityRole="header" style={[s.sectionTitle,{fontSize:26}]}>{t("여행 정보")}</Text>
+ {screen==='create'&&!voiceMode&&<><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Pressable accessibilityRole="button" accessibilityLabel={t("잠시 접기")} disabled={busy} onPress={()=>setScreen('list')} style={{alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:26}}>×</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t("작성 취소")} disabled={busy} onPress={()=>setDiscard(true)} style={{justifyContent:'center'}}><Text style={{color:c.muted}}>{t("작성 취소")}</Text></Pressable></View>{discard&&<View accessibilityRole="alert"><Text style={{color:c.ink}}>{t("작성 중인 입력을 버릴까요? 서버에 등록된 초안은 임시저장 복구에서 이어갈 수 있습니다.")}</Text>{button(t('입력 버리기'),()=>{setComposer(false);setPending(null);setPhotos([]);setDiscard(false);setScreen('list');},true)}{button(t('계속 작성'),()=>setDiscard(false),true)}</View>}{step==='photos'?<PhotoTray voiceLabel={webJournal?'실시간 음성 기록':undefined} voice={!pending&&!photos.length&&session?()=>setVoiceMode('new'):undefined} onManageDraft={pending&&!pending.complete?()=>readDetail({id:pending.id},'album','delete'):undefined} onEdited={(id,result)=>setPhotos(items=>items.map(photo=>photo.id===id&&!photo.locked?{...photo,asset:{...photo.asset,...result,file:undefined,mimeType:'image/jpeg'}}:photo))} photos={photos} limit={limit} existing={pending?.existing??0} canContinue={!!(photos.length||pending?.existing)} disabled={busy} camera={()=>perform(()=>choose('camera'))} library={()=>perform(()=>choose())} onRemove={id=>changePhotos(photos.filter(p=>p.id!==id||p.locked))} next={()=>setStep('info')} notice={photoNotice} noticeVersion={noticeVersion}/>:<SlidePage>{!pending?.complete&&button(t('사진으로 돌아가기'),()=>setStep('photos'),true)}<Text accessibilityRole="header" style={[s.sectionTitle,{fontSize:26}]}>{t("여행 정보")}</Text>
  {photos[0]&&<Image source={{uri:photos[0].asset.uri}} resizeMode="contain" accessibilityLabel={t('대표사진')} style={{width:'100%',height:Math.min(height*.34,310),backgroundColor:c.warm}}/>}
 {!pending&&(!start||!end||!latitude||!longitude)&&<View style={{borderLeftColor:c.sea,borderLeftWidth:3,padding:12,marginVertical:8,backgroundColor:c.warm,gap:4}}>
  {(!start||!end)&&<Text style={{color:c.ink,fontSize:15}}>{t("여행 기간을 직접 입력해 주세요.")}</Text>}
@@ -639,6 +639,21 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
 
 
  const [drawerRoute,setDrawerRoute]=useState<'menu'|'discovery'|null>(null);
+ useEffect(()=>{
+  if(Platform.OS!=='android')return;
+  // FR-ANDROID-RELEASE-01: Android 하드웨어 뒤로가기는 열린 시트·작성·상세 화면부터 순서대로 닫는다.
+  const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
+   if(locationOpen){setLocationOpen(false);return true;}
+   if(rangeDraft){setRangeDraft(null);return true;}
+   if(utility){setUtility(null);return true;}
+   if(drawerRoute){setDrawerRoute(null);return true;}
+   if(screen==='create'&&!voiceMode){setScreen('list');return true;}
+   if(screen==='detail'){returnFromDetail();return true;}
+   if(screen==='list'&&tab!=='home'){navigate('home');return true;}
+   return false;
+  });
+  return()=>sub.remove();
+ },[locationOpen,rangeDraft,utility,drawerRoute,screen,voiceMode,tab]);
  const regionPath=tab==='album'&&(districtFilter||provinceFilter);
  const viewPath=drawerRoute==='menu'?'/settings':drawerRoute==='discovery'?'/explore/random':
   screen==='completed'&&completedId?'/record/'+completedId:screen==='unavailable'?pathname:screen==='login'?(trialLogin?'/login/moai':'/login'):screen==='account'?(editingProfile?'/my/edit':'/my'):screen==='create'?(webJournal&&voiceMode==='new'?'/record/voice':pending?.complete?'/record/'+pending.id+'/edit':'/record/new'):
@@ -741,7 +756,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  {!!listError&&<><Text style={{color:c.error}}>{listError}</Text>{button(t('목록 다시 불러오기'),()=>perform(()=>load()),true)}</>}
  </View>}{(!desktop||rail)&&nav}{detailSheet&&selected&&<TravelSheet title={t('여행 상세')} onClose={returnFromDetail} maxWidth={680}>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18,gap:4}}>{renderContent('detail')}</ScrollView>
- </TravelSheet>}{archivePage&&!myStamps&&!drafts&&<AlbumOpening seen={albumOpened} leftInset={rail?184:0}/>}{locationOpen&&<LocationPicker initialPlace={latitude&&longitude?{...placeInfo,latitude:Number(latitude),longitude:Number(longitude)}:null} onClose={()=>setLocationOpen(false)} onConfirm={applyPlace}/>}{rangeDraft&&screen==='create'&&<TravelSheet title={t('여행 기간 선택')} onClose={()=>setRangeDraft(null)} height={380}>
+ </TravelSheet>}{archivePage&&!myStamps&&!drafts&&<AlbumOpening seen={albumOpened} leftInset={rail?184:0}/>}{locationOpen&&<LocationPicker api={socialApi} initialPlace={latitude&&longitude?{...placeInfo,latitude:Number(latitude),longitude:Number(longitude)}:null} onClose={()=>setLocationOpen(false)} onConfirm={applyPlace}/>}{rangeDraft&&screen==='create'&&<TravelSheet title={t('여행 기간 선택')} onClose={()=>setRangeDraft(null)} height={380}>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18,gap:8}}>
    <DateField label={t('시작일')} value={rangeDraft.start} onChange={value=>setRangeDraft({...rangeDraft,start:value})}/>
    <DateField label={t('종료일')} value={rangeDraft.end} onChange={value=>setRangeDraft({...rangeDraft,end:value})}/>

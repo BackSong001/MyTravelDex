@@ -6,7 +6,7 @@ let userId='';
 test.beforeAll(async()=>{userId=(await admin('/auth/v1/admin/users','POST',{email,password,email_confirm:true})).id;});
 test.beforeEach(async({page})=>{
  const setup=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/rest/v1/rpc/profile_setup_status'&&!!response.request().headers()['authorization']&&response.ok());
- await login(page,email,password);expect(await(await setup).json()).toEqual({profile_setup_complete:true});
+ await login(page,email,password);expect(await(await setup).json()).toMatchObject({profile_setup_complete:true});
  await expect(page.getByLabel('프로필 설정 확인 중',{exact:true})).toHaveCount(0);
 });
 test.afterEach(async()=>{await cleanRecords(userId);});

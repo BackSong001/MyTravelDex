@@ -6,15 +6,16 @@ import TravelSheet from './TravelSheet';
 import {Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View} from 'react-native';
 import * as Location from 'expo-location';
 import TravelMap from './TravelMap';
-import {api} from './runtime';
+import {api as runtimeApi} from './runtime';
+import type {TravelApi} from './api';
 import {JournalIcon} from './Journal';
 
-type Props = {
+type Props = ({
   searchScope?: never;
   initialPlace: any | null;
   onConfirm: (place: any) => void;
   onClose: () => void;
-} | {searchScope:'places'|'regions'; onConfirm:(place:any)=>void; initialPlace?:never; onClose?:never};
+} | {searchScope:'places'|'regions'; onConfirm:(place:any)=>void; initialPlace?:never; onClose?:never}) & {api?: TravelApi};
 type Point = {latitude:number; longitude:number};
 
 async function searchRegions(query:string){
@@ -47,7 +48,8 @@ const validHints=(places:unknown):places is any[]=>Array.isArray(places)&&places
 
 // FR-LOCATION-PIN-01: 검색 결과(카카오 등)는 지도 카메라 이동에만 사용하고 확정 객체에 넣지 않는다.
 // 확정 좌표는 사용자가 움직인 지도 중심이며 주소·지역은 자체 OSM 역조회와 로컬 경계로만 채운다.
-export default function LocationPicker({searchScope, initialPlace, onConfirm, onClose}: Props) {
+export default function LocationPicker({api: client, searchScope, initialPlace, onConfirm, onClose}: Props) {
+ const api = client ?? runtimeApi;
  const c=useThemeColors();
  const s=useThemeStyles(makeStyles);
   const initial = validPlace(initialPlace) ? initialPlace : null;

@@ -132,7 +132,7 @@ export default function PhotoMapView({api,onReset,...props}:TravelMapProps&{api:
  return <>
   <TravelMap {...props} focus={props.focus??pointFocus}
    onHome={reset} selectedRecordId={record?.id??group[0]} onPhotoOpen={openPhoto} onPhotoGroup={openGroup}/>
-  {props.homeMap&&<LocationPicker searchScope={api.viewerId?'places':'regions'} onConfirm={place=>{
+  {props.homeMap&&<LocationPicker api={api} searchScope={api.viewerId?'places':'regions'} onConfirm={place=>{
    reset();
    setPointFocus({latitude:place.latitude,longitude:place.longitude,label:place.name||place.place_name,kind:'place'});
   }}/>}

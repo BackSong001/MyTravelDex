@@ -1,4 +1,5 @@
 import {t,msg} from './translate';
+import TermsConsent, {CURRENT_TERMS_VERSION} from './TermsConsent';
 import {friendLimit,friendPalette,type FriendColors} from './mapFriends';
 import {regions} from './regions';
 import {useThemeColors,useThemeStyles,type ThemeColors} from './ThemeContext';
@@ -198,14 +199,15 @@ function ProfileForm({session, onChanged,visits=null,visitsFailed=false,onStamps
 }
 
 export function ProfileSetupGate({session,onLogout,onRegistered}:{onRegistered:(id:string)=>void;session:any;onLogout:()=>Promise<void>}) {
- const c=useThemeColors(),[complete,setComplete]=useState<boolean|null>(null),[checking,setChecking]=useState(true),[error,setError]=useState(''),[attempt,setAttempt]=useState(0),[unsupported,setUnsupported]=useState(false),[loggingOut,setLoggingOut]=useState(false),[logoutError,setLogoutError]=useState('');
+ const c=useThemeColors(),[complete,setComplete]=useState<boolean|null>(null),[termsAccepted,setTermsAccepted]=useState<boolean|null>(null),[checking,setChecking]=useState(true),[error,setError]=useState(''),[attempt,setAttempt]=useState(0),[unsupported,setUnsupported]=useState(false),[loggingOut,setLoggingOut]=useState(false),[logoutError,setLogoutError]=useState('');
  const active=useRef(true),logoutBusy=useRef(false);
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
- useEffect(()=>{let current=true;setChecking(true);setError('');setUnsupported(false);void api.rpc('profile_setup_status',{}).then(result=>{if(current){if(typeof result.profile_setup_complete!=='boolean')throw new Error('Invalid profile setup status');setComplete(result.profile_setup_complete);}}).catch(reason=>{if(!current)return;if(reason instanceof ApiError&&reason.status===404){setUnsupported(true);setError(t('첫 프로필 설정은 서버 업데이트 후 사용할 수 있어요. My에서 프로필을 설정할 수 있어요.'));}else setError(t('프로필 설정 상태를 확인하지 못했어요. 다시 시도해 주세요.'));}).finally(()=>{if(current)setChecking(false);});return()=>{current=false;};},[session.user.id,attempt]);
+ useEffect(()=>{let current=true;setChecking(true);setError('');setUnsupported(false);void api.rpc('profile_setup_status',{}).then(result=>{if(current){if(typeof result.profile_setup_complete!=='boolean')throw new Error('Invalid profile setup status');setComplete(result.profile_setup_complete);setTermsAccepted(!('terms_version' in result)||result.terms_version===CURRENT_TERMS_VERSION);}}).catch(reason=>{if(!current)return;if(reason instanceof ApiError&&reason.status===404){setUnsupported(true);setError(t('첫 프로필 설정은 서버 업데이트 후 사용할 수 있어요. My에서 프로필을 설정할 수 있어요.'));}else setError(t('프로필 설정 상태를 확인하지 못했어요. 다시 시도해 주세요.'));}).finally(()=>{if(current)setChecking(false);});return()=>{current=false;};},[session.user.id,attempt]);
  async function logout(){if(logoutBusy.current)return;logoutBusy.current=true;setLoggingOut(true);setLogoutError('');try{await onLogout();}catch{if(active.current)setLogoutError(t('로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'));}finally{logoutBusy.current=false;if(active.current)setLoggingOut(false);}}
  if(unsupported)return <Text accessibilityLiveRegion="polite" style={{color:c.muted,padding:8}}>{error}</Text>;
- return <Modal visible={checking||complete===false||!!error} animationType="none" onRequestClose={()=>{}}><ScrollView contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:20,backgroundColor:c.paper}} keyboardShouldPersistTaps="handled"><View style={{width:'100%',maxWidth:640,alignSelf:'center'}}>
-  {checking?<ActivityIndicator accessibilityLabel={t("프로필 설정 확인 중")}/>:complete===false?<ProfileForm session={session} firstSetup onSetupSaved={first=>{setComplete(true);if(first)onRegistered(session.user.id);}}/>:<><Notice error>{error}</Notice><Button label={t("프로필 설정 다시 확인")} onPress={()=>setAttempt(value=>value+1)}/></>}
+ const needsTerms=termsAccepted===false;
+ return <Modal visible={checking||needsTerms||complete===false||!!error} animationType="none" onRequestClose={()=>{}}><ScrollView contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:20,backgroundColor:c.paper}} keyboardShouldPersistTaps="handled"><View style={{width:'100%',maxWidth:640,alignSelf:'center',gap:12}}>
+  {checking?<ActivityIndicator accessibilityLabel={t("프로필 설정 확인 중")}/>:needsTerms?<TermsConsent onAccepted={()=>setTermsAccepted(true)}/>:complete===false?<ProfileForm session={session} firstSetup onSetupSaved={first=>{setComplete(true);if(first)onRegistered(session.user.id);}}/>:<><Notice error>{error}</Notice><Button label={t("프로필 설정 다시 확인")} onPress={()=>setAttempt(value=>value+1)}/></>}
   {checking&&<Text style={{color:c.muted}}>{t("프로필 설정 확인 중")}</Text>}
   {!!logoutError&&<Notice error>{logoutError}</Notice>}<Button label={loggingOut?t('로그아웃 중…'):t('로그아웃')} disabled={loggingOut} onPress={()=>void logout()} secondary/>
  </View></ScrollView></Modal>;

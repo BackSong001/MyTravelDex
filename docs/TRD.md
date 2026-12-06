@@ -1,5 +1,13 @@
 # MyTravelDex 기술 요구사항 문서
 
+## Android 출시 최적화 · 필수 약관 동의 · 사진 선택기 통일 (2026-12-06)
+
+FR-TERMS-CONSENT-01. `public.profiles`에 `terms_version text`, `terms_accepted_at timestamptz`를 추가하고 직접 UPDATE 권한은 부여하지 않는다. `profile_setup_status()`가 `terms_version`과 `terms_accepted_at`을 함께 반환하며, `accept_terms(version text)` RPC(`security definer`, `auth.uid()` 검증, `authenticated` 전용)로 현재 버전 동의를 기록한다. 구 서버 호환을 위해 클라이언트는 응답에 `terms_version` 키가 있을 때만 약관 게이트를 강제한다.
+
+FR-PHOTO-CHOOSER-01. Android 로컬 Expo 모듈 `frontend/modules/photo-chooser`가 `Intent.createChooser(ACTION_GET_CONTENT, image/*, EXTRA_ALLOW_MULTIPLE)`을 실행해 선택된 `content://` URI를 캐시로 복사한다. `MediaLibrary.requestPermissionsAsync` 호출과 `READ_MEDIA_IMAGES`·외부 저장소 권한을 제거해 Android 14+ 이중 포토피커 버그와 Play Store 권한 거절 위험을 제거한다. 선택된 캐시 파일은 기존 `exifr`로 촬영일·GPS를 읽는다.
+
+FR-ANDROID-RELEASE-01. `frontend/app.json`에 `icon`·`android.adaptiveIcon`·`blockedPermissions`를 설정하고 `frontend/plugins/withAndroidRelease.cjs`로 prebuild 시 Release R8(`minifyEnabled`)·`shrinkResources`·ProGuard keep 규칙을 유지한다. `AppWorkspace`는 Android `BackHandler`로 열린 시트·위치 선택·작성·상세 화면을 순서대로 닫는다.
+
 ## 수동 위치 지도 핀 확정 (2026-12-05)
 
 FR-LOCATION-PIN-01. 인증된 Edge Function `kakao-place-search`가 서버 Secret `KAKAO_REST_API_KEY`로 카카오 로컬 키워드 검색, 결과가 없으면 주소 검색, 그래도 없으면 기존 `PHOTON_BASE_URL` 검색을 호출한다. 응답은 `Cache-Control: no-store`이며 서버·DB·클라이언트 저장소에 캐시하지 않는다. 앱은 검색 결과를 지도 카메라 이동 대상으로만 쓰고 카카오 상호명·주소·장소 ID는 저장 객체나 입력칸에 복사하지 않는다. `LocationPicker`는 검색 이동 직후 지도 중심을 확정 후보로 설정하며, 사용자가 지도를 끌기·핀치·휠·탭하면 변경된 지도 중심으로 갱신한다. 확정 후보의 주소·국가·지역은 기존 `photon-location` 역조회(OSM)로만 채우고 `source='manual'`, 사용자 제목 또는 기본값 `place_name`으로 기존 `locations` 경로·`edit_journal_record`에 저장한다. DB 스키마 변경은 없다. 키가 없으면 503 `EXTERNAL_SERVICE_ERROR`(`reason: KAKAO_CONFIGURATION`)이다.

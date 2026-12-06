@@ -39,7 +39,7 @@ test.beforeEach(async () => {
   user = await admin.request('/auth/v1/admin/users', 'POST', {email, password, email_confirm: true});
   api = new TravelApi(s.API_URL, s.ANON_KEY, user.id);
   await api.login(email, password);
-  await admin.request('/rest/v1/profiles?id=eq.' + user.id, 'PATCH', {profile_setup_complete: true});
+  await admin.request('/rest/v1/profiles?id=eq.' + user.id, 'PATCH', {profile_setup_complete: true, terms_version: '2026-12-06', terms_accepted_at: new Date().toISOString()});
 });
 test.afterEach(async () => {
   for (const r of await api.request('/rest/v1/travel_records?select=id&owner_id=eq.' + user.id)) {

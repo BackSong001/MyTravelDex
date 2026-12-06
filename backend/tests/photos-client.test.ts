@@ -7,6 +7,7 @@ vi.mock('../../frontend/node_modules/expo-image-picker',()=>({launchImageLibrary
 vi.mock('../../frontend/node_modules/expo-document-picker',()=>({getDocumentAsync:pick}));
 vi.mock('../../frontend/node_modules/expo-media-library',()=>({requestPermissionsAsync:permission,getPermissionsAsync:queryPermission,getAssetInfoAsync:info}));
 vi.mock('../../frontend/node_modules/expo-image-manipulator',()=>({manipulateAsync:manipulate,SaveFormat:{JPEG:'jpeg',WEBP:'webp'}}));
+vi.mock('../../frontend/src/photoChooser',()=>({getPhotoChooser:()=>null}));
 vi.mock('../../frontend/node_modules/expo-file-system',()=>({
  Paths:{cache:{uri:'file:///app/cache/'}},
  File:class {
@@ -18,16 +19,11 @@ vi.mock('../../frontend/node_modules/expo-file-system',()=>({
 import {compressPhoto,photoMetadata,photoPermission,pickPhotos} from '../../frontend/src/photos';
 const asset={uri:'file:///selected.jpg',width:4000,height:3000,assetId:'123'};
 beforeEach(()=>{vi.resetAllMocks();platform.OS='android';fileState.size=100;uuid.mockReturnValue('selected-photo');});
-test('explicit Android original selection caches bytes and keeps media ID; limited access uses system picker',async()=>{
- pick.mockResolvedValue({canceled:false,assets:[{uri:'content://com.android.providers.media.documents/document/image%3A36',name:'selected.jpg',size:100,mimeType:'image/jpeg'}]});size.mockResolvedValue({width:2400,height:1600});
- info.mockResolvedValue({width:2400,height:1600});
- expect((await pickPhotos(true,'original')).assets?.[0]).toMatchObject({uri:'file:///app/cache/selected-photo.jpg',assetId:'36',width:2400,height:1600,fileSize:100});
- expect(pick).toHaveBeenCalledWith({type:['image/jpeg','image/png'],multiple:true,copyToCacheDirectory:false});
- expect(copy).toHaveBeenCalledWith({from:'content://com.android.providers.media.documents/document/image%3A36',to:'file:///app/cache/selected-photo.jpg'});
- expect(size).toHaveBeenCalledWith('file:///app/cache/selected-photo.jpg');
- library.mockResolvedValue({canceled:true,assets:null});expect((await pickPhotos(false,'original')).canceled).toBe(true);
+test('Android unified picker never uses legacy DocumentPicker or requests READ_MEDIA_IMAGES',async()=>{
+ library.mockResolvedValue({canceled:true,assets:null});
+ expect((await pickPhotos(false,'system')).canceled).toBe(true);
  expect(library).toHaveBeenCalledWith({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:20,exif:true});
- pick.mockResolvedValue({canceled:true});expect((await pickPhotos(true,'original')).canceled).toBe(true);
+ expect(pick).not.toHaveBeenCalled();
 });
 test('compression enforces actual output dimensions when Android reports a smaller source',async()=>{
  manipulate.mockResolvedValueOnce({uri:'file:///large.jpg',width:2400,height:1600}).mockResolvedValueOnce({uri:'file:///small.jpg',width:2048,height:1365});read.mockResolvedValue(new ArrayBuffer(90));
@@ -60,9 +56,11 @@ test('compression failure prevents upload, and small images are not enlarged',as
  await expect(compressPhoto({...asset,width:2,height:2},512,100)).rejects.toThrow('사진 압축');
  expect(manipulate.mock.calls.every(call=>call[1].length===0)).toBe(true);
 });
-test('limited access is explained and denied EXIF access retains picker metadata',async()=>{
+test('limited access is explained on iOS and denied EXIF access retains picker metadata',async()=>{
+ platform.OS='ios';
  permission.mockResolvedValue({granted:true,accessPrivileges:'limited'});expect(await photoPermission()).toBe(false);
  expect(permission).toHaveBeenCalledWith(false,['photo']);
+ platform.OS='android';
  info.mockRejectedValue(new Error('Permission denied'));
  expect(await photoMetadata({...asset,exif:{DateTimeOriginal:'2026:11:01 12:00:00'}})).toMatchObject({captured_date:'2026-11-01',latitude:null});
  info.mockResolvedValue({exif:{DateTimeOriginal:'2026:11:01 12:00:00'},location:{latitude:-33,longitude:126}});
@@ -98,21 +96,13 @@ test('TC-PHOTO-METADATA-002: a Web File supplies capture metadata; candidates ne
  platform.OS='android';info.mockResolvedValue({exif:{GPSLongitude:127}});read.mockRejectedValue(new Error('Unavailable'));expect(await photoMetadata({...asset,exif:{GPSLatitude:37}})).toMatchObject({latitude:null,longitude:null});
 });
 
- test.each([{granted:true,accessPrivileges:'all',expected:true},{granted:true,accessPrivileges:'limited',expected:false},{granted:false,accessPrivileges:'none',expected:false},{granted:true,expected:false}])('Android default permission query is photo-only and never requests access: %j',async({expected,...response})=>{
- queryPermission.mockResolvedValue(response);expect(await photoPermission(false)).toBe(expected);expect(queryPermission).toHaveBeenCalledWith(false,['photo']);expect(permission).not.toHaveBeenCalled();expect(info).not.toHaveBeenCalled();
- });
- test('default permission query failure and non-Android paths keep modern selection',async()=>{
- queryPermission.mockRejectedValue(new Error('Query failed'));expect(await photoPermission(false)).toBe(false);
- queryPermission.mockClear();for(const os of ['web','ios']){platform.OS=os;expect(await photoPermission(false)).toBe(false);}
- expect(queryPermission).not.toHaveBeenCalled();expect(permission).not.toHaveBeenCalled();
- });
-
- test('Android original permission denial and request failure still allow the picker fallback',async()=>{
-  permission.mockResolvedValueOnce({granted:false,accessPrivileges:'none'});expect(await photoPermission(true)).toBe(false);
-  permission.mockResolvedValueOnce({granted:true,accessPrivileges:'limited'});expect(await photoPermission(true)).toBe(false);
-  permission.mockRejectedValueOnce(new Error('Request unavailable'));expect(await photoPermission(true)).toBe(false);
-  expect(permission).toHaveBeenCalledWith(false,['photo']);expect(info).not.toHaveBeenCalled();
- });
+test('TC-PHOTO-CHOOSER-01: Android never queries or requests MediaLibrary permission',async()=>{
+ for(const request of [false,true]){
+  platform.OS='android';expect(await photoPermission(request)).toBe(false);
+ }
+ expect(queryPermission).not.toHaveBeenCalled();expect(permission).not.toHaveBeenCalled();expect(info).not.toHaveBeenCalled();
+ platform.OS='web';expect(await photoPermission(true)).toBe(true);expect(await photoPermission(false)).toBe(false);
+});
 
 test('an R2 reservation from the previous encoder resumes with the original digest and byte count',async()=>{
  const {uploadTripPhoto}=await import('../../frontend/src/tripPhotoUpload');

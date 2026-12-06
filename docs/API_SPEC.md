@@ -1,5 +1,11 @@
 # MyTravelDex API 명세서
 
+## Android 출시 최적화 · 필수 약관 동의 (2026-12-06)
+
+`POST /rest/v1/rpc/profile_setup_status` (인증 필수): 기존 `profile_setup_complete`에 더해 `terms_version`, `terms_accepted_at`을 반환한다.
+
+`POST /rest/v1/rpc/accept_terms` (인증 필수, 요청 `{"version": "2026-12-06"}`): 1~32자 비공백 버전을 검증해 본인 `profiles.terms_version`과 `terms_accepted_at = now()`를 저장하고 `{terms_version, terms_accepted_at}`을 반환한다. 미인증 `42501`, 잘못된 버전 `22023`, 프로필 없음 `P0002`.
+
 ## 수동 위치 지도 핀 확정 (2026-12-05)
 
 `POST /functions/v1/kakao-place-search` (FR-LOCATION-PIN-01). 로그인 bearer 필수. 요청 `{query}`(공백 제외 1~200자, 다른 키 금지). 응답 200은 최대 5개 배열 `[{id, name, address, latitude, longitude, provider: "kakao"|"photon", camera_only: true}]`이며 헤더 `Cache-Control: no-store`다. 결과는 지도 이동 전용으로 저장 요청 본문에 포함하지 않는다. 미인증 401, 잘못된 입력 400, 공급자 제한 429, 키 미설정 503, 그 외 외부 실패 502이며 502·503의 선택적 `reason`은 `KAKAO_CONFIGURATION|KAKAO_HTTP_nnn|KAKAO_NETWORK|KAKAO_INVALID_JSON` 또는 기존 Photon 분류만 담는다. 확정 위치는 기존 `photon-location` `{latitude,longitude}` 역조회와 `locations` 삽입·`edit_journal_record` 계약을 그대로 사용한다.

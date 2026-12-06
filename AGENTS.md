@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## Android 출시 최적화 · 필수 약관 동의 · 사진 선택기
+
+FR-TERMS-CONSENT-01에 따라 약관 미동의 계정(신규·기존 전체)은 Android·웹 공통으로 서비스 이용약관·개인정보·위치·사진 필수 4종에 동의(`accept_terms`)해야 시작할 수 있다. FR-PHOTO-CHOOSER-01에 따라 Android 사진 선택은 `READ_MEDIA_IMAGES` 권한 요청 없이 `photo-chooser` 로컬 모듈의 시스템 앱 선택기를 1회만 띄우며 `기기 사진`/`원본 파일`은 `사진 목록`으로 통일하고 아이콘 버튼으로 표기한다. 앱 아이콘은 `lavender-backpack.png` 기반 `icon`/`adaptiveIcon`을 사용한다.
+
 ## 수동 위치 지도 핀 확정
 
 FR-LOCATION-PIN-01에 따라 카카오 로컬 검색은 `kakao-place-search`로 지도 카메라 이동에만 쓴다. 카카오 응답의 이름·주소·ID를 DB·캐시·입력칸에 넣지 않는다. 검색 이동 후 현재 또는 미세 조정한 지도 중심과 직접 입력 또는 OSM·로컬 경계 기본값 제목만 `source='manual'`로 저장한다. `KAKAO_REST_API_KEY`는 Supabase 서버 Secret이며 클라이언트에 노출하지 않는다.

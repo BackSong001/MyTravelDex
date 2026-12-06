@@ -1,5 +1,13 @@
 # MyTravelDex 단계별 TDD 테스트 케이스
 
+## Android 출시 최적화 · 필수 약관 동의 · 사진 선택기 통일 (2026-12-06)
+
+TC-TERMS-CONSENT-01. 백엔드/DB: `profile_setup_status`가 `terms_version: null`을 반환하고, `accept_terms('2026-12-06')` 후 버전·시각이 기록되며 직접 PATCH로는 수정할 수 없음을 검증한다. 웹 E2E: 미동의 로그인 시 4개 필수 약관 미체크 상태에서 시작 버튼이 비활성이고, 전체 동의 후 통과하며 재방문 시 다시 뜨지 않음을 검증한다.
+
+TC-PHOTO-CHOOSER-01. 단위 테스트(`photos-picker.test.ts`): Android에서 `photoPermission`을 호출하지 않고 단일 `photo-chooser` 경로로 캐시 복사·20장 제한·오류 정리를 수행함을 검증한다. 웹 E2E: `PhotoTray`에 `원본 파일`이 없고 `사진 찍기`·`사진 목록` 아이콘 버튼으로 동작함을 검증한다.
+
+TC-ANDROID-RELEASE-01. `expo prebuild --platform android --no-install` 후 `AndroidManifest.xml`에 `READ_MEDIA_IMAGES`가 없고 `mipmap-*/ic_launcher*.webp`가 생성되며, Release Gradle 설정에 R8·리소스 축소와 keep 규칙이 포함됨을 검증한다.
+
 ## 수동 위치 지도 핀 확정 (2026-12-05)
 
 TC-LOCATION-PIN-01. 백엔드(Vitest): `kakao-place-search` 키워드→주소→Photon 보조 순서, 인증 없음 401·잘못된 입력 400·키 미설정 503·공급자 429/5xx, `Cache-Control: no-store`, 결과에 `camera_only` 표시를 검사한다. 웹(Playwright): 자연어 검색→결과 선택 시 지도 이동 후 OSM 역조회 완료와 함께 확정 활성→필요 시 지도 끌기·탭으로 중심 좌표 미세 조정→제목 비움 시 기본값, 입력 시 사용자 제목 저장→확정 객체에 카카오 이름·주소·ID가 없고 `source='manual'`·지도 중심 좌표만 있는지, 홈 지도 검색은 저장 없이 이동하는지를 검사한다. 사진 EXIF·기존 위치는 바로 확정 가능해야 한다.

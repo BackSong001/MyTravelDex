@@ -7,7 +7,7 @@ export const headers={apikey:status.SERVICE_ROLE_KEY,Authorization:`Bearer ${sta
 export async function admin(path:string,method='GET',body?:unknown){const r=await fetch(`${status.API_URL}${path}`,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok)throw new Error(`Local fixture request failed (${r.status})`);const t=await r.text();const result=t?JSON.parse(t):null;
  // 기존 흐름의 테스트 계정은 설정을 마친 fixture다. 최초 설정 검사는 직접 새 Auth 계정을 생성한다.
  if(path==='/auth/v1/admin/users'&&method==='POST'&&result?.id){
-  await admin(`/rest/v1/profiles?id=eq.${result.id}`,'PATCH',{profile_setup_complete:true});
+  await admin(`/rest/v1/profiles?id=eq.${result.id}`,'PATCH',{profile_setup_complete:true,terms_version:'2026-12-06',terms_accepted_at:new Date().toISOString()});
  }
  return result;}
 export const jpeg=Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABLAAEBAAAAAAAAAAAAAAAAAAAABwEBAAAAAAAAAAAAAAAAAAAAABABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAAIAAgMBIgACEQADEQD/2gAMAwEAAhEDEQA/AL+AD//Z','base64');
