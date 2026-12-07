@@ -1,5 +1,9 @@
 # MyTravelDex 기술 요구사항 문서
 
+## Firebase 푸시 알림 및 항목별 알림 설정 (2026-12-06)
+
+FR-PUSH-NOTIF-01. `public.push_tokens`(본인 전용 RLS), `public.notification_preferences`(본인 전용 RLS, 기본값 전체 true), `private.push_jobs`(서버 전용)를 추가한다. `social_notifications` INSERT와 `travel_records`의 `draft→complete` 공개 전환 트리거가 차단 관계와 수신자 설정을 확인해 `private.push_jobs`에 적재한다. Edge Function `push-dispatch`가 `FIREBASE_SERVICE_ACCOUNT_JSON`으로 FCM HTTP v1 API를 호출하며 고유 `tag`(잡 ID)와 `collapse_key` 미사용으로 알림이 중첩되게 전송하고 `UNREGISTERED` 토큰을 자동 정리한다. `frontend/google-services.json`은 Git 제외를 유지하고 `app.config.ts`에서 파일 존재 시에만 `android.googleServicesFile`을 연결한다.
+
 ## Android 출시 최적화 · 필수 약관 동의 · 사진 선택기 통일 (2026-12-06)
 
 FR-TERMS-CONSENT-01. `public.profiles`에 `terms_version text`, `terms_accepted_at timestamptz`를 추가하고 직접 UPDATE 권한은 부여하지 않는다. `profile_setup_status()`가 `terms_version`과 `terms_accepted_at`을 함께 반환하며, `accept_terms(version text)` RPC(`security definer`, `auth.uid()` 검증, `authenticated` 전용)로 현재 버전 동의를 기록한다. 구 서버 호환을 위해 클라이언트는 응답에 `terms_version` 키가 있을 때만 약관 게이트를 강제한다.

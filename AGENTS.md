@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## Firebase 푸시 알림 및 알림 설정
+
+FR-PUSH-NOTIF-01에 따라 Android 푸시는 Git 제외 파일 `frontend/google-services.json`(존재 시 `app.config.ts`에서 조건부 연결)과 `expo-notifications`, Supabase Edge Function `push-dispatch`(FCM HTTP v1)를 사용한다. 서버 Secret `FIREBASE_SERVICE_ACCOUNT_JSON`·`PUSH_DISPATCH_SECRET`은 클라이언트·문서·Git에 절대 기록하지 않는다. 알림은 고유 `tag`로 중첩되어 쌓이며, Android·웹 공통 `AppSettings`에서 전체 및 5개 항목별 ON/OFF를 관리한다.
+
 ## Android 출시 최적화 · 필수 약관 동의 · 사진 선택기
 
 FR-TERMS-CONSENT-01에 따라 약관 미동의 계정(신규·기존 전체)은 Android·웹 공통으로 서비스 이용약관·개인정보·위치·사진 필수 4종에 동의(`accept_terms`)해야 시작할 수 있다. FR-PHOTO-CHOOSER-01에 따라 Android 사진 선택은 `READ_MEDIA_IMAGES` 권한 요청 없이 `photo-chooser` 로컬 모듈의 시스템 앱 선택기를 1회만 띄우며 `기기 사진`/`원본 파일`은 `사진 목록`으로 통일하고 아이콘 버튼으로 표기한다. 앱 아이콘은 `lavender-backpack.png` 기반 `icon`/`adaptiveIcon`을 사용한다.

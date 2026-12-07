@@ -1,5 +1,13 @@
 # MyTravelDex API 명세서
 
+## Firebase 푸시 알림 및 항목별 알림 설정 (2026-12-06)
+
+- `POST /rest/v1/rpc/upsert_push_token` (`{p_token, p_platform}`): 인증 사용자의 기기 푸시 토큰 등록/갱신.
+- `POST /rest/v1/rpc/delete_push_token` (`{p_token}`): 로그아웃 시 본인 기기 토큰 삭제.
+- `POST /rest/v1/rpc/get_notification_preferences`: 본인 알림 설정 조회(미생성 시 전체 `true` 기본값 반환).
+- `POST /rest/v1/rpc/update_notification_preferences` (`{p_prefs}`): `push_enabled`, `likes`, `comments`, `follows`, `friend_posts`, `events` 불리언 갱신.
+- `POST /functions/v1/push-dispatch` (서버 비밀키 `PUSH_DISPATCH_SECRET` 또는 `SUPABASE_SERVICE_ROLE_KEY` 필수): `{mode:"drain"}` 큐 발송, `{mode:"benefit_event", campaign_id, title, body, region_name}` 신규 이벤트 알림 적재·발송.
+
 ## Android 출시 최적화 · 필수 약관 동의 (2026-12-06)
 
 `POST /rest/v1/rpc/profile_setup_status` (인증 필수): 기존 `profile_setup_complete`에 더해 `terms_version`, `terms_accepted_at`을 반환한다.
