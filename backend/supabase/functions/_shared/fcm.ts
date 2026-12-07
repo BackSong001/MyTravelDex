@@ -202,6 +202,13 @@ export async function handlePushDispatch(
 
   try {
     const mode = typeof body.mode === 'string' ? body.mode : 'drain';
+    if (mode === 'configure_webhook') {
+      const dispatchUrl = `${env('SUPABASE_URL')}/functions/v1/push-dispatch`;
+      const dispatchSecret = env('PUSH_DISPATCH_SECRET') || '';
+      if (!dispatchSecret) return send({error: 'MISSING_DISPATCH_SECRET'}, 500);
+      await rpc(env, 'push_set_dispatch_config', {p_url: dispatchUrl, p_secret: dispatchSecret}, fetcher);
+      return send({ok: true, configured: true});
+    }
     let enqueued = 0;
     if (mode === 'benefit_event') {
       const campaign_id = typeof body.campaign_id === 'string' ? body.campaign_id.trim() : '';

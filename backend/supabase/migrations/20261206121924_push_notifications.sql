@@ -389,5 +389,67 @@ grant execute on function public.push_finish_job(uuid, text, text, text[]) to se
 revoke all on function public.push_enqueue_event(text, text, text, text) from public, anon, authenticated;
 grant execute on function public.push_enqueue_event(text, text, text, text) to service_role;
 
+-- pg_net 자동 발송 트리거 (원격 환경에서 push_dispatch_config 설정 시 즉시 push-dispatch 호출)
+create extension if not exists pg_net;
+
+create table if not exists private.push_dispatch_config (
+  id boolean primary key default true check (id),
+  dispatch_url text not null,
+  dispatch_secret text not null,
+  updated_at timestamptz not null default now()
+);
+
+revoke all on table private.push_dispatch_config from public, anon, authenticated;
+
+create or replace function public.push_set_dispatch_config(p_url text, p_secret text)
+returns void language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if btrim(coalesce(p_url, '')) = '' or btrim(coalesce(p_secret, '')) = '' then
+    raise exception 'url and secret are required' using errcode = '22023';
+  end if;
+  insert into private.push_dispatch_config (id, dispatch_url, dispatch_secret, updated_at)
+  values (true, btrim(p_url), btrim(p_secret), now())
+  on conflict (id) do update set
+    dispatch_url = excluded.dispatch_url,
+    dispatch_secret = excluded.dispatch_secret,
+    updated_at = now();
+end;
+$$;
+
+revoke all on function public.push_set_dispatch_config(text, text) from public, anon, authenticated;
+grant execute on function public.push_set_dispatch_config(text, text) to service_role;
+
+create or replace function private.push_jobs_trigger_dispatch()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  cfg private.push_dispatch_config;
+begin
+  if to_regnamespace('net') is null then
+    return null;
+  end if;
+  select * into cfg from private.push_dispatch_config where id = true;
+  if not found or btrim(cfg.dispatch_url) = '' or btrim(cfg.dispatch_secret) = '' then
+    return null;
+  end if;
+  perform net.http_post(
+    url := cfg.dispatch_url,
+    body := jsonb_build_object('mode', 'drain'),
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || cfg.dispatch_secret
+    ),
+    timeout_milliseconds := 5000
+  );
+  return null;
+exception when others then
+  return null;
+end;
+$$;
+
+drop trigger if exists push_jobs_notify_dispatch on private.push_jobs;
+create trigger push_jobs_notify_dispatch
+  after insert on private.push_jobs
+  for each statement execute function private.push_jobs_trigger_dispatch();
+
 notify pgrst, 'reload schema';
 commit;
