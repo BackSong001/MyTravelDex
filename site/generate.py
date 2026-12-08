@@ -50,7 +50,7 @@ def decorate(html, path, title, desc):
     tags=f'<link rel="canonical" href="{url}"><meta name="description" content="{desc}">'
     for k,v in {'title':title,'description':desc,'url':url,'type':'article' if path=='/blog/first-trip/' else 'website','image':origin+'/assets/map.webp','image:alt':'예시 여행 사진이 표시된 여행가봥 지도','locale':'ko_KR','site_name':'여행가봥'}.items():
         tags+=f'<meta property="og:{k}" content="{v}">'
-    tags+='<meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">'+json.dumps({'@context':'https://schema.org','@graph':graph},ensure_ascii=False)+'</script>'
+    tags+='<meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">'+json.dumps({'@context':'https://schema.org','@graph':graph},ensure_ascii=False)+'</script><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6780853745471122" crossorigin="anonymous"></script>'
     return re.sub(r'(?m)^[ \t]+$', '', html).replace('</head>','<!-- seo -->'+tags+'<!-- /seo --></head>')
 home=root/'index.html'
 s=home.read_text()
