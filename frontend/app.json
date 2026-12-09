@@ -32,7 +32,8 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./public/travel-splash.png"
     },
     "plugins": [
       "expo-router",

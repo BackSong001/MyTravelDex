@@ -1,5 +1,9 @@
 # MyTravelDex 기술 요구사항 문서
 
+## 모바일 UX 최적화 · 폴라로이드 · 도감/스탬프 · 하단 고정 탭 · 지도 전환 (2026-12-09)
+
+FR-MOBILE-UX-01. DB 스키마 변경 없이 기존 소셜 RPC(`social_set_reaction`, `social_comments`, `social_create_comment`)와 클라이언트 UI/렌더링을 개편한다. `PrintReader`는 상단 작성자 헤더·중앙 다중 스택/카드 넘김 애니메이션·앞면 더블탭/더블클릭 낙관적 좋아요·뒷면 전체 터치 뒤집기·하단 `InlinePrintSocial`(인라인 댓글 포함, 입력 중 좌우 화살표 가드)을 제공한다. `preferences.albumLayout` 기본값은 `'tiles'`이며, `RegionalArchive`/`PhotoBook`은 상단 스탬프 리본·`스탬프 도감` 버튼과 지역별 스탬프+사진 합본 `'album'` 뷰를, `StampCatalog`는 획득 스탬프→해당 지역 도감 이동을 제공한다. `BrandMark`와 웹 아이콘은 `travel-splash.png`로 통일하고, `JournalNav`/`AppWorkspace`/`TravelSheet`의 데스크톱 상단·좌측 레일(`184px`) 분기를 제거해 항상 하단 수평 고정한다. `TileSurface.web`은 최초 `world` 준비 후 일시적 타일 분할 중 `coverage(false)` 토글을 막고 `redraw()`로 동기 갱신하며, `SvgTravelMap`은 터치 시작 시 `moving` 유지(`hold` 연속 유지)·연속 클릭 리타게팅(`420ms`)·숨겨진 배경 SVG 재투영 생략으로 깜빡임과 프레임 드롭을 제거한다.
+
 ## Firebase 푸시 알림 및 항목별 알림 설정 (2026-12-06)
 
 FR-PUSH-NOTIF-01. `public.push_tokens`(본인 전용 RLS), `public.notification_preferences`(본인 전용 RLS, 기본값 전체 true), `private.push_jobs`(서버 전용)를 추가한다. `social_notifications` INSERT와 `travel_records`의 `draft→complete` 공개 전환 트리거가 차단 관계와 수신자 설정을 확인해 `private.push_jobs`에 적재한다. Edge Function `push-dispatch`가 `FIREBASE_SERVICE_ACCOUNT_JSON`으로 FCM HTTP v1 API를 호출하며 고유 `tag`(잡 ID)와 `collapse_key` 미사용으로 알림이 중첩되게 전송하고 `UNREGISTERED` 토큰을 자동 정리한다. `frontend/google-services.json`은 Git 제외를 유지하고 `app.config.ts`에서 파일 존재 시에만 `android.googleServicesFile`을 연결한다.

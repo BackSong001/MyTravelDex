@@ -510,8 +510,8 @@ test('TC-SOCIAL-PHOTO-UI-001 photo paging, My thumbnails and desktop navigation'
  await expect(nav.getByText('피드',{exact:true})).toBeVisible();
  await expect(nav).toHaveAttribute('aria-orientation','horizontal');
  await nav.getByRole('tab',{name:'지도',exact:true}).click();
- await expect(nav).toHaveAttribute('aria-orientation','vertical');
- await expect.poll(async()=>(await nav.boundingBox())!.width).toBe(184);
+ await expect(nav).toHaveAttribute('aria-orientation','horizontal');
+ await expect.poll(async()=>{const b=(await nav.boundingBox())!;return b.y+b.height;}).toBeGreaterThanOrEqual(842);
 });
 
 test('composer, position picker and journal detail share the map tab presentation',async({page})=>{
@@ -1256,7 +1256,7 @@ test('TC-ALBUM-09 feed keeps its author on the print and social actions on the r
  const reader=await openPrint(page,publicRecord.id);
  await expect(reader.getByTestId('photo-scrim')).toHaveCSS('backdrop-filter',/blur/);
  await expect(page).toHaveURL(/\/feed$/);await expect(tile).toBeAttached();
- await expect(reader.getByRole('button',{name:'좋아요',exact:true})).toHaveCount(0);
+ await expect(reader.getByRole('button',{name:'좋아요',exact:true})).toBeVisible();
  const panel=reader.getByTestId('enlarged-print'),flip=reader.locator('#print-info-action');
  const frame=await panel.boundingBox(),control=await flip.boundingBox();
  await reader.getByRole('button',{name:'사진 정보 보기'}).click();
@@ -1714,8 +1714,6 @@ test('TC-ARCHIVE-TILES-02 all travel months and regional groups share the curren
  });
  await login(page);await page.goto('/dex');
  const paper=page.getByTestId('album-paper'),cards=paper.getByTestId(/^album-record-/);
- await expect(cards).toHaveCount(2);
- await page.getByRole('button',{name:'타일 보기',exact:true}).click();
  await expect(cards).toHaveCount(4);
  expect([...offsets].sort()).toEqual(['0','2']);
  const headings=paper.getByRole('heading');

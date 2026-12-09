@@ -47,8 +47,8 @@ export function JournalIcon({name, color, solid=false, size = 26}: {name: string
  return <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}><Path d={paths[name]??paths.album} fill={solid?(color??c.ink):'none'} fillRule="evenodd" stroke={color??c.ink} strokeWidth={name==='more'?3.5:1.85} strokeLinecap="round" strokeLinejoin="round"/></Svg>;
 }
 
-export function BrandMark(){
- return <Svg accessible={false} width={22} height={22} viewBox="0 0 24 24"><Path fill="#314DB7" fillRule="evenodd" d="M2 2h16L2 18V2zm4 4v4l4-4H6zm16 0v16H6L22 6zm-4 12v-4l-4 4h4z"/></Svg>;
+export function BrandMark({size=26}:{size?:number}={}){
+ return <Image accessible={false} testID="brand-mark" source={Platform.OS==='web'?{uri:'/travel-splash.png'}:require('../public/travel-splash.png')} resizeMode="contain" style={{width:size,height:size}}/>;
 }
 
 export function Welcome({children}:{children?:React.ReactNode}) {
@@ -84,7 +84,7 @@ export function Author({author,id,api,size=28}: {author?: PublicAuthor|null;id:s
 }
 
 const tabLabels={home:'홈',feed:'피드',map:'지도',album:'도감',account:'My'} as const;
-export function JournalNav({tab,onTab,onMapFocus,anchors,rail=false,top=false,trailing}: {tab:JournalTab;onTab:(tab:JournalTab)=>void;onMapFocus?:()=>void;anchors?:import('./TravelGuide').GuideAnchors;rail?:boolean;top?:boolean;trailing?:React.ReactNode}){
+export function JournalNav({tab,onTab,onMapFocus,anchors}: {tab:JournalTab;onTab:(tab:JournalTab)=>void;onMapFocus?:()=>void;anchors?:import('./TravelGuide').GuideAnchors;rail?:boolean;top?:boolean;trailing?:React.ReactNode}){
  const {iconTheme}=usePreferences();
  const c=useThemeColors(),insets=useSafeAreaInsets();
  const [focused,setFocused]=React.useState<typeof tabIcons[number]|null>(null);
@@ -97,24 +97,23 @@ export function JournalNav({tab,onTab,onMapFocus,anchors,rail=false,top=false,tr
   switch(event.key){
    case 'Home':next=0;break;
    case 'End':next=tabs.length-1;break;
-   case rail?'ArrowDown':'ArrowRight':next=(index+1)%tabs.length;break;
-   case rail?'ArrowUp':'ArrowLeft':next=(index+tabs.length-1)%tabs.length;break;
+   case 'ArrowRight':next=(index+1)%tabs.length;break;
+   case 'ArrowLeft':next=(index+tabs.length-1)%tabs.length;break;
    default:return;
   }
   event.preventDefault();tabs[next].focus();
  }
  return <View accessibilityRole="tablist" accessibilityLabel={t("주요 탐색")}
-  {...(Platform.OS==='web'&&{'aria-orientation':rail?'vertical' as const:'horizontal' as const,onKeyDown:moveFocus})} style={rail
-   ?{position:'absolute',top:0,bottom:0,left:0,width:184,paddingHorizontal:16,paddingTop:30,backgroundColor:c.paper,borderRightWidth:1,borderColor:c.line,gap:6}
-   :top?{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',width:'100%',maxWidth:1120,alignSelf:'center',paddingHorizontal:24,borderBottomWidth:1,borderColor:c.line}:{flexDirection:'row',justifyContent:'space-evenly',paddingBottom:Math.max(4,insets.bottom),borderTopWidth:1,borderColor:c.line,backgroundColor:c.paper}}>
-   {top&&<View style={{marginRight:'auto',flexDirection:'row',gap:8,alignItems:'center'}}><BrandMark/><Text style={{fontSize:20,fontWeight:'700'}}>{t('여행가봥')}</Text></View>}
-   {rail&&<Text style={{fontSize:23,fontWeight:'800',letterSpacing:-1.2,marginBottom:28,marginLeft:12,color:c.ink}}>{t("여행가봥")}</Text>}
+  {...(Platform.OS==='web'&&{'aria-orientation':'horizontal' as const,onKeyDown:moveFocus})}
+  style={{width:'100%',paddingBottom:Math.max(4,insets.bottom),borderTopWidth:1,borderColor:c.line,backgroundColor:c.paper}}>
+  <View style={{width:'100%',maxWidth:640,alignSelf:'center',flexDirection:'row',justifyContent:'space-evenly'}}>
    {tabIcons.map(id=><Pressable key={id} ref={node=>{if(anchors)anchors[id]=node;}} accessibilityRole="tab" accessibilityLabel={t(tabLabels[id])} accessibilityState={{selected:tab===id}} aria-selected={tab===id}
     {...(Platform.OS==='web'&&{tabIndex:id===entry?0:-1,onBlur:()=>setFocused(null)})} onFocus={()=>{if(Platform.OS==='web')setFocused(id);if(id==='map')onMapFocus?.();}} onPress={()=>onTab(id)}
-    style={{flex:rail||top?undefined:1,minHeight:top?56:rail?52:64,flexDirection:rail||top?'row':'column',alignItems:'center',justifyContent:rail?'flex-start':'center',paddingHorizontal:rail||top?12:0,paddingVertical:rail?0:5,gap:rail?14:2,borderRadius:10,backgroundColor:rail&&tab===id?c.warm:c.paper}}>
-     <Image source={iconAssets[iconTheme][id]} accessible={false} resizeMode="contain" style={{width:top?25:32,height:top?25:32}}/>
-     <Text style={{fontSize:rail?16:top?14:12,color:tab===id?c.focus:c.ink,textAlign:'center',maxWidth:'100%',fontWeight:tab===id?'700':'400'}}>{t(tabLabels[id])}</Text>
-     {tab===id&&<View testID="nav-selection" style={{position:'absolute',top:top?undefined:0,bottom:top?0:undefined,width:18,height:2,borderRadius:1,backgroundColor:rail?'transparent':c.focus}}/>}
-   </Pressable>)}{trailing}
+    style={{flex:1,minHeight:62,flexDirection:'column',alignItems:'center',justifyContent:'center',paddingVertical:5,gap:2,borderRadius:10,backgroundColor:c.paper}}>
+     <Image source={iconAssets[iconTheme][id]} accessible={false} resizeMode="contain" style={{width:30,height:30}}/>
+     <Text style={{fontSize:12,color:tab===id?c.focus:c.ink,textAlign:'center',maxWidth:'100%',fontWeight:tab===id?'700':'400'}}>{t(tabLabels[id])}</Text>
+     {tab===id&&<View testID="nav-selection" style={{position:'absolute',top:0,width:22,height:2.5,borderRadius:2,backgroundColor:c.focus}}/>}
+   </Pressable>)}
+  </View>
  </View>;
 }

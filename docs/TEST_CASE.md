@@ -1,5 +1,9 @@
 # MyTravelDex 단계별 TDD 테스트 케이스
 
+## 모바일 UX 최적화 · 폴라로이드 · 도감/스탬프 · 하단 고정 탭 · 지도 전환 (2026-12-09)
+
+TC-MOBILE-UX-01. 웹 E2E(`mobile-ux-refactor.spec.ts`, 모바일 `390×844` 및 데스크톱 `1280×850`, 격리 Local `55321`): (1) 폴라로이드 확대 시 작성자 즉시 표시, 다중 사진 스택 레이어·다음 사진 전환, 앞면 더블클릭 좋아요 + 하트 팝, 하단 인라인 댓글 작성 반영, 뒷면 본문/날짜/여백 터치 즉시 앞면 복귀를 검증한다. (2) 도감 첫 진입 시 `타일 보기` 기본 선택 및 전체 월 표시, 상단 스탬프 리본 필터링, `사진첩 보기`의 스탬프+여행사진 합본 표시, `스탬프 도감`→지역 기록 이동을 검증한다. (3) `BrandMark`·파비콘의 `/travel-splash.png` 렌더링 및 전 뷰포트 하단 수평 네비게이션 고정을 검증한다. (4) 모바일 전국 지도 연속 5회 클릭 시 배경 SVG `opacity` 깜빡임 0회 및 최종 지역 수렴을 검증한다.
+
 ## Firebase 푸시 알림 및 항목별 알림 설정 (2026-12-06)
 
 TC-PUSH-NOTIF-01. 백엔드(Vitest): FCM v1 메시지 포맷(중첩용 고유 tag·채널 ID·collapse_key 미사용), OAuth2 JWT 서명, `UNREGISTERED` 토큰 삭제 판별, 미인증 401/잘못된 입력 400을 검증한다. 로컬 DB(55321): `social_notifications`·친구 공개 완료 트리거의 `private.push_jobs` 적재, 설정 OFF·차단 시 미적재, 타인 RLS 차단을 검증한다. 웹 E2E(`push-settings.spec.ts`): 설정 → `알림 설정` 토글 저장 및 새로고침 유지 검증. Android prebuild·Gradle Kotlin 컴파일 통과를 확인한다.

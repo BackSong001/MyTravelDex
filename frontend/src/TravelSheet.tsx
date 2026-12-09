@@ -94,7 +94,7 @@ export default function TravelSheet({title,children,onClose,closeLabel=t('닫기
   onPanResponderTerminate:enter,
  }),[reduced,moveTo,dismiss,enter]);
  return <Modal transparent visible animationType="none" onRequestClose={dismiss}>
-  <View ref={host} testID={testID} style={{flex:1,justifyContent:'flex-end',paddingLeft:rail&&viewport.width>=1024?184:0}}>
+  <View ref={host} testID={testID} style={{flex:1,justifyContent:'flex-end'}}>
    <Backdrop testID={backdropID} accessible={false} importantForAccessibility="no" focusable={false} onPress={dismiss} style={[StyleSheet.absoluteFill,{backgroundColor:'rgba(20,25,30,'+shade+')'}]}/>
    <Animated.View ref={panel} testID="travel-sheet" onLayout={event=>{
     const actual=event.nativeEvent.layout.height;if(!actual)return;

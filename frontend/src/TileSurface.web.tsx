@@ -7,7 +7,7 @@ const flushSync:(publish:()=>void)=>void=require('react-dom').flushSync;
 export default function TileSurface(props:TileSurfaceProps){
  const host=useRef<HTMLDivElement>(null),map=useRef<gl.Map|null>(null),live=useRef(props);live.current=props;
  const activeStyle=useRef(props.style);
- const painted=useRef<TileCamera|null>(null),covered=useRef(false);
+ const painted=useRef<TileCamera|null>(null),covered=useRef(false),worldReady=useRef(false);
  const afterPaint=useRef<(()=>void)|undefined>(undefined);
  const coverage=(next:boolean)=>{
   if(next===covered.current)return;
@@ -18,7 +18,7 @@ export default function TileSurface(props:TileSurfaceProps){
   let dispose:(()=>void)|undefined;
   const fail=()=>{
    if(!active)return;
-   active=false;failed=true;coverage(false);
+   active=false;failed=true;worldReady.current=false;coverage(false);
    if(live.current.motionCamera)live.current.motionCamera.current=null;
    const publish=afterPaint.current;afterPaint.current=undefined;publish?.();live.current.onFailure();
   };
@@ -44,14 +44,16 @@ export default function TileSurface(props:TileSurfaceProps){
      const canvas=instance.getCanvas();
      if(canvas.style.transform)canvas.style.transform='';
      const complete=atlas.worldReceived&&!!instance.getSource('world')&&instance.isSourceLoaded('world')&&!missing.has('world');
-     if(active)coverage(complete);
-     if(active&&afterPaint.current){const publish=afterPaint.current;afterPaint.current=undefined;flushSync(publish);}
      if(active&&!announced&&complete&&instance.getLayer('world-land')&&instance.getLayer('province-overview')){
       announced=true;
+      worldReady.current=true;
       clearTimeout(startup);
       instance.getContainer().style.visibility='';
       live.current.onReady?.();
      }
+     // 초기 world GeoJSON 로드 완료 후에는 확대 중 일시적 워커 타일 분할 때문에 배경 SVG를 깜빡이며 노출하지 않는다.
+     if(active)coverage(worldReady.current?!!instance.getSource('world'):complete);
+     if(active&&afterPaint.current){const publish=afterPaint.current;afterPaint.current=undefined;flushSync(publish);}
     }),
     instance.on('style.load',decorate),
     instance.on('idle',()=>{if(active&&!cancelRetry)attempt=0;}),
@@ -86,7 +88,7 @@ export default function TileSurface(props:TileSurfaceProps){
     afterPaint.current=undefined;
     cancelRetry?.();observer.disconnect();
     subscriptions.forEach(subscription=>subscription.unsubscribe());
-    map.current=null;painted.current=null;coverage(false);
+    map.current=null;painted.current=null;worldReady.current=false;coverage(false);
     detachAtlas(atlas,owner,announced&&!failed);
    };
   }).catch(fail);
@@ -95,7 +97,7 @@ export default function TileSurface(props:TileSurfaceProps){
  useEffect(()=>{
   const instance=map.current;
   if(!instance||activeStyle.current===props.style)return;
-  activeStyle.current=props.style;painted.current=null;coverage(false);
+  activeStyle.current=props.style;painted.current=null;worldReady.current=false;coverage(false);
   void import('./webAtlas').then(({atlasStyle})=>{
    if(map.current===instance&&activeStyle.current===props.style)instance.setStyle(atlasStyle(props.style,live.current.labelsVisible));
   });
@@ -108,13 +110,9 @@ export default function TileSurface(props:TileSurfaceProps){
   if(instance.getZoom()===zoom&&Math.abs(current.lng-center[0])<1e-10&&Math.abs(current.lat-center[1])<1e-10)return;
   afterPaint.current=undefined;
   instance.jumpTo({...props.camera,bearing:0,pitch:0});
-  const last=painted.current;
-  if(last&&Math.abs(last.zoom-zoom)<1e-10){
-   // 평행 이동은 같은 해상도의 기존 화면을 핀과 함께 옮긴 뒤 다음 GL 프레임에 교체한다.
-   const oldCenter=instance.project(last.center),newCenter=instance.project(center);
-   instance.getCanvas().style.transform=`translate3d(${oldCenter.x-newCenter.x}px,${oldCenter.y-newCenter.y}px,0)`;
-   coverage(false);
-  }else if(instance.getLayer('world-land'))instance.redraw();
+  const canvas=instance.getCanvas();
+  if(canvas.style.transform)canvas.style.transform='';
+  if(instance.getLayer('world-land'))instance.redraw();
  },[props.camera]);
  return <div ref={host} data-testid="tile-surface" aria-hidden style={{position:'absolute',inset:0,pointerEvents:'none'}}/>;
 }

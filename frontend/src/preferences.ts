@@ -5,7 +5,7 @@ import {AppState} from 'react-native';
 import {christmasSeason,nextSeasonBoundary,readIconSelection,selectIconTheme,type IconTheme} from './iconThemes';
 
 type Preferences={stampView:'stamps'|'map';language:'ko'|'en';theme:'light'|'dark';stampSort:StampSort;earnedStampSort:StampSort;iconTheme:IconTheme;albumLayout:'album'|'tiles';mapEvents:'on'|'off'};
-let current:Preferences & {season:number|null}={season:christmasSeason(Date.now()),stampView:'stamps',language:'ko',theme:'light',iconTheme:'spring',stampSort:'zone',earnedStampSort:'zone',albumLayout:'album',mapEvents:'on'};
+let current:Preferences & {season:number|null}={season:christmasSeason(Date.now()),stampView:'stamps',language:'ko',theme:'light',iconTheme:'spring',stampSort:'zone',earnedStampSort:'zone',albumLayout:'tiles',mapEvents:'on'};
 const edited=new Set<keyof Preferences>();
 const listeners=new Set<()=>void>();
 let storedIcon='spring';
@@ -62,7 +62,7 @@ function load(){
     earnedStampSort:edited.has('earnedStampSort')?current.earnedStampSort:validStampSort(stored['journal.earnedStampSort'],true),
     theme:edited.has('theme')?current.theme:stored['journal.theme']==='dark'?'dark':'light',
     iconTheme:choice.theme,season:christmasSeason(now),
-    albumLayout:edited.has('albumLayout')?current.albumLayout:stored['journal.albumLayout']==='tiles'?'tiles':'album'});
+    albumLayout:edited.has('albumLayout')?current.albumLayout:stored['journal.albumLayout']==='album'?'album':'tiles'});
   }).catch(()=>{});
  }
  return loaded;

@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## 모바일 UX 최적화 · 폴라로이드 확대 · 스탬프 도감 · 하단 고정 탭
+
+FR-MOBILE-UX-01에 따라 폴라로이드 확대(`PrintReader`)는 상단에 작성자를 즉시 표시하고, 다중 사진 겹침 스택·카드 넘김 모션, 앞면 더블클릭/더블탭 좋아요, 뒷면 전체 터치 앞면 복귀, 하단 즉시 좋아요·인라인 댓글 입력을 제공한다. 도감 기본 뷰는 `tiles`이며 상단 스탬프 리본·`스탬프 도감` 버튼과 `스탬프 + 여행사진` 합본 `사진첩`을 제공한다. `BrandMark`와 웹 파비콘은 스플래시 라벤더 가방(`travel-splash.png`)으로 통일하고, 웹 주요 탐색 탭(`홈·피드·지도·도감·My`)은 화면 크기와 무관하게 하단에 고정한다. 전국 지도 연속 클릭 이동은 `hold` 유지·`world` 커버리지 유지·동기 WebGL `redraw`로 깜빡임 없이 전환한다.
+
 ## Firebase 푸시 알림 및 알림 설정
 
 FR-PUSH-NOTIF-01에 따라 Android 푸시는 Git 제외 파일 `frontend/google-services.json`(존재 시 `app.config.ts`에서 조건부 연결)과 `expo-notifications`, Supabase Edge Function `push-dispatch`(FCM HTTP v1)를 사용한다. 서버 Secret `FIREBASE_SERVICE_ACCOUNT_JSON`·`PUSH_DISPATCH_SECRET`은 클라이언트·문서·Git에 절대 기록하지 않는다. 알림은 고유 `tag`로 중첩되어 쌓이며, Android·웹 공통 `AppSettings`에서 전체 및 5개 항목별 ON/OFF를 관리한다.

@@ -20,9 +20,9 @@ const outlines=new Map(regions.map(feature=>{
 const compare=new Intl.Collator('ko-KR').compare;
 type Item={province:Province;stamp?:CatalogStamp};
 const emptyRecords:any[]=[];
-type Props={guest?:boolean;records?:any[];groups:Record<string,any[]>;confirmed:boolean;failed:boolean;onBack:()=>void};
+type Props={guest?:boolean;records?:any[];groups:Record<string,any[]>;confirmed:boolean;failed:boolean;onBack:()=>void;onOpenProvince?:(provinceId:string)=>void};
 
-export default function StampCatalog({groups,confirmed,failed,onBack,records=emptyRecords,guest=false}:Props){
+export default function StampCatalog({groups,confirmed,failed,onBack,onOpenProvince,records=emptyRecords,guest=false}:Props){
  const s=useThemeStyles(makeStyles);
  const prefs=usePreferences();
  const map=prefs.stampView==='map';
@@ -125,8 +125,8 @@ export default function StampCatalog({groups,confirmed,failed,onBack,records=emp
    <View style={s.overlay}><Pressable accessibilityRole="button" accessibilityLabel={t('닫기')} onPress={close} style={StyleSheet.absoluteFill}/>
     <View accessibilityViewIsModal style={s.sheet}><View style={s.between}><Text accessibilityRole="header" style={s.title}>{sorting?t('스탬프 정렬'):activeProvince?.fullName}</Text><Pressable accessibilityRole="button" onPress={close} style={s.control}><Text style={s.strong}>{t('닫기')}</Text></Pressable></View>
      <ScrollView>{sorting?(Object.keys(stampSortLabels) as StampSort[]).filter(key=>collected||key!=='recent').map(key=><Pressable key={key} accessibilityRole="radio" aria-checked={key===sort} accessibilityState={{checked:key===sort}} accessibilityLabel={t(stampSortLabels[key])} onPress={()=>{setPreference(preferenceKey,key);close();}} style={s.option}><Text style={s.name}>{t(stampSortLabels[key])}</Text>{key===sort&&<Text style={s.strong}>✓</Text>}</Pressable>):
-     activeStamp?<View style={s.preview}>{artwork(activeStamp,true)}<Text style={s.title}>{activeStamp.name}</Text><Text style={s.strong}>{state(activeStamp)}</Text><Text style={s.body}>{msg`${activeStamp.name} 지역에서 여행 기록을 완료하면 획득해요.`}</Text></View>:
-     activeProvince?.total?activeProvince.stamps.filter(st=>!collected||st.earned).map(st=><Pressable key={st.id} accessibilityRole="button" onPress={()=>setDetail({province:activeProvince.id,stamp:st.id})} style={s.option}><Text style={s.name}>{st.name}</Text><Text style={s.small}>{state(st)} ›</Text></Pressable>):<Text style={s.empty}>{t('스탬프 준비 중')}</Text>}</ScrollView>
+     activeStamp?<View style={s.preview}>{artwork(activeStamp,true)}<Text style={s.title}>{activeStamp.name}</Text><Text style={s.strong}>{state(activeStamp)}</Text><Text style={s.body}>{msg`${activeStamp.name} 지역에서 여행 기록을 완료하면 획득해요.`}</Text>{!guest&&confirmed&&activeStamp.earned&&activeProvince&&onOpenProvince&&<Pressable accessibilityRole="button" onPress={()=>{const id=activeProvince.id;close();onOpenProvince(id);}} style={[s.chip,s.selected,{marginTop:6,paddingHorizontal:18}]}><Text style={[s.chipText,s.activeText]}>{t('이 지역 여행 기록 보기')}</Text></Pressable>}</View>:
+     activeProvince?.total?<>{!guest&&confirmed&&activeProvince.earned>0&&onOpenProvince&&<Pressable accessibilityRole="button" onPress={()=>{const id=activeProvince.id;close();onOpenProvince(id);}} style={[s.chip,s.selected,{marginBottom:10}]}><Text style={[s.chipText,s.activeText]}>{t('이 지역 여행 기록 보기')}</Text></Pressable>}{activeProvince.stamps.filter(st=>!collected||st.earned).map(st=><Pressable key={st.id} accessibilityRole="button" onPress={()=>setDetail({province:activeProvince.id,stamp:st.id})} style={s.option}><Text style={s.name}>{st.name}</Text><Text style={s.small}>{state(st)} ›</Text></Pressable>)}</>:<Text style={s.empty}>{t('스탬프 준비 중')}</Text>}</ScrollView>
     </View>
    </View>
   </Modal>}

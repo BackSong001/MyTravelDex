@@ -71,8 +71,9 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
  const events=useMemo(()=>mode==='public'?openVenues(benefits.items??[],benefits.now):[],[benefits.items,benefits.now,mode]);
  const feedRows=useMemo(()=>events.length?['featured' as const,...rows]:rows,[rows,events.length]);
  const {width:screenWidth}=useWindowDimensions(),margin=screenWidth<=340?16:18;
+ const likeTrigger=useRef<(()=>void)|null>(null);
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
- const feedActions=(record:any,quick=false)=><FeedActions key={record.id} {...props} quick={quick} now={now} record={record} onOverlay={next=>{setOverlay(next);}}/>;
+ const feedBackMeta=(record:any)=>record.created_at?<Text pointerEvents="none" style={{fontSize:13,color:colors.muted}}>{t('작성')}  {feedTimestamp(record.created_at,now,preferences().language)}</Text>:null;
  return <View style={{flex:1,width:'100%',maxWidth:maxWidth+2*margin,alignSelf:'center',backgroundColor:colors.paper,filter:nativeBackdrop&&position&&!overlay?'blur(5px)':undefined}}>
   <View style={{paddingHorizontal:16,paddingTop:8}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
@@ -104,41 +105,119 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
     ratio={cell.ratio} padding={padding} noteRatio={noteRatio} lifted={position?.origin===cell.photo.id} blurred={Platform.OS!=='web'&&!!position} onOpen={showPrint}/></View>)}
   </View>} ListFooterComponent={<>{mode==='public'&&benefits.failed&&<Notice message={t('지역 혜택을 불러오지 못했어요.')} retry={benefits.retry}/ >}{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic emptyLabel={mode==='public'?t('아직 공개된 여행 사진이 없어요.'):undefined}/></>}/>
   {position&&<PrintReader canViewMap source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
-   actions={feedActions} quickActions={r=>feedActions(r,true)}/>}
+   onAuthorPress={r=>setOverlay({kind:'profile',id:r.owner_id})}
+   headerAction={r=><FollowAction key={r.id} {...props} record={r}/>}
+   actions={feedBackMeta}
+   onDoubleTap={()=>likeTrigger.current?.()}
+   footer={r=><InlinePrintSocial key={r.id} {...props} record={r} likeTrigger={likeTrigger} onOverlay={next=>setOverlay(next)}/>}/>}
   {overlay&&<SocialOverlay {...props} overlay={overlay} onClose={()=>setOverlay(null)} onOverlay={setOverlay}/>}
  </View>;
 }
-function FeedActions(props:Props&{quick:boolean;now:Date;record:any;onOverlay:(v:Overlay)=>void}){
- const {record,api}=props,c=useThemeColors(),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const guard=useRef(false),alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- async function reaction(kind:'like'|'save'|'follow'){
-  if(!props.owner){props.onLogin();return;}if(guard.current)return;guard.current=true;setBusy(true);setError('');
-  try{
-   if(kind==='follow')await api.setFollow(record.owner_id,!record.following);
-   else await api.rpc('social_set_reaction',{record_id:record.id,kind,enabled:!(kind==='like'?record.liked:record.saved)});
-   props.onChanged();
-  }catch(e){if(alive.current)setError(failure(e));}finally{if(alive.current)setBusy(false);guard.current=false;}
+function FollowAction(props:Props&{record:any}){
+ const {record,api}=props,[busy,setBusy]=useState(false);
+ const [following,setFollowing]=useState<boolean|undefined>(record.following);
+ const guard=useRef(false),alive=useRef(true);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ useEffect(()=>{setFollowing(record.following);},[record.id,record.following]);
+ if(record.owner_id===props.owner)return null;
+ async function toggle(){
+  if(!props.owner){props.onLogin();return;}
+  if(guard.current)return;
+  guard.current=true;setBusy(true);
+  const next=!following;setFollowing(next);
+  try{await api.setFollow(record.owner_id,next);props.onChanged();}
+  catch{if(alive.current)setFollowing(!next);}
+  finally{if(alive.current)setBusy(false);guard.current=false;}
  }
- if(props.quick)return <View style={{flexShrink:1}}>
-  <View style={{flexDirection:'row',alignItems:'center'}}>
-   <IconAction icon="heart" label={record.liked?t('좋아요 취소'):t('좋아요')} selected={record.liked} disabled={busy} onPress={()=>void reaction('like')}/>{!!record.like_count&&<Text>{record.like_count}</Text>}
-   <IconAction icon="comment" label={t('댓글')} onPress={()=>props.onOverlay({kind:'comments',record})}/>{!!record.comment_count&&<Text>{record.comment_count}</Text>}
-  </View>
+ return <ReadingAction label={following?t('팔로우 취소'):t('팔로우')} selected={!!following} disabled={busy||(!!props.owner&&following===undefined)} onPress={()=>void toggle()}/>;
+}
+function InlinePrintSocial(props:Props&{record:any;likeTrigger:React.MutableRefObject<(()=>void)|null>;onOverlay:(v:Overlay)=>void}){
+ const {record,api,likeTrigger}=props,c=useThemeColors(),s=useSocialStyles();
+ const [liked,setLiked]=useState(!!record.liked);
+ const [likeCount,setLikeCount]=useState(Number(record.like_count??0));
+ const [saved,setSaved]=useState(!!record.saved);
+ const [commentCount,setCommentCount]=useState(Number(record.comment_count??0));
+ const [comments,setComments]=useState<any[]>([]);
+ const [body,setBody]=useState(''),[sending,setSending]=useState(false);
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const pendingId=useRef(Crypto.randomUUID()),guard=useRef(false),alive=useRef(true);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ useEffect(()=>{
+  setLiked(!!record.liked);setLikeCount(Number(record.like_count??0));
+  setSaved(!!record.saved);setCommentCount(Number(record.comment_count??0));
+ },[record.id,record.liked,record.like_count,record.saved,record.comment_count]);
+ useEffect(()=>{
+  let active=true;
+  void api.rpc('social_comments',{record_id:record.id}).then((res:any)=>{
+   if(!active)return;
+   const items=Array.isArray(res?.items)?res.items.filter((x:any)=>!x.deleted):[];
+   setComments(items.slice(0,2));
+  }).catch(()=>{});
+  return()=>{active=false;};
+ },[api,record.id,props.revision]);
+ async function reaction(kind:'like'|'save',forceValue?:boolean){
+  if(!props.owner){props.onLogin();return;}
+  if(guard.current)return;
+  const target=forceValue!==undefined?forceValue:!(kind==='like'?liked:saved);
+  if(kind==='like'&&target===liked)return;
+  guard.current=true;setBusy(true);setError('');
+  if(kind==='like'){setLiked(target);setLikeCount(n=>Math.max(0,n+(target?1:-1)));}
+  else setSaved(target);
+  try{
+   await api.rpc('social_set_reaction',{record_id:record.id,kind,enabled:target});
+   props.onChanged();
+  }catch(e){
+   if(alive.current){
+    if(kind==='like'){setLiked(!target);setLikeCount(n=>Math.max(0,n+(target?-1:1)));}
+    else setSaved(!target);
+    setError(failure(e));
+   }
+  }finally{if(alive.current)setBusy(false);guard.current=false;}
+ }
+ likeTrigger.current=()=>{void reaction('like',true);};
+ useEffect(()=>()=>{likeTrigger.current=null;},[likeTrigger]);
+ async function submitComment(){
+  const text=body.trim();
+  if(!props.owner){props.onLogin();return;}
+  if(!text||sending)return;
+  setSending(true);setError('');
+  try{
+   const id=pendingId.current;
+   await api.rpc('social_create_comment',{comment_id:id,record_id:record.id,body:text,parent_id:null});
+   if(!alive.current)return;
+   pendingId.current=Crypto.randomUUID();
+   setBody('');
+   setCommentCount(n=>n+1);
+   setComments(prev=>[{id,body:text,author:{display_name:t('나')}},...prev].slice(0,2));
+   props.onChanged();
+  }catch(e){if(alive.current)setError(failure(e));}
+  finally{if(alive.current)setSending(false);}
+ }
+ return <View testID="inline-print-social" style={{gap:6}}>
   {!!error&&<Notice message={error}/>}
- </View>;
- const author=record.author?.display_name||t('여행자');
- return <View style={{paddingHorizontal:4,gap:4}}>
-  {!!error&&<Notice message={error}/>}
-  <View style={{flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'}}>
-   <Pressable accessibilityRole="button" accessibilityLabel={msg`${author} 프로필`} onPress={()=>props.onOverlay({kind:'profile',id:record.owner_id})} style={{justifyContent:'center'}}><SocialAvatar api={api} author={record.author} size={26}/></Pressable>
-   {record.owner_id!==props.owner&&<ReadingAction label={record.following?t('팔로우 취소'):t('팔로우')} selected={record.following} disabled={busy||(!!props.owner&&record.following===undefined)} onPress={()=>void reaction('follow')}/>}
-  </View>
-  {!!record.created_at&&<Text style={{fontSize:13,color:c.muted}}>{t('작성')}  {feedTimestamp(record.created_at,props.now,preferences().language)}</Text>}
-  <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap'}}>
-   <IconAction icon="bookmark" label={record.saved?t('저장 취소'):t('저장')} selected={record.saved} disabled={busy} onPress={()=>void reaction('save')}/>
+  <View style={{flexDirection:'row',alignItems:'center',gap:2,flexWrap:'wrap'}}>
+   <IconAction icon="heart" color={liked?'#E11D48':undefined} label={liked?t('좋아요 취소'):t('좋아요')} selected={liked} disabled={busy} onPress={()=>void reaction('like')}/>
+   {!!likeCount&&<Text testID="inline-like-count" style={{fontSize:13,fontWeight:'600',color:c.ink,marginRight:6}}>{likeCount}</Text>}
+   <IconAction icon="comment" label={t('댓글')} onPress={()=>props.onOverlay({kind:'comments',record})}/>
+   {!!commentCount&&<Text testID="inline-comment-count" style={{fontSize:13,fontWeight:'600',color:c.ink,marginRight:6}}>{commentCount}</Text>}
+   <IconAction icon="bookmark" label={saved?t('저장 취소'):t('저장')} selected={saved} disabled={busy} onPress={()=>void reaction('save')}/>
    <RecordShare key={record.id} id={record.id} title={record.title} compact/>
-   <IconAction icon="more" label={t('신고 및 차단')} onPress={()=>props.owner?props.onOverlay({kind:'report',id:record.id,target:'record',record}):props.onLogin()}/>
+   <View style={{marginLeft:'auto'}}>
+    <IconAction icon="more" label={t('신고 및 차단')} onPress={()=>props.owner?props.onOverlay({kind:'report',id:record.id,target:'record',record}):props.onLogin()}/>
+   </View>
   </View>
+  {comments.length>0&&<View testID="inline-comment-preview" style={{gap:3,paddingHorizontal:4}}>
+   {comments.map(item=><Text key={item.id} numberOfLines={1} style={{fontSize:13,color:c.ink}}>
+    <Text style={{fontWeight:'700'}}>{item.author?.display_name||t('여행자')} </Text>{item.body}
+   </Text>)}
+   {commentCount>comments.length&&<Pressable accessibilityRole="button" onPress={()=>props.onOverlay({kind:'comments',record})} style={{alignSelf:'flex-start',paddingVertical:2}}>
+    <Text style={{fontSize:12,color:c.muted,fontWeight:'600'}}>{msg`댓글 ${commentCount}개 모두 보기`}</Text>
+   </Pressable>}
+  </View>}
+  {props.owner?<View style={{flexDirection:'row',alignItems:'center',gap:6}}>
+   <TextInput accessibilityLabel={t('댓글 내용')} placeholder={t('여행 이야기를 남겨보세요')} placeholderTextColor={c.muted} value={body} editable={!sending} maxLength={1000} returnKeyType="send" onSubmitEditing={()=>void submitComment()} style={[s.input,{flex:1,minHeight:40,paddingVertical:8,paddingHorizontal:10,fontSize:14}]} onChangeText={v=>{if(v!==body)pendingId.current=Crypto.randomUUID();setBody(v);}}/>
+   <Action label={sending?t('보내는 중'):t('댓글 보내기')} primary disabled={sending||!body.trim()} onPress={()=>void submitComment()}/>
+  </View>:<Action label={t('로그인하고 댓글 쓰기')} onPress={props.onLogin}/>}
  </View>;
 }
 export function SocialOverlay(props:Props&{overlay:Overlay;onClose:()=>void;onOverlay:(overlay:Overlay)=>void}){

@@ -13,6 +13,7 @@ import {useThemeColors} from './ThemeContext';
 import {t,msg} from './translate';
 import {journalRegion,journalOrders,type JournalOrder} from './journalRecords';
 import {provinceLabels} from './provinces';
+import {catalogProvinces} from './stampOrder';
 import type {JournalOperation} from './bulkJournal';
 
 export type ArchivePosition={region:string;month?:string;reader?:PrintPosition|null};
@@ -24,7 +25,7 @@ export type ArchiveActions={
  onBulk:(ids:string[],op:JournalOperation)=>Promise<{done:string[];failed:string[]}>;
 };
 type Props=ArchiveActions&{
- api:TravelApi;records:any[];owner?:string;loading:boolean;failed:boolean;
+ api:TravelApi;records:any[];owner?:string;authors?:Record<string,any>;ownGroups?:Record<string,any[]>;ownRecords?:any[];ownConfirmed?:boolean;loading:boolean;failed:boolean;
  position:ArchivePosition|null;onPosition:(next:ArchivePosition|null)=>void;
  query:string;onQuery:(q:string)=>void;order:JournalOrder;onOrder:(o:JournalOrder)=>void;tiles:boolean;
  filtered:string;onClearFilter:()=>void;onMine?:()=>void;
@@ -50,9 +51,9 @@ export default function RegionalArchive(props:Props){
  const {width,fontScale}=useWindowDimensions();
  const inRegion=useMemo(()=>region?completed.filter(r=>journalRegion(r)===region):completed,[completed,region]);
  const months=useMemo(()=>[...new Set(inRegion.map(r=>String(r.start_date??'').slice(0,7)).filter(Boolean))].sort().reverse(),[inRegion]);
- const month=position?.month??(tiles?'':months[0]??'');
+ const month=position?.month??'';
  const items=useMemo(()=>month?inRegion.filter(r=>r.start_date?.startsWith(month)):inRegion,[inRegion,month]);
- const wide=width>=1000&&fontScale<1.5;
+ const provinces=useMemo(()=>catalogProvinces(props.ownConfirmed&&props.ownGroups?props.ownGroups:{},props.ownConfirmed&&props.ownRecords?props.ownRecords:[]),[props.ownConfirmed,props.ownGroups,props.ownRecords]);
  const {prints,error,retry,loading:reading}=usePrints(api,items,owner);
  const names=useMemo(()=>Array.from(new Set([...completed.map(journalRegion),...Object.values(provinceLabels).map(p=>p.name)])),[completed]);
  function openPanel(next:Panel){
@@ -100,22 +101,13 @@ export default function RegionalArchive(props:Props){
      <Text style={{fontWeight:'600'}}>{r.title||t('제목 없는 여행')}</Text><Text style={{color:c.muted}}>{r.start_date}</Text>
     </Pressable>)}
    {!loading&&!props.failed&&!records.some(r=>r.status==='draft')&&<Text>{t('아직 표시할 내용이 없어요.')}</Text>}
-  </View>:<PhotoBook key={JSON.stringify([region,position?.month??null])} api={api} photos={prints} owner={owner} position={position??{region:''}} onPosition={onPosition} order={props.order}
+  </View>:<PhotoBook key={JSON.stringify([region,position?.month??null])} api={api} photos={prints} owner={owner} authors={props.authors} provinces={provinces} activeRegion={region||props.filtered} onSelectRegion={name=>{if(props.filtered)props.onClearFilter();onPosition({region:region===name?'':name,month:position?.month});}} onStamps={props.onStamps} position={position??{region:''}} onPosition={onPosition} order={props.order}
     scopeLabel={[region||props.filtered||t('전체 지역'),month?month.replace('-','.'):t('전체 기간'),query.trim()].filter(Boolean).join(' · ')}
-    onOpen={props.onOpen} onBulk={props.onBulk} onVisibility={props.onVisibility} visibilityBusy={props.visibilityBusy} visibilityErrors={props.visibilityErrors} tools={header()} footer={actions(false)} monthHeader={tiles?<View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,borderBottomWidth:1,borderColor:c.line}}>
+    onOpen={props.onOpen} onBulk={props.onBulk} onVisibility={props.onVisibility} visibilityBusy={props.visibilityBusy} visibilityErrors={props.visibilityErrors} tools={header()} footer={actions(false)} monthHeader={<View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,borderBottomWidth:1,borderColor:c.line}}>
      <Tool icon="down" label={t('월 필터')} caption={month?month.replace('-','.'):t('전체 기간')} expanded={panel==='months'} buttonRef={el=>{triggers.current.months=el;}} onPress={()=>openPanel('months')}/>
      <Tool icon="filter" label={t('정렬')} caption={t(props.order.startsWith('region')?'지역순':'여행일순')} expanded={panel==='sort'} buttonRef={el=>{triggers.current.sort=el;}} onPress={()=>openPanel('sort')}/>
      <Text style={{marginLeft:'auto',fontSize:13,color:c.muted}}>{msg`여행 ${items.length}개`}</Text>
-    </View>:!!months.length&&<View style={{minWidth:wide?125:0,marginBottom:6}}>
-    <Text style={{color:c.focus,fontSize:13}}>{month.slice(0,4)}</Text>
-    <View style={{flexDirection:wide?'column':'row',alignItems:wide?'flex-start':'center',flexWrap:'wrap',gap:8}}>
-     <Pressable accessibilityRole="button" accessibilityLabel={t('월 필터')} ref={el=>{triggers.current.months=el;}} onPress={()=>openPanel('months')} style={{flexDirection:'row',alignItems:'baseline',gap:5}}>
-      <Text style={{fontFamily:bookType,fontSize:wide?70:54,lineHeight:wide?78:62,color:c.ink}}>{month?Number(month.slice(5)):t('전체')}</Text>{!!month&&<Text>{t('월')}</Text>}
-     </Pressable>
-     <Text style={{color:c.muted,fontSize:13}}>{msg`여행 ${items.length}개`}</Text>
-     {months.length>1&&<View style={{marginLeft:wide?0:'auto'}}><Tool icon="next" label={t('다른 달')} caption={(months[months.indexOf(month)+1]??months[0]).replace('-','.')} onPress={()=>onPosition({region,month:months[months.indexOf(month)+1]??months[0]})}/></View>}
-    </View>
-   </View>}>{manage=><>
+    </View>}>{manage=><>
    {panel&&<TravelSheet title={t(({regions:'지역 필터',months:'월 필터',search:'여행 찾기',sort:'정렬',tools:'도감 도구'})[panel])} onClose={closePanel} maxWidth={520}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18,gap:10}}>
     {panel==='tools'&&<>{actions(true,manage)}<Tool icon="down" label={t('월 필터')} onPress={()=>openPanel('months')}/></>}
