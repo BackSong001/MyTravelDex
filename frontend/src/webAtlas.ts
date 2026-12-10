@@ -6,22 +6,25 @@ import {boundaryTileRoot} from './boundaryTileRoot';
 const country:TileCamera={center:[127.7,36],zoom:7};
 gl.setWorkerUrl('/vendor/maplibre/maplibre-gl-worker.mjs');
 
-// 대한민국 전역 z=8 경계 벡터 타일(~12개). 지도 준비 후 유휴 시점에 HTTP 캐시 예열로 줌인 타일 팝인을 제거한다.
-const NATIONAL_Z8_TILES:readonly [number,number][]=[
- [217,99],[217,100],[217,101],
- [218,98],[218,99],[218,100],[218,101],
- [219,98],[219,99],[219,100],[219,101],
- [220,99],[220,100],[221,99],
+// 대한민국 전역 z=8 경계 및 주요 광역시 z=9 벡터 타일. 지도 준비 후 유휴 시점에 HTTP 캐시 예열로 모바일 줌인 타일 팝인을 제거한다.
+const NATIONAL_PREFETCH_TILES:readonly [number,number,number][]=[
+ [8,217,99],[8,217,100],[8,217,101],
+ [8,218,98],[8,218,99],[8,218,100],[8,218,101],
+ [8,219,98],[8,219,99],[8,219,100],[8,219,101],
+ [8,220,99],[8,220,100],[8,221,99],
+ // 주요 광역시 z=9 (서울·인천·대전·광주·대구·부산)
+ [9,436,197],[9,436,198],[9,437,197],[9,437,198],
+ [9,437,200],[9,436,202],[9,438,201],[9,439,202],
 ];
 let nationalPrefetched=false;
 export function prefetchNationalTiles(){
  if(nationalPrefetched||typeof window==='undefined'||typeof fetch!=='function')return;
  if(!/^https?:$/.test(window.location.protocol))return;
  nationalPrefetched=true;
- const root=boundaryTileRoot()+version+'/8/';
+ const root=boundaryTileRoot()+version+'/';
  const run=()=>{
-  for(const [x,y] of NATIONAL_Z8_TILES){
-   fetch(`${root}${x}/${y}.pbf`,{priority:'low'} as RequestInit).catch(()=>{});
+  for(const [z,x,y] of NATIONAL_PREFETCH_TILES){
+   fetch(`${root}${z}/${x}/${y}.pbf`,{priority:'low'} as RequestInit).catch(()=>{});
   }
  };
  if(typeof (window as any).requestIdleCallback==='function')(window as any).requestIdleCallback(run,{timeout:1200});

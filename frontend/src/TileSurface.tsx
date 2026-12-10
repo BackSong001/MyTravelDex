@@ -44,7 +44,7 @@ export default React.memo(function TileSurface(p:TileSurfaceProps){
   return()=>{if(slot.current===move)slot.current=null;};
  },[p.motionCamera,applyCamera]);
  useLayoutEffect(()=>{applyCamera(p.camera);},[p.camera,applyCamera]);
- return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:'absolute',inset:0}}><Map style={{flex:1}} mapStyle={style} touchRotate={false} touchPitch={false} attribution={false} onDidFailLoadingMap={p.onFailure} onDidFinishRenderingMapFully={()=>{if(ready.current)p.onReady?.();}} onDidFinishLoadingStyle={()=>{ready.current=true;lastCamera.current=null;applyCamera(p.camera);}}>
+ return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:'absolute',inset:0}}><Map style={{flex:1}} mapStyle={style} preferredFramesPerSecond={120} touchRotate={false} touchPitch={false} attribution={false} onDidFailLoadingMap={p.onFailure} onDidFinishRenderingMapFully={()=>{if(ready.current)p.onReady?.();}} onDidFinishLoadingStyle={()=>{ready.current=true;lastCamera.current=null;applyCamera(p.camera);}}>
   <Camera ref={camera} initialViewState={initial} maxZoom={18}/>
   <TileLayers filters={p.filters} labelsVisible={p.labelsVisible} symbolIds={symbolIds}/>
  </Map></View>;

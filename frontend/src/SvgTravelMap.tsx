@@ -43,6 +43,61 @@ const PhotoPrint=React.memo(function PhotoPrint({id,count,source,color,thick,lan
  </>;
 });
 type Point=[number,number];
+type NativeOverlayTransform={ratio:number;tx:number;ty:number};
+// 네이티브 이동 중 부모(SvgTravelMap·TileSurface·컨트롤)를 리렌더링하지 않고 SVG 오버레이 좌표만 60/120fps로 갱신한다.
+const NativeMotionOverlay=React.memo(function NativeMotionOverlay({
+ controller,size,baseRatio,baseTx,baseTy,showOutline,geography,eventOutlines,labels,photoGroups,eventPins,destinationPoint,destination,
+ covers,ownerColors,selectedRecordId,summary,pressedPhoto,reduced,c,onCoordinate,fullScreen,entries,p,lat,lng,onCenterChange,eventMap,
+}:{
+ controller:{current:((next:NativeOverlayTransform|null)=>void)|null};
+ size:{width:number;height:number};
+ baseRatio:number;baseTx:number;baseTy:number;
+ showOutline:boolean;geography:React.ReactNode;
+ eventOutlines:readonly {code:string;d:string;transform?:string;strokeScale:number}[];
+ labels:readonly {code:string;anchor:Point;x:number;y:number;fontSize:number;lines:readonly string[]}[];
+ photoGroups:readonly {x:number;y:number;anchorX:number;anchorY:number;opacity:number;records:any[]}[];
+ eventPins:readonly {group:any;x:number;y:number}[];
+ destinationPoint:Point|null;destination:{kind?:string;label?:string}|null;
+ covers:Record<string,string>;ownerColors?:Record<string,string>;selectedRecordId?:string|null;summary:readonly string[];
+ pressedPhoto:string|null;reduced:boolean;c:any;onCoordinate?:any;fullScreen?:boolean;entries:readonly any[];p:GeoProjection;
+ lat?:number|string|null;lng?:number|string|null;onCenterChange?:any;eventMap:any;
+}){
+ const [motion,setMotion]=useState<NativeOverlayTransform|null>(null);
+ useLayoutEffect(()=>{
+  controller.current=setMotion;
+  return()=>{if(controller.current===setMotion)controller.current=null;};
+ },[controller]);
+ const activeRatio=motion?.ratio??baseRatio;
+ const activeTx=motion?.tx??baseTx;
+ const activeTy=motion?.ty??baseTy;
+ const dk=baseRatio?activeRatio/baseRatio:1;
+ const ddx=activeTx-baseTx*dk;
+ const ddy=activeTy-baseTy*dk;
+ return <Svg style={{position:'relative',zIndex:1}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} accessible={false}>
+  {showOutline&&<><Rect testID="map-overview-cover" width={size.width} height={size.height} fill="#AED9EC"/>{geography}</>}
+  {!!eventOutlines.length&&<G pointerEvents="none" transform={`translate(${activeTx},${activeTy}) scale(${activeRatio})`}>{eventOutlines.map(f=><Path key={f.code} testID={'event-district-'+f.code} d={f.d} transform={f.transform} fill="none" stroke={eventLine} strokeWidth={1.25/(activeRatio*f.strokeScale)} strokeLinejoin="round"/>)}</G>}
+  <G pointerEvents="none" accessible={false}>{labels.map(label=>{
+   const dx=label.anchor[0]*dk+ddx-label.anchor[0],dy=label.anchor[1]*dk+ddy-label.anchor[1];
+   return <G key={label.code} transform={motion?`translate(${dx},${dy})`:undefined}>
+    {Math.hypot(label.x-label.anchor[0],label.y-label.anchor[1])>label.fontSize&&<Line x1={label.anchor[0]} y1={label.anchor[1]} x2={label.x} y2={label.y} stroke={c.muted} strokeWidth={.7} opacity={.5}/>}
+    {[true,false].map(halo=><SvgText key={String(halo)} testID={halo?undefined:`map-label-${label.code}`} x={label.x} y={label.y-(label.lines.length-1)*(label.fontSize+2)/2+label.fontSize*.35} fontSize={label.fontSize} fontFamily="sans-serif" fontWeight="500" textAnchor="middle" fill={halo?'#FFFFFF':'#7D868B'} stroke={halo?'#FFFFFF':'none'} strokeWidth={halo?3:0} strokeLinejoin="round">{label.lines.map((line,i)=><TSpan key={i} x={label.x} dy={i?label.fontSize+2:0}>{line}</TSpan>)}</SvgText>)}
+   </G>;
+  })}</G>
+  {onCoordinate||!fullScreen?<>{entries.map(record=>{const point=p([Number(record.locations.longitude),Number(record.locations.latitude)]);return point?<Circle key={record.id} testID={`map-location-${record.id}`} cx={point[0]*dk+ddx} cy={point[1]*dk+ddy} r={6} fill={c.primary} stroke="#FFFFFF" strokeWidth={2}/>:null;})}{!onCenterChange&&lat!=null&&lng!=null&&!entries.some(r=>Number(r.locations.latitude)===Number(lat)&&Number(r.locations.longitude)===Number(lng))&&p([Number(lng),Number(lat)])&&<Circle cx={p([Number(lng),Number(lat)])![0]*dk+ddx} cy={p([Number(lng),Number(lat)])![1]*dk+ddy} r={9} fill={c.primary} stroke="#FFFFFF" strokeWidth={3}/>}</>:null}
+  {photoGroups.map(g=>{
+   const record=g.records[0],active=g.records.some(r=>r.id===selectedRecordId||summary.includes(r.id));
+   const color=ownerColors?.[record.owner_id]??(active?c.focus:c.ink);
+   const nx=motion?g.anchorX*dk+ddx+(g.x-g.anchorX):g.x;
+   const ny=motion?g.anchorY*dk+ddy+(g.y-g.anchorY):g.y;
+   return <G key={record.id} pointerEvents="none" opacity={g.opacity} testID={'map-photo-'+record.id} transform={`translate(${nx},${ny})${pressedPhoto===record.id&&!reduced?' scale(1.04)':''}`}>
+    {(g.anchorX!==g.x||g.anchorY!==g.y)&&<Line x1={g.anchorX-g.x} y1={g.anchorY-g.y} x2={0} y2={0} stroke={color} strokeWidth={2}/>}
+    <PhotoPrint id={record.id} count={g.records.length} source={covers[record.id]} color={color} thick={active||!!ownerColors?.[record.owner_id]} land={c.map.landDefault}/>
+   </G>;
+  })}
+  {destinationPoint&&<G pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'} transform={motion?`translate(${destinationPoint[0]*dk+ddx-destinationPoint[0]},${destinationPoint[1]*dk+ddy-destinationPoint[1]})`:undefined}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></G>}
+  {eventPins.map(({group,x,y})=><G key={group.records[0].id} transform={motion?`translate(${x*dk+ddx-x},${y*dk+ddy-y})`:undefined}><EventPin group={group} x={x} y={y} open={()=>pinEvents(group,eventMap)}/></G>)}
+ </Svg>;
+});
 function hitPrint(pin:{x:number;y:number},point:Point){return Math.abs(pin.x-point[0])<=27&&point[1]>=pin.y-52&&point[1]<=pin.y+3;}
 
 const eastAsiaCoasts:Point[]=[[120.38,36.07],[130.4,33.59]]; // 칭다오와 후쿠오카
@@ -71,6 +126,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const [size,setSize]=useState({width:320,height:300}),[view,setView]=useState(()=>navigation?.current??emptyNavigation());
  const live=useRef(view),owner=useRef(navigationOwner),regionList=useRef<ScrollView>(null);
  const motionCamera=useRef<CameraPaint|null>(null);
+ const nativeOverlayRef=useRef<((next:NativeOverlayTransform|null)=>void)|null>(null);
  const eventOutlinesRef=useRef<SVGGElement|null>(null);
  const pinNodesRef=useRef(new Map<string,SVGGElement>());
  const eventPinNodesRef=useRef(new Map<string,SVGGElement>());
@@ -109,7 +165,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   }
  };
  const cameraFrame=useRef<number|null>(null),pendingCamera=useRef(false),cancelWheel=useRef<(()=>void)|undefined>(undefined);
- const publishCamera=()=>{if(cameraFrame.current!==null)cancelAnimationFrame(cameraFrame.current);cameraFrame.current=null;pendingCamera.current=false;setView(live.current);};
+ const publishCamera=()=>{if(cameraFrame.current!==null)cancelAnimationFrame(cameraFrame.current);cameraFrame.current=null;pendingCamera.current=false;nativeOverlayRef.current?.(null);setView(live.current);};
  const flushDrag=()=>{if(pendingCamera.current)publishCamera();};
  const pauseAnimation=()=>{cancelWheel.current?.();animationVersion.current++;if(animation.current!==null)cancelAnimationFrame(animation.current);animation.current=null;flushDrag();};
  const stopAnimation=()=>{pauseAnimation();setMovingState(false);};
@@ -306,8 +362,15 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     pendingCamera.current=true;
     motionCamera.current({center,zoom:scaleToZoom(projection.scale())},()=>syncOverlayDom(projection));
     if(userZoom&&patch.province===null)publishCamera();
+   }else if(!webMap&&motionCamera.current&&nativeOverlayRef.current){
+    // 네이티브는 부모 리렌더링 없이 카메라와 독립 SVG 오버레이만 60/120fps로 동기 갱신한다.
+    pendingCamera.current=true;
+    const baseOrigin=base([0,0])!,nextOrigin=projection([0,0])!;
+    const nextRatio=projection.scale()/base.scale();
+    const nextTx=nextOrigin[0]-baseOrigin[0]*nextRatio,nextTy=nextOrigin[1]-baseOrigin[1]*nextRatio;
+    motionCamera.current({center,zoom:scaleToZoom(projection.scale())},()=>nativeOverlayRef.current?.({ratio:nextRatio,tx:nextTx,ty:nextTy}));
+    if(userZoom&&patch.province===null)publishCamera();
    }else{
-    // 네이티브는 프레임 단위로 병합해 브리지·렌더 지연을 줄인다.
     pendingCamera.current=true;
     if(motionCamera.current)motionCamera.current({center,zoom:scaleToZoom(projection.scale())},flushDrag);
     else if(cameraFrame.current===null)cameraFrame.current=requestAnimationFrame(flushDrag);
@@ -326,8 +389,12 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    saveCamera(target,false,false,clearCamera);setMovingState(false);onComplete?.();return;
   }
   const intermediate=geoMercator().translate(midpoint);
-  const baseDuration=homeMap||provinceFit?750:350;
-  const duration=retargeting?Math.min(baseDuration,420):baseDuration;
+  const compactMotion=!webMap||size.width<640;
+  const zoomDelta=Math.abs(Math.log2(Math.max(1e-6,scaleRatio)));
+  const baseDuration=compactMotion
+   ?(homeMap||provinceFit?Math.round(Math.min(1050,Math.max(550,620+zoomDelta*140))):550)
+   :(homeMap||provinceFit?750:350);
+  const duration=retargeting?Math.min(baseDuration,compactMotion?600:420):baseDuration;
   const begun=performance.now();
   setMovingState(true);
   const frame=()=>{
@@ -336,7 +403,8 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    if(t===1){
     saveCamera(target,false,false,clearCamera);animation.current=null;setMovingState(false);onComplete?.();return;
    }
-   const progress=!retargeting&&provinceFit&&national&&!homeMap?t*t*(3-2*t):1-Math.pow(1-t,3);
+   // 새 이동은 대칭 S-커브(easeInOutCubic)로 부드럽게 가속·안착하고, 이동 중 재선택(retargeting)은 멈칫거림 없이 easeOutCubic으로 방향을 전환한다.
+   const progress=retargeting?1-Math.pow(1-t,3):(t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2);
    const center:Point=[from[0]+(to[0]-from[0])*progress,from[1]+(to[1]-from[1])*progress];
    saveCamera(intermediate.center(center).scale(startScale*Math.pow(scaleRatio,progress)),false,true);
    animation.current=requestAnimationFrame(frame);
@@ -608,22 +676,21 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    <View ref={host} nativeID={homeMap?'travel-photo-map-canvas':undefined} testID="svg-map-canvas" accessible accessibilityRole={Platform.OS!=='web'?'button':undefined} accessibilityLabel={msg`지도 지역 및 사진 목록${Platform.OS==='web'?t('. Enter 또는 Space 키로 열기'):''}`} accessibilityKeyShortcuts={Platform.OS==='web'?'Enter Space':undefined} accessibilityHint={t("활성화하거나 Enter 또는 Space 키로 지도 도구 열기")} accessibilityActions={[{name:'activate',label:'지도 도구 열기'}]} onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate')setFinder(true);}} {...responder.panHandlers} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width&&height){setMeasured(true);setSize(previous=>previous.width===width&&previous.height===height?previous:{width,height});}measurePosition();}} onTouchStart={measurePosition} {...(Platform.OS==='web'?{role:'application',tabIndex:0,onClick:(e:any)=>{if(e.detail===0){e.preventDefault();e.stopPropagation();setFinder(true);}},onKeyDown:(e:any)=>{if(['+','=','-'].includes(e.key)){e.preventDefault();zoom(e.key==='-'?1/1.5:1.5);return;}if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)setFinder(true);}},onPointerDown:measurePosition} as any:{})} style={{flex:1,minHeight:120,height:fullScreen?undefined:260,backgroundColor:'#AED9EC',...(Platform.OS==='web'?{touchAction:'none',userSelect:'none'} as any:{})}}>
     {webMap&&<svg ref={underlay} aria-hidden="true" data-testid={showOutline?'map-overview-cover':undefined} style={{position:'absolute',inset:0,pointerEvents:'none'}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`}>{geography}</svg>}
     {mountTiles&&tileStyle&&<TileBoundary onFailure={()=>setBackground('failed')}><TileSurface primary={homeMap&&!!fullScreen} style={tileStyle} filters={filters} labelsVisible={labelsVisible} camera={tileCamera} motionCamera={motionCamera} onWorldCoverage={covered=>{if(underlay.current)underlay.current.style.opacity=covered?'0':'1';setWorldCovered(covered);}} onReady={()=>{retryAttempt.current=0;setBackground('ready');}} onFailure={()=>setBackground('failed')}/></TileBoundary>}
-    <Svg style={{position:'relative',zIndex:1}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} accessible={false}>
-     {!webMap&&showOutline&&<><Rect testID="map-overview-cover" width={size.width} height={size.height} fill="#AED9EC"/>{geography}</>}
-     {!!eventMap.outlines.length&&<PinGroup ref={webMap?(eventOutlinesRef as any):undefined} pointerEvents="none" transform={`translate(${tx},${ty}) scale(${ratio})`}>{eventMap.outlines.filter(f=>intersects(f.bounds)).map(f=><Path key={f.code} testID={'event-district-'+f.code} d={f.d} transform={f.transform} fill="none" stroke={eventLine} strokeWidth={webMap?1.25:1.25/(ratio*f.strokeScale)} vectorEffect={webMap?'non-scaling-stroke':undefined} strokeLinejoin="round"/>)}</PinGroup>}
-     <G pointerEvents="none" accessible={false}>{labels.map(label=><PinGroup key={label.code} ref={webMap?((el:SVGGElement|null)=>{if(el)labelNodesRef.current.set(label.code,el);else labelNodesRef.current.delete(label.code);}) as any:undefined}>
+    {webMap?<Svg style={{position:'relative',zIndex:1}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} accessible={false}>
+     {!!eventMap.outlines.length&&<PinGroup ref={eventOutlinesRef as any} pointerEvents="none" transform={`translate(${tx},${ty}) scale(${ratio})`}>{eventMap.outlines.filter(f=>intersects(f.bounds)).map(f=><Path key={f.code} testID={'event-district-'+f.code} d={f.d} transform={f.transform} fill="none" stroke={eventLine} strokeWidth={1.25} vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>)}</PinGroup>}
+     <G pointerEvents="none" accessible={false}>{labels.map(label=><PinGroup key={label.code} ref={((el:SVGGElement|null)=>{if(el)labelNodesRef.current.set(label.code,el);else labelNodesRef.current.delete(label.code);}) as any}>
      {Math.hypot(label.x-label.anchor[0],label.y-label.anchor[1])>label.fontSize&&<Line x1={label.anchor[0]} y1={label.anchor[1]} x2={label.x} y2={label.y} stroke={c.muted} strokeWidth={.7} opacity={.5}/>}
      {[true,false].map(halo=><SvgText key={String(halo)} testID={halo?undefined:`map-label-${label.code}`} x={label.x} y={label.y-(label.lines.length-1)*(label.fontSize+2)/2+label.fontSize*.35} fontSize={label.fontSize} fontFamily="sans-serif" fontWeight="500" textAnchor="middle" fill={halo?'#FFFFFF':'#7D868B'} stroke={halo?'#FFFFFF':'none'} strokeWidth={halo?3:0} strokeLinejoin="round">{label.lines.map((line,i)=><TSpan key={i} x={label.x} dy={i?label.fontSize+2:0}>{line}</TSpan>)}</SvgText>)}
     </PinGroup>)}</G>{onCoordinate||!fullScreen?<>{entries.map(record=>{const point=p([Number(record.locations.longitude),Number(record.locations.latitude)]);return point?<Circle key={record.id} testID={`map-location-${record.id}`} cx={point[0]} cy={point[1]} r={6} fill={c.primary} stroke="#FFFFFF" strokeWidth={2}/>:null;})}{!onCenterChange&&lat!=null&&lng!=null&&!entries.some(r=>Number(r.locations.latitude)===Number(lat)&&Number(r.locations.longitude)===Number(lng))&&p([Number(lng),Number(lat)])&&<Circle cx={p([Number(lng),Number(lat)])![0]} cy={p([Number(lng),Number(lat)])![1]} r={9} fill={c.primary} stroke="#FFFFFF" strokeWidth={3}/>}</>:null}{photoGroups.map(g=>{
      const record=g.records[0],active=g.records.some(r=>r.id===selectedRecordId||summary.includes(r.id));
      const color=ownerColors?.[record.owner_id]??(active?c.focus:c.ink);
-     return <PinGroup key={record.id} ref={webMap?((el:SVGGElement|null)=>{if(el)pinNodesRef.current.set(record.id,el);else pinNodesRef.current.delete(record.id);}) as any:undefined} pointerEvents="none" opacity={g.opacity}
-      {...(webMap&&onPhotoOpen?{id:'map-pin-'+record.id,role:'button',tabIndex:0,'aria-label':(record.title||t('여행'))+' · '+g.records.length+' · '+(g.country?t('대한민국 전국 보기'):regionForPin(g)?t('지역 확대'):g.records.length===1?t('사진 보기'):t('사진 묶음')),onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();activatePhoto(g);}}} as any:{})} {...(webMap?{'data-testid':'map-photo-'+record.id}:{testID:'map-photo-'+record.id})}
+     return <PinGroup key={record.id} ref={((el:SVGGElement|null)=>{if(el)pinNodesRef.current.set(record.id,el);else pinNodesRef.current.delete(record.id);}) as any} pointerEvents="none" opacity={g.opacity}
+      {...(onPhotoOpen?{id:'map-pin-'+record.id,role:'button',tabIndex:0,'aria-label':(record.title||t('여행'))+' · '+g.records.length+' · '+(g.country?t('대한민국 전국 보기'):regionForPin(g)?t('지역 확대'):g.records.length===1?t('사진 보기'):t('사진 묶음')),onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();activatePhoto(g);}}} as any:{})} data-testid={'map-photo-'+record.id}
       transform={`translate(${g.x},${g.y})${pressedPhoto===record.id&&!reduced?' scale(1.04)':''}`}>
       {(g.anchorX!==g.x||g.anchorY!==g.y)&&<Line x1={g.anchorX-g.x} y1={g.anchorY-g.y} x2={0} y2={0} stroke={color} strokeWidth={2}/>}
       <PhotoPrint id={record.id} count={g.records.length} source={covers[record.id]} color={color} thick={active||!!ownerColors?.[record.owner_id]} land={c.map.landDefault}/>
      </PinGroup>;
-    })}{destinationPoint&&<PinGroup ref={webMap?(destNodeRef as any):undefined} pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></PinGroup>}{eventPins.map(({group,x,y})=><PinGroup key={group.records[0].id} ref={webMap?((el:SVGGElement|null)=>{if(el)eventPinNodesRef.current.set(group.records[0].id,el);else eventPinNodesRef.current.delete(group.records[0].id);}) as any:undefined}><EventPin group={group} x={x} y={y} open={()=>pinEvents(group,eventMap)}/></PinGroup>)}</Svg>
+    })}{destinationPoint&&<PinGroup ref={destNodeRef as any} pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></PinGroup>}{eventPins.map(({group,x,y})=><PinGroup key={group.records[0].id} ref={((el:SVGGElement|null)=>{if(el)eventPinNodesRef.current.set(group.records[0].id,el);else eventPinNodesRef.current.delete(group.records[0].id);}) as any}><EventPin group={group} x={x} y={y} open={()=>pinEvents(group,eventMap)}/></PinGroup>)}</Svg>:<NativeMotionOverlay controller={nativeOverlayRef} size={size} baseRatio={ratio} baseTx={tx} baseTy={ty} showOutline={showOutline} geography={geography} eventOutlines={eventMap.outlines.filter(f=>intersects(f.bounds))} labels={labels} photoGroups={photoGroups} eventPins={eventPins} destinationPoint={destinationPoint?(destinationPoint as Point):null} destination={destination} covers={covers} ownerColors={ownerColors} selectedRecordId={selectedRecordId} summary={summary} pressedPhoto={pressedPhoto} reduced={reduced} c={c} onCoordinate={onCoordinate} fullScreen={fullScreen} entries={entries} p={p} lat={lat} lng={lng} onCenterChange={onCenterChange} eventMap={eventMap}/>}
      {onCenterChange&&<View pointerEvents="none" testID="map-center-pin" style={{position:'absolute',zIndex:2,left:size.width/2-11,top:size.height/2-11,width:22,height:22,borderRadius:11,backgroundColor:c.primary,borderWidth:3,borderColor:'#FFFFFF'}}/>}
 
    </View>
