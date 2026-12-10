@@ -264,8 +264,8 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   }
   const camera={center,scale:projection.scale()};
   current.current.p=projection;prepared.current={camera,p:projection,base,externalFocus};remember({...patch,camera});
-  if(webMap&&schedule){
-   // 타일과 핀이 같은 프레임을 낸다. 그래픽 복구 중에는 SVG가 동일한 카메라를 이어받는다.
+  if(schedule){
+   // 타일과 핀이 같은 프레임을 낸다. 네이티브·웹 모두 프레임 단위로 병합해 브리지·렌더 지연을 줄인다.
    pendingCamera.current=true;
    if(motionCamera.current)motionCamera.current({center,zoom:scaleToZoom(camera.scale)},flushDrag);
    else if(cameraFrame.current===null)cameraFrame.current=requestAnimationFrame(flushDrag);

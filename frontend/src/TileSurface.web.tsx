@@ -4,7 +4,7 @@ import {scheduleMapRetry} from './mapRetry';
 import type {TileCamera,TileSurfaceProps} from './TileSurface.types';
 const flushSync:(publish:()=>void)=>void=require('react-dom').flushSync;
 
-export default function TileSurface(props:TileSurfaceProps){
+export default React.memo(function TileSurface(props:TileSurfaceProps){
  const host=useRef<HTMLDivElement>(null),map=useRef<gl.Map|null>(null),live=useRef(props);live.current=props;
  const activeStyle=useRef(props.style);
  const painted=useRef<TileCamera|null>(null),covered=useRef(false),worldReady=useRef(false);
@@ -107,7 +107,10 @@ export default function TileSurface(props:TileSurfaceProps){
  useLayoutEffect(()=>{
   const instance=map.current;if(!instance)return;
   const {center,zoom}=props.camera,current=instance.getCenter();
-  if(instance.getZoom()===zoom&&Math.abs(current.lng-center[0])<1e-10&&Math.abs(current.lat-center[1])<1e-10)return;
+  const last=painted.current;
+  const matchesPainted=!!last&&Math.abs(last.zoom-zoom)<1e-6&&Math.abs(last.center[0]-center[0])<1e-7&&Math.abs(last.center[1]-center[1])<1e-7;
+  const matchesCurrent=Math.abs(instance.getZoom()-zoom)<1e-6&&Math.abs(current.lng-center[0])<1e-7&&Math.abs(current.lat-center[1])<1e-7;
+  if(matchesPainted||matchesCurrent)return;
   afterPaint.current=undefined;
   instance.jumpTo({...props.camera,bearing:0,pitch:0});
   const canvas=instance.getCanvas();
@@ -115,4 +118,4 @@ export default function TileSurface(props:TileSurfaceProps){
   if(instance.getLayer('world-land'))instance.redraw();
  },[props.camera]);
  return <div ref={host} data-testid="tile-surface" aria-hidden style={{position:'absolute',inset:0,pointerEvents:'none'}}/>;
-}
+});

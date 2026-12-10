@@ -223,3 +223,60 @@ test('TC-MOBILE-UX-01: Rapid clicks across national map on mobile do not flicker
  expect(pageErrors).toEqual([]);
  expect(await page.evaluate(()=>(window as any).__underlayFlickers)).toBe(0);
 });
+
+test('TC-MOBILE-UX-01: Tutorial spotlights exact bottom tabs with instant previews, zero buffering, and no repeat home splash',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await login(page);
+
+ // 탭 왕복 시 홈 스플래시("홈 준비 중")가 다시 뜨지 않음
+ await page.getByRole('tab',{name:'피드',exact:true}).click();
+ await expect(page.getByTestId('social-feed')).toBeVisible();
+ await page.getByRole('tab',{name:'홈',exact:true}).click();
+ await expect(page.getByLabel('홈 준비 중',{exact:true})).toHaveCount(0);
+
+ // 설정 -> 튜토리얼 다시 보기
+ await page.getByRole('button',{name:'설정',exact:true}).click();
+ await page.getByRole('button',{name:'튜토리얼 다시 보기',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'내 여행 한눈에',exact:true})).toBeVisible();
+
+ // 튜토리얼 진행 중 실제 여행/피드 네트워크 요청이 발생하지 않아야 함
+ const networkCalls:string[]=[];
+ page.on('request',req=>{
+  const path=new URL(req.url()).pathname;
+  if(path.includes('/rest/v1/travel_records')||path.includes('/rpc/social_ranked_feed'))networkCalls.push(path);
+ });
+
+ const expectedSteps:[string,string|null][]=[
+  ['내 여행 한눈에','홈'],
+  ['사진으로 보는 지도','지도'],
+  ['여행 사진 추가',null],
+  ['발견 피드','피드'],
+  ['여행 도감과 스탬프','도감'],
+  ['나의 프로필','My'],
+ ];
+
+ for(let i=0;i<expectedSteps.length;i++){
+  const [heading,tabName]=expectedSteps[i];
+  await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
+  await expect(page.getByTestId('guide-preview')).toBeVisible();
+  const ring=page.getByTestId('guide-spotlight-ring');
+  await expect(ring).toBeVisible();
+  const ringBox=(await ring.boundingBox())!;
+  const target=tabName?page.getByRole('tab',{name:tabName,exact:true}):page.getByTestId('guide-preview-write');
+  const targetBox=(await target.boundingBox())!;
+  const ringCx=ringBox.x+ringBox.width/2,ringCy=ringBox.y+ringBox.height/2;
+  const targetCx=targetBox.x+targetBox.width/2,targetCy=targetBox.y+targetBox.height/2;
+  expect(Math.abs(ringCx-targetCx)).toBeLessThanOrEqual(4);
+  expect(Math.abs(ringCy-targetCy)).toBeLessThanOrEqual(4);
+  if(i<expectedSteps.length-1){
+   await page.getByRole('button',{name:'다음',exact:true}).click();
+  }else{
+   await page.getByRole('button',{name:'완료',exact:true}).click();
+  }
+ }
+
+ // 완료 후 스플래시나 로딩 없이 즉시 복귀
+ await expect(page.getByTestId('guide-preview')).toHaveCount(0);
+ await expect(page.getByLabel('홈 준비 중',{exact:true})).toHaveCount(0);
+ expect(networkCalls).toEqual([]);
+});

@@ -37,8 +37,8 @@
       .boot img { width:150px; height:150px; }
       @media (prefers-reduced-motion:no-preference) {
         .boot button { min-height:48px; margin-top:12px; }
-      .boot span { animation: arrive .52s ease-out both; }
-        @keyframes arrive { from { transform:translateY(-28px) rotate(-12deg) scale(.82); } 72% { transform:translateY(3px) rotate(2deg); } }
+        .boot span { animation: arrive .24s ease-out both; will-change: transform, opacity; }
+        @keyframes arrive { from { opacity:.72; transform:scale(.95); } to { opacity:1; transform:scale(1); } }
       }
     </style>
   </head>
