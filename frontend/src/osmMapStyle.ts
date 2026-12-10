@@ -27,8 +27,9 @@ export function osmFilters(selection: string | null): Record<string, FilterSpeci
 export function osmMapStyle(transparentOcean=false): StyleSpecification {
   const high = {source: 'regions', minzoom: detailZoom};
   const low = {source: 'world', maxzoom: detailZoom};
-  const detailFade = ['interpolate', ['linear'], ['zoom'], detailZoom, 0, detailZoom + 0.6, 1] as const;
+  const detailLineFade = ['interpolate', ['linear'], ['zoom'], detailZoom + 0.2, 0, detailZoom + 1, 1] as const;
   const off: FilterSpecification = ['==', 'code', ''];
+  const provinceOnly: FilterSpecification = ['==', 'level', 'province'];
   const stroke = (color: string, width: number) => ({
     type: 'line' as const, layout: {'line-join': 'round' as const, 'line-cap': 'round' as const},
     paint: {'line-color': color, 'line-width': width},
@@ -53,27 +54,32 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
     id, ...neighborhood, ...stroke(color,width), minzoom, filter:['==','kind',kind],
     paint:{'line-color':color,'line-width':['interpolate',['exponential',1.25],['zoom'],minzoom,width,18,width*6]},
   });
-  const highlight = {'fill-color':'#3B82F6', 'fill-opacity':.18};
+  // 웹(transparentOcean=true)은 feature-state로 0ms GPU 즉시 강조(워커 재버킷팅 0회), 네이티브는 filter 유지.
+  const webState = transparentOcean;
+  const selectedOpacity = (alpha: number) => ['case', ['boolean', ['feature-state', 'selected'], false], alpha, 0] as any;
+  const highlight = webState
+    ? {'fill-color':'#3B82F6', 'fill-opacity': selectedOpacity(.18)}
+    : {'fill-color':'#3B82F6', 'fill-opacity':.18};
   const foreignLand={type:'fill' as const,source:'world',filter:['all',['==','$type','Polygon'],['!has','level']] as FilterSpecification,paint:{'fill-color':paper}};
   return {
     version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
-      world: {type:'geojson', data: atlas, tolerance:.25, maxzoom:8},
-      regions: {type:'vector', tiles:[boundaryTileRoot()+version+'/{z}/{x}/{y}.pbf'], minzoom:8, maxzoom:11, bounds:[124,33,132,39]},
+      world: {type:'geojson', data: atlas, tolerance:.25, maxzoom:8, promoteId:'code'},
+      regions: {type:'vector', tiles:[boundaryTileRoot()+version+'/{z}/{x}/{y}.pbf'], minzoom:8, maxzoom:11, bounds:[124,33,132,39], promoteId:{province:'code'}},
       neighborhood:{type:'vector',tiles:[boundaryTileRoot()+neighborhoodVersion+'/{z}/{x}/{y}.pbf'],minzoom:neighborhoodZoom,maxzoom:12,bounds:[124,33,132,39]},
     },
     layers: [
       {id:'ocean', type:'background', paint:{'background-color':sea,'background-opacity':transparentOcean?0:1}},
       {id:'world-land',...foreignLand,maxzoom:detailZoom},
-      {id:'province-overview', ...low, type:'fill', filter:['==','level','province'], paint:{'fill-color':paper,'fill-outline-color':border}},
-      {id:'province-tile-backdrop',source:'world',minzoom:detailZoom,type:'fill',filter:['==','level','province'],paint:{'fill-color':paper,'fill-outline-color':border}},
+      {id:'province-overview', ...low, type:'fill', filter:provinceOnly, paint:{'fill-color':paper,'fill-outline-color':border}},
+      {id:'province-tile-backdrop',source:'world',minzoom:detailZoom,type:'fill',filter:provinceOnly,paint:{'fill-color':paper,'fill-outline-color':border}},
       // 종이 위에 파랑 18%를 한 번 합성한 색이다. 뒤의 SVG 선택과 겹쳐도 짙어지지 않는다.
-      {id:'selected-fill',source:'world',type:'fill',filter:off,paint:{'fill-color':'#D1DBEA'}},
-      {id:'selected-line',source:'world',filter:off,...stroke('#2563EB',2)},
-      // 수신된 타일만 전국용 해안선을 덮는다. z=8.0~8.6 크로스페이드로 줌인·홈 복귀 시 경계 깜빡임을 없앤다.
-      {id:'tile-sea',...high,'source-layer':'surface',type:'fill',paint:{'fill-color':sea,'fill-antialias':false,'fill-opacity':detailFade as any}},
+      {id:'selected-fill',source:'world',type:'fill',filter:webState?provinceOnly:off,paint:webState?{'fill-color':'#D1DBEA','fill-opacity':selectedOpacity(1)}:{'fill-color':'#D1DBEA'}},
+      {id:'selected-line',source:'world',filter:webState?provinceOnly:off,type:'line',layout:{'line-join':'round','line-cap':'round'},paint:webState?{'line-color':'#2563EB','line-width':2,'line-opacity':selectedOpacity(1)}:{'line-color':'#2563EB','line-width':2}},
+      // 수신된 타일만 전국용 해안선을 불투명하게 덮는다. 반투명 바다를 육지 위에 깔지 않아 인접 지역 파란 물듦을 원천 차단한다.
+      {id:'tile-sea',...high,'source-layer':'surface',type:'fill',paint:{'fill-color':sea,'fill-antialias':false}},
       {id:'world-detail-land',...foreignLand,minzoom:detailZoom},
-      {id:'domestic-land', ...high, type:'fill', 'source-layer':'province', paint:{'fill-color':paper,'fill-opacity':detailFade as any}},
+      {id:'domestic-land', ...high, type:'fill', 'source-layer':'province', paint:{'fill-color':paper}},
       {id:'parks', ...high, minzoom:10, type:'fill', 'source-layer':'detail', filter:['==','kind','park'], paint:{'fill-color':'#C9DDB6'}},
       riverLine('river',9,'in',2),
       riverLine('tributaries',13,'!in',1.25),
@@ -88,10 +94,10 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       road('arterials','arterial',neighborhoodZoom,'#FAE8B4',1.2),
       {id:'railways', ...neighborhood, minzoom:13, type:'line', filter:['==','kind','rail'],
         paint:{'line-color':'#ABA9A7','line-width':1.4,'line-dasharray':[3,2]}},
-      {id:'province-boundaries', ...high, 'source-layer':'province', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':border,'line-width':.85,'line-opacity':detailFade as any}},
-      {id:'district-boundaries', ...high, minzoom:8, 'source-layer':'district-line', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#AAB5B4','line-width':.9,'line-opacity':detailFade as any}},
-      {id:'selected-detail-fill', ...high, 'source-layer':'province', type:'fill', filter:off, paint:highlight},
-      {id:'selected-detail-line', ...high, 'source-layer':'province', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#2563EB','line-width':2,'line-opacity':detailFade as any}},
+      {id:'province-boundaries', ...high, 'source-layer':'province', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':border,'line-width':.85}},
+      {id:'district-boundaries', ...high, minzoom:8, 'source-layer':'district-line', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#AAB5B4','line-width':.9,'line-opacity':detailLineFade as any}},
+      {id:'selected-detail-fill', ...high, 'source-layer':'province', type:'fill', ...(webState?{}:{filter:off}), paint:highlight},
+      {id:'selected-detail-line', ...high, 'source-layer':'province', ...(webState?{}:{filter:off}), type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:webState?{'line-color':'#2563EB','line-width':2,'line-opacity':selectedOpacity(1)}:{'line-color':'#2563EB','line-width':2}},
       {...name('major-places','detail',10),filter:['==','kind','place']},
       name('district-names','district-labels',9),
       {...name('river-names','detail',14), filter:['all',['==','kind','river'],['!=','name','']], layout:{
