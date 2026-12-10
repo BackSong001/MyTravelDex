@@ -62,8 +62,8 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (x:
   };
 }
 
-// Slow initial lock-on -> progressive accelerating pull-in -> soft magnetic settle.
-export const easeProgressivePull = cubicBezier(0.68, 0.0, 0.22, 1.0);
+// 천천히 시선을 고정하며 출발해 점진적으로 부드럽게 가속하고 안정적으로 안착하는 곡선 (과격한 중간 급가속 없음).
+export const easeProgressivePull = cubicBezier(0.60, 0.0, 0.38, 1.0);
 export const easeOutCubic = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 
 /**
@@ -93,17 +93,19 @@ export function createFlyTrajectory(
 
   const baseDuration = options.compact
     ? (options.homeMap || options.provinceFit
-        ? Math.round(Math.min(1100, Math.max(640, 680 + zoomDelta * 130 + (u1 > 0.015 ? 110 : 0))))
-        : 580)
-    : (options.homeMap || options.provinceFit ? 750 : 380);
+        ? Math.round(Math.min(1650, Math.max(1150, 1150 + zoomDelta * 180 + (u1 > 0.015 ? 180 : 0))))
+        : 850)
+    : (options.homeMap || options.provinceFit
+        ? Math.round(Math.min(1450, Math.max(1100, 1100 + zoomDelta * 140 + (u1 > 0.015 ? 140 : 0))))
+        : 720);
   const duration = options.retargeting
-    ? Math.min(baseDuration, options.compact ? 620 : 420)
+    ? Math.min(baseDuration, options.compact ? 920 : 820)
     : baseDuration;
 
   const ease = options.retargeting ? easeOutCubic : easeProgressivePull;
 
-  // Parabolic arc curvature rho: slightly gentler when retargeting to prevent abrupt lift.
-  const rho = options.retargeting ? 1.12 : 1.38;
+  // 완만한 포물선 아크로 빨려 들어가는 비행감을 주되 과도하게 튀지 않게 조절한다.
+  const rho = options.retargeting ? 1.08 : 1.28;
   const rho2 = rho * rho;
   const useArc = u1 > 1e-5 && Number.isFinite(w0) && Number.isFinite(w1);
 
