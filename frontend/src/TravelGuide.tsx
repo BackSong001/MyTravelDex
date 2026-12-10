@@ -1,16 +1,13 @@
 import {t} from './translate';
-import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Image,Linking,Modal,Platform,ScrollView,StyleSheet,useWindowDimensions,View} from 'react-native';
+import React,{useEffect,useRef,useState} from 'react';
+import {Image,Modal,Platform,ScrollView,StyleSheet,useWindowDimensions,View} from 'react-native';
 import Svg,{Path,Rect} from 'react-native-svg';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {geoPath} from 'd3-geo';
 import {Action} from './SocialUI';
 import {CompanionPortrait,type Companion} from './MascotArt';
 import Text from './FontText';
 import {useThemeColors} from './ThemeContext';
-import {AddPhotoIcon,BrandMark,JournalIcon,type JournalTab} from './Journal';
-import {regions,fitProjection,renderFeature} from './regions';
-import {uiAssets} from './uiAssets';
+import type {JournalTab} from './Journal';
 
 export const guideSteps=[
  ['home','내 여행 한눈에','홈에서 여행 기록 수와 방문 지역을 확인하고 내 도감으로 이동할 수 있어요.'],
@@ -20,6 +17,18 @@ export const guideSteps=[
  ['album','여행 도감과 스탬프','도감에서 여행을 찾거나 수정하고, 스탬프에서 내가 방문한 지역을 확인하세요.'],
  ['account','나의 프로필','My에서 프로필 사진과 소개를 편집하고 팔로우를 관리하세요.'],
 ] as const;
+
+const stepScreens=[
+ require('../assets/ui/guide/step-0.jpg'),
+ require('../assets/ui/guide/step-1.jpg'),
+ require('../assets/ui/guide/step-2.jpg'),
+ require('../assets/ui/guide/step-3.jpg'),
+ require('../assets/ui/guide/step-4.jpg'),
+ require('../assets/ui/guide/step-5.jpg'),
+] as const;
+
+// step-2.jpg (390x780) 안의 실제 글쓰기(+) 버튼 비율 좌표
+const WRITE_BTN={left:276/390,top:720/780,width:50/390,height:50/780};
 
 type Anchor={measureInWindow:(callback:(x:number,y:number,w:number,h:number)=>void)=>void};
 export type GuideAnchors=Partial<Record<JournalTab|'write',Anchor|null>>;
@@ -46,90 +55,26 @@ function roundedHolePath(x:number,y:number,w:number,h:number,r:number){
 }
 
 const GuidePreview=React.memo(function GuidePreview({
- step,companion,topInset,height,writeRef,
+ step,topInset,height,viewportWidth,writeRef,
 }:{
- step:number;companion:Companion;topInset:number;height:number;writeRef:React.RefObject<View|null>;
+ step:number;topInset:number;height:number;viewportWidth:number;writeRef:React.RefObject<View|null>;
 }){
  const c=useThemeColors();
- const mapPaths=useMemo(()=>{
-  const proj=fitProjection(regions,320,380);
-  const gen=geoPath(proj).digits(1);
-  return regions.map(f=>({code:f.properties.code,d:gen(renderFeature(f))??''}));
- },[]);
- const stampSamples=[
-  {id:'seoul',name:t('서울'),source:uiAssets.stamps['KR-11']},
-  {id:'busan',name:t('부산'),source:uiAssets.stamps['KR-26']},
-  {id:'jeju',name:t('제주'),source:uiAssets.stamps['KR-49']},
- ].filter(s=>!!s.source);
-
- return <View pointerEvents="none" testID="guide-preview" style={{position:'absolute',top:0,left:0,right:0,height,backgroundColor:step===1||step===2?'#AED9EC':c.paper,overflow:'hidden',paddingTop:topInset+8}}>
-  {step===0&&<View style={{paddingHorizontal:18,gap:14,maxWidth:520,width:'100%',alignSelf:'center'}}>
-   <View style={{flexDirection:'row',alignItems:'center',gap:8}}><BrandMark size={24}/><Text style={{fontSize:19,fontWeight:'800',color:c.ink}}>{t('여행가봥')}</Text></View>
-   <View style={{backgroundColor:c.sheet,borderWidth:1,borderColor:c.line,borderRadius:18,padding:20,alignItems:'center',gap:10}}>
-    <CompanionPortrait kind={companion}/>
-    <Text style={{fontSize:16,fontWeight:'700',color:c.ink}}>{t('나의 여행 동행')}</Text>
-   </View>
-   <View style={{flexDirection:'row',borderTopWidth:1,borderBottomWidth:1,borderColor:c.line,paddingVertical:12}}>
-    <View style={{flex:1,alignItems:'center'}}><Text style={{fontSize:24,fontWeight:'700',color:c.ink}}>4</Text><Text style={{fontSize:12,color:c.muted}}>{t('여행 기록')}</Text></View>
-    <View style={{flex:1,alignItems:'center',borderLeftWidth:1,borderColor:c.line}}><Text style={{fontSize:24,fontWeight:'700',color:c.ink}}>2</Text><Text style={{fontSize:12,color:c.muted}}>{t('방문 시·도')}</Text></View>
-   </View>
-   <View style={{flexDirection:'row',gap:8}}>
-    {[0,1,2].map(i=><View key={i} style={{flex:1,aspectRatio:1,borderRadius:8,overflow:'hidden',borderWidth:1,borderColor:c.line,backgroundColor:c.warm}}>
-     <Image source={require('../assets/ui/guide-jeonju.jpg')} resizeMode="cover" style={{width:'100%',height:'100%',opacity:i===0?1:0.75}}/>
-    </View>)}
-   </View>
-  </View>}
-
-  {(step===1||step===2)&&<View style={{flex:1,position:'relative',alignItems:'center',justifyContent:'center'}}>
-   <Svg width="100%" height="100%" viewBox="0 0 320 380" preserveAspectRatio="xMidYMid meet">
-    {mapPaths.map(item=><Path key={item.code} d={item.d} fill={item.code==='45'?'#D1DBEA':'#F2EFE7'} stroke={item.code==='45'?'#2563EB':'#B2C0C1'} strokeWidth={item.code==='45'?1.8:0.9} fillRule="evenodd"/>)}
-   </Svg>
-   <View style={{position:'absolute',left:'42%',top:'56%',backgroundColor:'#FFF',padding:3,borderRadius:4,borderWidth:1.5,borderColor:'#2563EB'}}>
-    <Image source={require('../assets/ui/guide-jeonju.jpg')} style={{width:44,height:32,borderRadius:2}}/>
-   </View>
-   {step===2&&<View ref={writeRef} testID="guide-preview-write" collapsable={false} style={{position:'absolute',right:22,bottom:16,width:50,height:50,borderRadius:25,backgroundColor:c.surface,borderWidth:1,borderColor:c.line,alignItems:'center',justifyContent:'center'}}>
-    <AddPhotoIcon size={32}/>
-   </View>}
-  </View>}
-
-  {step===3&&<View style={{paddingHorizontal:18,gap:12,maxWidth:520,width:'100%',alignSelf:'center'}}>
-   <View style={{flexDirection:'row',alignItems:'center',gap:8}}><BrandMark size={24}/><Text style={{fontSize:19,fontWeight:'700',color:c.ink}}>{t('사진 피드')}</Text></View>
-   <View style={{backgroundColor:c.sheet,borderWidth:1,borderColor:c.line,borderRadius:12,padding:10,gap:8}}>
-    <Image source={require('../assets/ui/guide-jeonju.jpg')} resizeMode="cover" style={{width:'100%',height:210,borderRadius:6}}/>
-    <View style={{flexDirection:'row',alignItems:'center',gap:12}}>
-     <View style={{flexDirection:'row',alignItems:'center',gap:4}}><JournalIcon name="heart" color="#E11D48" solid size={18}/><Text style={{fontSize:13,fontWeight:'600',color:c.ink}}>12</Text></View>
-     <View style={{flexDirection:'row',alignItems:'center',gap:4}}><JournalIcon name="comment" size={18}/><Text style={{fontSize:13,fontWeight:'600',color:c.ink}}>3</Text></View>
-    </View>
-   </View>
-  </View>}
-
-  {step===4&&<View style={{paddingHorizontal:18,gap:12,maxWidth:520,width:'100%',alignSelf:'center'}}>
-   <View style={{flexDirection:'row',alignItems:'center',gap:8}}><BrandMark size={24}/><Text style={{fontSize:19,fontWeight:'700',color:c.ink}}>{t('여행도감')}</Text></View>
-   <View style={{flexDirection:'row',gap:8}}>
-    {stampSamples.map(st=><View key={st.id} style={{flexDirection:'row',alignItems:'center',gap:5,paddingVertical:5,paddingHorizontal:10,borderRadius:18,backgroundColor:c.sheet,borderWidth:1,borderColor:c.line}}>
-     <Image source={st.source} resizeMode="contain" style={{width:24,height:24}}/>
-     <Text style={{fontSize:13,fontWeight:'600',color:c.ink}}>{st.name}</Text>
-    </View>)}
-   </View>
-   <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
-    {[0,1,2].map(i=><View key={i} style={{width:'31%',aspectRatio:1,borderRadius:6,overflow:'hidden',borderWidth:1,borderColor:c.line,backgroundColor:c.sheet,padding:3}}>
-     <Image source={require('../assets/ui/guide-jeonju.jpg')} resizeMode="cover" style={{width:'100%',height:'100%'}}/>
-    </View>)}
-   </View>
-  </View>}
-
-  {step===5&&<View style={{paddingHorizontal:18,gap:14,maxWidth:520,width:'100%',alignSelf:'center'}}>
-   <View style={{flexDirection:'row',alignItems:'center',gap:8}}><BrandMark size={24}/><Text style={{fontSize:19,fontWeight:'700',color:c.ink}}>My</Text></View>
-   <View style={{flexDirection:'row',alignItems:'center',gap:14,padding:14,borderRadius:14,backgroundColor:c.sheet,borderWidth:1,borderColor:c.line}}>
-    <CompanionPortrait kind={companion}/>
-    <View style={{gap:4}}><Text style={{fontSize:20,fontWeight:'700',color:c.ink}}>{t('여행자')}</Text><Text style={{fontSize:13,color:c.muted}}>4 {t('여행')} · 12 {t('팔로잉')}</Text></View>
-   </View>
-   <View style={{flexDirection:'row',gap:8}}>
-    {[0,1].map(i=><View key={i} style={{flex:1,aspectRatio:1.25,borderRadius:8,overflow:'hidden',borderWidth:1,borderColor:c.line}}>
-     <Image source={require('../assets/ui/guide-jeonju.jpg')} resizeMode="cover" style={{width:'100%',height:'100%'}}/>
-    </View>)}
-   </View>
-  </View>}
+ const availableH=Math.max(120,height-topInset);
+ const frameW=Math.min(viewportWidth,Math.max(320,Math.round(availableH*(390/780))));
+ const frameH=availableH;
+ return <View pointerEvents="none" testID="guide-preview" style={{position:'absolute',top:0,left:0,right:0,height,backgroundColor:step===1||step===2?'#AED9EC':c.paper,alignItems:'center',paddingTop:topInset,overflow:'hidden'}}>
+  <View style={{width:frameW,height:frameH,position:'relative',overflow:'hidden'}}>
+   <Image testID="guide-preview-image" source={stepScreens[step]} resizeMode="stretch" style={{width:'100%',height:'100%'}}/>
+   {step===2&&<View ref={writeRef} testID="guide-preview-write" collapsable={false} style={{
+    position:'absolute',
+    left:frameW*WRITE_BTN.left,
+    top:frameH*WRITE_BTN.top,
+    width:frameW*WRITE_BTN.width,
+    height:frameH*WRITE_BTN.height,
+    borderRadius:28,
+   }}/>}
+  </View>
  </View>;
 });
 
@@ -183,14 +128,13 @@ export function TravelGuide({step,anchors,companion,next,back,close}:{step:numbe
   <View ref={overlayRef} collapsable={false} accessibilityViewIsModal
    onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0&&height>0)setOverlay(old=>old.w===width&&old.h===height?old:{...old,w:width,h:height});}}
    style={{flex:1,justifyContent:spot&&spot.y+spot.h/2<h/2?'flex-end':'flex-start',padding:16,paddingTop:insets.top+18,paddingBottom:insets.bottom+18}}>
-   <GuidePreview step={step} companion={companion} topInset={insets.top} height={previewHeight} writeRef={writePreviewRef}/>
+   <GuidePreview step={step} topInset={insets.top} height={previewHeight} viewportWidth={w} writeRef={writePreviewRef}/>
    <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
     <Path fillRule="evenodd" fill="#121817" fillOpacity={.68} d={`M0 0H${w}V${h}H0Z ${hole}`}/>
     {spot&&sw>0&&sh>0&&<Rect testID="guide-spotlight-ring" x={sx} y={sy} width={sw} height={sh} rx={rx} fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeOpacity={.92}/>}
    </Svg>
    <ScrollView style={{maxHeight:'72%',flexGrow:0,backgroundColor:c.sheet,borderRadius:18,width:'100%',maxWidth:460,alignSelf:'center',zIndex:2}} contentContainerStyle={{padding:18,gap:12}}>
     <View style={{flexDirection:'row',gap:12,alignItems:'center'}}><CompanionPortrait kind={companion}/><Text accessibilityRole="header" accessibilityLiveRegion="polite" style={{color:c.ink,fontWeight:'700',fontSize:20,flex:1}}>{t(title)}</Text><Text style={{color:c.muted,fontWeight:'600'}}>{step+1}/{guideSteps.length}</Text></View>
-    {step===1&&<><Image source={require('../assets/ui/guide-jeonju.jpg')} accessibilityLabel={t("전주 한옥마을 예시 사진")} style={{width:'100%',height:95,borderRadius:8}}/><Text accessibilityRole="link" onPress={()=>void Linking.openURL('https://commons.wikimedia.org/wiki/File:Jeonju_Hanok_Village_20230408_008.jpg')} style={{fontSize:11,color:c.muted}}>{t("전주 한옥마을 · Mobius6 · CC BY-SA 4.0")}</Text></>}
     <Text style={{color:c.ink,fontSize:16,lineHeight:24}}>{t(body)}</Text>
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Action label={t("건너뛰기")} onPress={close}/>{step>0&&<Action label={t("이전")} onPress={back}/>}<Action primary label={step===guideSteps.length-1?t('완료'):t('다음')} onPress={next}/></View>
    </ScrollView>

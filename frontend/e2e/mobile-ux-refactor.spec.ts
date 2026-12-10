@@ -219,7 +219,10 @@ test('TC-MOBILE-UX-01: Rapid clicks across national map on mobile do not flicker
   await page.mouse.click(box.x+box.width*rx,box.y+box.height*ry);
   await page.waitForTimeout(120);
  }
- await page.waitForTimeout(600);
+ // 홈 버튼으로 전국 기본 줌 복귀 시에도 배경 SVG 깜빡임이 없어야 함
+ await page.getByRole('button',{name:'지도 홈',exact:true}).click();
+ await page.waitForTimeout(800);
+ await expect(page.getByTestId('map-region-name')).toHaveText('대한민국');
  expect(pageErrors).toEqual([]);
  expect(await page.evaluate(()=>(window as any).__underlayFlickers)).toBe(0);
 });
@@ -259,6 +262,10 @@ test('TC-MOBILE-UX-01: Tutorial spotlights exact bottom tabs with instant previe
   const [heading,tabName]=expectedSteps[i];
   await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
   await expect(page.getByTestId('guide-preview')).toBeVisible();
+  await expect.poll(()=>page.getByTestId('guide-preview-image').evaluate(el=>{
+   const img=el instanceof HTMLImageElement?el:el.querySelector('img');
+   return !!img&&img.complete&&img.naturalWidth>0;
+  })).toBe(true);
   const ring=page.getByTestId('guide-spotlight-ring');
   await expect(ring).toBeVisible();
   const ringBox=(await ring.boundingBox())!;

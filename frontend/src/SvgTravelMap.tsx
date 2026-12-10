@@ -251,7 +251,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    if(rect)position.current={x:rect.left+window.scrollX,y:rect.top+window.scrollY};
   }else host.current?.measure((_x,_y,_w,_h,x,y)=>{position.current={x,y};});};
  const touch=(t:Pick<Touch,'pageX'|'pageY'>):Point=>[t.pageX-position.current.x,t.pageY-position.current.y];
- const saveCamera=(projection:GeoProjection,userZoom=false,schedule=false)=>{
+ const saveCamera=(projection:GeoProjection,userZoom=false,schedule=false,clearCamera=false)=>{
   projection=constrain(projection);const {size}=current.current,center=projection.invert!([size.width/2,size.height/2]);
   if(!center||!center.every(Number.isFinite))return;
   let patch:Partial<MapNavigation>={};
@@ -262,25 +262,25 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    patch={detail,labelRevealed,...(!detail?{province:null,selected:null,island:null,fitScale:null,tapZoomCount:0,summaryIds:[],summaryExpanded:false,summaryOffset:0}:{})};
    if(!detail&&live.current.summaryIds?.length)updateSummary([]);
   }
-  const camera={center,scale:projection.scale()};
+  const camera=clearCamera?null:{center,scale:projection.scale()};
   current.current.p=projection;prepared.current={camera,p:projection,base,externalFocus};remember({...patch,camera});
   if(schedule){
    // 타일과 핀이 같은 프레임을 낸다. 네이티브·웹 모두 프레임 단위로 병합해 브리지·렌더 지연을 줄인다.
    pendingCamera.current=true;
-   if(motionCamera.current)motionCamera.current({center,zoom:scaleToZoom(camera.scale)},flushDrag);
+   if(motionCamera.current)motionCamera.current({center,zoom:scaleToZoom(projection.scale())},flushDrag);
    else if(cameraFrame.current===null)cameraFrame.current=requestAnimationFrame(flushDrag);
   }else publishCamera();
  };
- const fly=(target:GeoProjection,{provinceFit=false,onComplete}:{provinceFit?:boolean;onComplete?:()=>void}={})=>{
+ const fly=(target:GeoProjection,{provinceFit=false,onComplete,clearCamera=false}:{provinceFit?:boolean;onComplete?:()=>void;clearCamera?:boolean}={})=>{
   const retargeting=movingRef.current||animation.current!==null;
   pauseAnimation();
-  if(reduced){saveCamera(target);setMovingState(false);onComplete?.();return;}
+  if(reduced){saveCamera(target,false,false,clearCamera);setMovingState(false);onComplete?.();return;}
   const version=animationVersion.current,start=current.current.p;
   const midpoint:Point=[size.width/2,size.height/2];
   const from=start.invert!(midpoint)!,to=target.invert!(midpoint)!;
   const startScale=start.scale(),scaleRatio=target.scale()/startScale;
   if(Math.abs(scaleRatio-1)<1e-10&&Math.hypot(from[0]-to[0],from[1]-to[1])<1e-9){
-   saveCamera(target);setMovingState(false);onComplete?.();return;
+   saveCamera(target,false,false,clearCamera);setMovingState(false);onComplete?.();return;
   }
   const intermediate=geoMercator().translate(midpoint);
   const baseDuration=homeMap||provinceFit?750:350;
@@ -291,7 +291,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    if(version!==animationVersion.current)return;
    const t=Math.min(1,(performance.now()-begun)/duration);
    if(t===1){
-    saveCamera(target);animation.current=null;setMovingState(false);onComplete?.();return;
+    saveCamera(target,false,false,clearCamera);animation.current=null;setMovingState(false);onComplete?.();return;
    }
    const progress=!retargeting&&provinceFit&&national&&!homeMap?t*t*(3-2*t):1-Math.pow(1-t,3);
    const center:Point=[from[0]+(to[0]-from[0])*progress,from[1]+(to[1]-from[1])*progress];
@@ -323,6 +323,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     target=geoMercator().center(target.invert!(midpoint)!).translate(midpoint).scale(current.current.p.scale());
    }else if(target.scale()>current.current.p.scale()*1.000001)count++;
   }
+  setMovingState(true);
   change({...(homeMap?{tapZoomCount:count}:{}),province:provinceCode,selected:feature.properties.level==='district'?code:null,island:isIsland?code:null,recordOffset:0,detail:true,fitScale:target.scale(),labelRevealed:false});
   fly(target,{provinceFit:feature.properties.level==='province'});
  };
@@ -342,7 +343,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const anchor=g.base.invert!(from),next=geoMercator().center(g.base.center()).scale(scale).translate(g.base.translate());if(!anchor)return;
   const at=next(anchor)!;next.translate([next.translate()[0]+to[0]-at[0],next.translate()[1]+to[1]-at[1]]);saveCamera(next,Math.abs(next.scale()-g.latest.scale())>1e-6,true);g.latest=current.current.p;
  };
- const country=()=>{previousDestination.current=false;onHome?.();stopAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);setSummary([]);const start=live.current.camera;change({...emptyNavigation(),camera:start});fly(base,{onComplete:()=>change({camera:null})});regionList.current?.scrollTo({x:0,y:0,animated:false});};
+ const country=()=>{previousDestination.current=false;onHome?.();pauseAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);setSummary([]);const start=live.current.camera;setMovingState(true);change({...emptyNavigation(),camera:start});fly(base,{clearCamera:true});regionList.current?.scrollTo({x:0,y:0,animated:false});};
  const photoToCenter=(group:typeof photoGroups[number])=>homeMap&&!focusedPhoto&&!group.provinceCode&&group.records.length===1?group.records[0]:undefined;
  const regionForPin=(group:typeof photoGroups[number]):string|undefined=>{
   if(focusedPhoto||group.country)return;
