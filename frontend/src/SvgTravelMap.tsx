@@ -1,6 +1,6 @@
 import {t,msg} from './translate';
 import React,{useMemo,useRef,useState,useEffect,useLayoutEffect} from 'react';
-import {View,ScrollView,PanResponder,Platform,useWindowDimensions,AccessibilityInfo,findNodeHandle} from 'react-native';
+import {Animated,Easing,View,ScrollView,PanResponder,Platform,useWindowDimensions,AccessibilityInfo,findNodeHandle} from 'react-native';
 import Svg,{Path,G,Circle,Line,Rect,Image as SvgImage,Text as SvgText,TSpan} from 'react-native-svg';
 import {geoMercator,type GeoProjection} from 'd3-geo';
 import Text from './FontText';
@@ -27,6 +27,7 @@ import WorldOverview from './WorldOverview';
 import TileBoundary from './TileBoundary';
 
 import {detailAfterZoom,atlasCamera,outsideAtlas,scaleToZoom,zoomToScale} from './tileCamera';
+import {createFlyTrajectory} from './mapCameraMotion';
 import {usePhotoGroupMotion} from './usePhotoGroupMotion';
 import {regionLabelAnchor,layoutMapLabels} from './mapLabels';
 
@@ -102,7 +103,7 @@ function hitPrint(pin:{x:number;y:number},point:Point){return Math.abs(pin.x-poi
 
 const eastAsiaCoasts:Point[]=[[120.38,36.07],[130.4,33.59]]; // 칭다오와 후쿠오카
 type Touch={identifier:string|number;pageX:number;pageY:number};
-type Gesture={base:GeoProjection;latest:GeoProjection;points:Point[];last:Point[];ids:string;moved:boolean};
+type Gesture={base:GeoProjection;latest:GeoProjection;points:Point[];last:Point[];ids:string;moved:boolean;lastMove:{point:Point;time:number}|null;velocity:Point};
 const maxTapZooms=3;
 const emptyNavigation=():MapNavigation=>({province:null,selected:null,camera:null,detail:false,island:null,tapZoomCount:0,fitScale:null,labelRevealed:false,regionOffset:0,recordOffset:0});
 export default function TravelMap({onCanvasReady,records,covers={},authors={},ownerColors,selectedRecordId,onPhotoOpen,onPhotoGroup,onHome,onSelect,onRegion,onCoordinate,onCenterChange,focus,onDraw,fullScreen,navigation,navigationOwner,homeMap=false}:TravelMapProps){
@@ -127,6 +128,27 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const live=useRef(view),owner=useRef(navigationOwner),regionList=useRef<ScrollView>(null);
  const motionCamera=useRef<CameraPaint|null>(null);
  const nativeOverlayRef=useRef<((next:NativeOverlayTransform|null)=>void)|null>(null);
+ const vignetteRef=useRef<HTMLDivElement|null>(null);
+ const vignetteAnim=useRef(new Animated.Value(0)).current;
+ const [tapRipple,setTapRipple]=useState<{x:number;y:number;key:number}|null>(null);
+ const rippleAnim=useRef(new Animated.Value(0)).current;
+ const rippleSeq=useRef(0);
+ const labelPopAnim=useRef(new Animated.Value(1)).current;
+ const setPullVignette=(intensity:number)=>{
+  if(webMap){
+   if(vignetteRef.current)vignetteRef.current.style.opacity=intensity>0.005?String(+(intensity*0.85).toFixed(3)):'0';
+  }else vignetteAnim.setValue(intensity*0.14);
+ };
+ const triggerRipple=(pt:Point)=>{
+  if(current.current.reduced)return;
+  const key=++rippleSeq.current;
+  setTapRipple({x:pt[0],y:pt[1],key});
+  rippleAnim.stopAnimation();
+  rippleAnim.setValue(0);
+  Animated.timing(rippleAnim,{toValue:1,duration:440,easing:Easing.out(Easing.cubic),useNativeDriver:!webMap}).start(({finished})=>{
+   if(finished&&rippleSeq.current===key)setTapRipple(null);
+  });
+ };
  const eventOutlinesRef=useRef<SVGGElement|null>(null);
  const pinNodesRef=useRef(new Map<string,SVGGElement>());
  const eventPinNodesRef=useRef(new Map<string,SVGGElement>());
@@ -167,7 +189,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const cameraFrame=useRef<number|null>(null),pendingCamera=useRef(false),cancelWheel=useRef<(()=>void)|undefined>(undefined);
  const publishCamera=()=>{if(cameraFrame.current!==null)cancelAnimationFrame(cameraFrame.current);cameraFrame.current=null;pendingCamera.current=false;nativeOverlayRef.current?.(null);setView(live.current);};
  const flushDrag=()=>{if(pendingCamera.current)publishCamera();};
- const pauseAnimation=()=>{cancelWheel.current?.();animationVersion.current++;if(animation.current!==null)cancelAnimationFrame(animation.current);animation.current=null;flushDrag();};
+ const pauseAnimation=()=>{cancelWheel.current?.();animationVersion.current++;if(animation.current!==null)cancelAnimationFrame(animation.current);animation.current=null;setPullVignette(0);flushDrag();};
  const stopAnimation=()=>{pauseAnimation();setMovingState(false);};
  useEffect(()=>()=>stopAnimation(),[]);
  useEffect(()=>{if(reduced)stopAnimation();},[reduced]);
@@ -389,27 +411,51 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    saveCamera(target,false,false,clearCamera);setMovingState(false);onComplete?.();return;
   }
   const intermediate=geoMercator().translate(midpoint);
-  const compactMotion=!webMap||size.width<640;
-  const zoomDelta=Math.abs(Math.log2(Math.max(1e-6,scaleRatio)));
-  const baseDuration=compactMotion
-   ?(homeMap||provinceFit?Math.round(Math.min(1050,Math.max(550,620+zoomDelta*140))):550)
-   :(homeMap||provinceFit?750:350);
-  const duration=retargeting?Math.min(baseDuration,compactMotion?600:420):baseDuration;
+  const trajectory=createFlyTrajectory(from as Point,to as Point,startScale,target.scale(),size.width,size.height,{
+   compact:!webMap||size.width<640,provinceFit,homeMap,retargeting,
+  });
+  const begun=performance.now();
+  setMovingState(true);
+  const frame=()=>{
+   if(version!==animationVersion.current)return;
+   const t=Math.min(1,(performance.now()-begun)/trajectory.duration);
+   if(t===1){
+    setPullVignette(0);saveCamera(target,false,false,clearCamera);animation.current=null;setMovingState(false);onComplete?.();return;
+   }
+   const {center,scale,pullIntensity}=trajectory.sample(t);
+   setPullVignette(pullIntensity);
+   saveCamera(intermediate.center(center).scale(scale),false,true);
+   animation.current=requestAnimationFrame(frame);
+  };
+  animation.current=requestAnimationFrame(frame);
+ };
+ const fling=(vx:number,vy:number)=>{
+  if(reduced)return false;
+  const speed=Math.hypot(vx,vy);
+  if(speed<0.18)return false;
+  pauseAnimation();
+  const version=animationVersion.current,start=current.current.p;
+  const midpoint:Point=[size.width/2,size.height/2];
+  const duration=Math.min(420,Math.max(220,Math.round(220+speed*140)));
+  // 총 미끄러짐 거리(px): 지수 감속 적분 (1 - e^-k)/k
+  const totalDx=Math.max(-size.width*0.45,Math.min(size.width*0.45,vx*duration*0.26));
+  const totalDy=Math.max(-size.height*0.45,Math.min(size.height*0.45,vy*duration*0.26));
+  const startCenter=start.center(),startScale=start.scale(),startTranslate=start.translate();
   const begun=performance.now();
   setMovingState(true);
   const frame=()=>{
    if(version!==animationVersion.current)return;
    const t=Math.min(1,(performance.now()-begun)/duration);
+   const progress=(1-Math.exp(-4.6*t))/(1-Math.exp(-4.6));
+   const next=geoMercator().center(startCenter).scale(startScale).translate([startTranslate[0]+totalDx*progress,startTranslate[1]+totalDy*progress]);
    if(t===1){
-    saveCamera(target,false,false,clearCamera);animation.current=null;setMovingState(false);onComplete?.();return;
+    saveCamera(next,false,false);animation.current=null;setMovingState(false);handlers.current.emitCenter();return;
    }
-   // 새 이동은 대칭 S-커브(easeInOutCubic)로 부드럽게 가속·안착하고, 이동 중 재선택(retargeting)은 멈칫거림 없이 easeOutCubic으로 방향을 전환한다.
-   const progress=retargeting?1-Math.pow(1-t,3):(t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2);
-   const center:Point=[from[0]+(to[0]-from[0])*progress,from[1]+(to[1]-from[1])*progress];
-   saveCamera(intermediate.center(center).scale(startScale*Math.pow(scaleRatio,progress)),false,true);
+   saveCamera(next,false,true);
    animation.current=requestAnimationFrame(frame);
   };
   animation.current=requestAnimationFrame(frame);
+  return true;
  };
  const tapZoomCount=()=>live.current.tapZoomCount??(live.current.province?1:0);
  const choose=(code:string,visiblePin?:Point)=>{
@@ -442,13 +488,22 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const g=gesture.current;if(!g||!touches.length)return;
   const sorted=[...touches].sort((a,b)=>String(a.identifier).localeCompare(String(b.identifier))),ids=sorted.map(t=>t.identifier).join(','),points=sorted.map(touch);
   // 손가락 수/ID 전환은 현재 투영에서 다시 시작하고 이후 release를 선택으로 처리하지 않는다.
-  if(ids!==g.ids){setPressedPhoto(null);setMovingState(true);g.base=g.latest;g.points=g.last=points;g.ids=ids;g.moved=true;return;}
+  if(ids!==g.ids){setPressedPhoto(null);setMovingState(true);g.base=g.latest;g.points=g.last=points;g.ids=ids;g.moved=true;g.lastMove=null;g.velocity=[0,0];return;}
   if(points.every(([x,y],i)=>x===g.last[i][0]&&y===g.last[i][1]))return;
   const a=g.points[0],b=points[0];g.last=points;
   if(!g.moved){
    if(points.length===1&&Math.hypot(b[0]-a[0],b[1]-a[1])<=6)return;
    g.moved=true;setPressedPhoto(null);setMovingState(true);
   }
+  const now=performance.now();
+  if(points.length===1){
+   if(g.lastMove){
+    const dt=Math.max(8,now-g.lastMove.time);
+    const vx=(b[0]-g.lastMove.point[0])/dt,vy=(b[1]-g.lastMove.point[1])/dt;
+    g.velocity=[vx*0.65+g.velocity[0]*0.35,vy*0.65+g.velocity[1]*0.35];
+   }
+   g.lastMove={point:b,time:now};
+  }else{g.lastMove=null;g.velocity=[0,0];}
   let scale=g.base.scale(),from=a,to=b;
   if(points.length>1){const dist=(v:Point[])=>Math.hypot(v[1][0]-v[0][0],v[1][1]-v[0][1]);scale=Math.max(30,Math.min(zoomToScale(18),scale*dist(points)/Math.max(1,dist(g.points))));from=[(a[0]+g.points[1][0])/2,(a[1]+g.points[1][1])/2];to=[(b[0]+points[1][0])/2,(b[1]+points[1][1])/2];}
   const anchor=g.base.invert!(from),next=geoMercator().center(g.base.center()).scale(scale).translate(g.base.translate());if(!anchor)return;
@@ -523,10 +578,10 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   else setSummary(group.records.map(r=>r.id));
  };
  const centerOn=(coordinate:Point)=>fly(geoMercator().center(coordinate).scale(current.current.p.scale()).translate([size.width/2,size.height/2]),{onComplete:emitCenter});
- const handlers=useRef({updateGesture,choose,activatePhoto,country,centerOn,emitCenter});handlers.current={updateGesture,choose,activatePhoto,country,centerOn,emitCenter};
+ const handlers=useRef({updateGesture,choose,activatePhoto,country,centerOn,emitCenter,fling,triggerRipple});handlers.current={updateGesture,choose,activatePhoto,country,centerOn,emitCenter,fling,triggerRipple};
  const responder=useMemo(()=>PanResponder.create({
   onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,
-  onPanResponderGrant:e=>{pauseAnimation();const point=touch(e.nativeEvent);setPressedPhoto(!hitEvent(point)&&!current.current.reduced&&e.nativeEvent.touches.length===1?[...groupsRef.current].reverse().find(g=>hitPrint(g,point))?.records[0].id??null:null);const touches=[...e.nativeEvent.touches].sort((a,b)=>String(a.identifier).localeCompare(String(b.identifier))),points=touches.map(touch);gesture.current={base:current.current.p,latest:current.current.p,points,last:points,ids:touches.map(t=>t.identifier).join(','),moved:touches.length>1};if(touches.length>1)setMovingState(true);},
+  onPanResponderGrant:e=>{pauseAnimation();const point=touch(e.nativeEvent);setPressedPhoto(!hitEvent(point)&&!current.current.reduced&&e.nativeEvent.touches.length===1?[...groupsRef.current].reverse().find(g=>hitPrint(g,point))?.records[0].id??null:null);const touches=[...e.nativeEvent.touches].sort((a,b)=>String(a.identifier).localeCompare(String(b.identifier))),points=touches.map(touch);gesture.current={base:current.current.p,latest:current.current.p,points,last:points,ids:touches.map(t=>t.identifier).join(','),moved:touches.length>1,lastMove:points.length===1?{point:points[0],time:performance.now()}:null,velocity:[0,0]};if(touches.length>1)setMovingState(true);},
   onPanResponderStart:e=>handlers.current.updateGesture(e.nativeEvent.touches),
   onPanResponderMove:e=>handlers.current.updateGesture(e.nativeEvent.touches),
   onPanResponderEnd:e=>{
@@ -540,7 +595,11 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   },
   onPanResponderRelease:e=>{
    const g=gesture.current;gesture.current=null;flushDrag();setPressedPhoto(null);
-   if(g?.moved){setMovingState(false);handlers.current.emitCenter();return;}
+   if(g?.moved){
+    const fresh=g.lastMove&&performance.now()-g.lastMove.time<90;
+    if(fresh&&handlers.current.fling(g.velocity[0],g.velocity[1]))return;
+    setMovingState(false);handlers.current.emitCenter();return;
+   }
    if(!g){setMovingState(false);return;}
    if(Platform.OS==='web')measurePosition();
    const tapped=touch(e.nativeEvent.changedTouches?.[0]??e.nativeEvent),event=hitEvent(tapped);
@@ -562,7 +621,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     current.current.onCoordinate(coordinate[1],coordinate[0]);return;
    }
    const area=regionAt(coordinate[1],coordinate[0],osmProvinces);
-   if(area){const island=homeAreaAt(coordinate[1],coordinate[0]);handlers.current.choose(island?.properties.level==='island'&&island.properties.parentCode===area.properties.code?island.properties.code:area.properties.code);}
+   if(area){handlers.current.triggerRipple(tapped);const island=homeAreaAt(coordinate[1],coordinate[0]);handlers.current.choose(island?.properties.level==='island'&&island.properties.parentCode===area.properties.code?island.properties.code:area.properties.code);}
    else setMovingState(false);
   },onPanResponderTerminate:()=>{gesture.current=null;flushDrag();setPressedPhoto(null);setMovingState(false);},
  }),[]);
@@ -647,16 +706,23 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   return ()=>{canvas.removeEventListener('wheel',wheel);document.removeEventListener('visibilitychange',suspend);cancel();cancelWheel.current=undefined;};
  },[]);
  const activeName=island?homeIslands.find(f=>f.properties.code===island)?.properties.name:selected==='other'?t('해외·지역 미배정'):selected?districts.find(d=>d.properties.code===selected)?.properties.name:province?regions.find(r=>r.properties.code===province)?.properties.name:t('대한민국');
+ useEffect(()=>{
+  if(reduced)return;
+  labelPopAnim.stopAnimation();
+  labelPopAnim.setValue(0);
+  Animated.timing(labelPopAnim,{toValue:1,duration:180,easing:Easing.out(Easing.cubic),useNativeDriver:!webMap}).start();
+ },[activeName,reduced]);
  const button=(label:string,action:()=>void,active=false,display=label)=><Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={action} style={{minWidth:48,minHeight:48,padding:10,borderRadius:10,justifyContent:'center',backgroundColor:active?c.primary:c.surface,borderWidth:1,borderColor:c.line}}><Text style={{color:active?c.onPrimary:c.ink,fontSize:13,textAlign:'center'}}>{display}</Text></Pressable>;
  const homeLabel=t('홈');
  const mapControls=useMemo(()=>{
   const reset=()=>handlers.current.country();
+  const labelStyle={flex:1,opacity:labelPopAnim.interpolate({inputRange:[0,1],outputRange:[0.62,1]}),transform:[{scale:labelPopAnim.interpolate({inputRange:[0,1],outputRange:[0.94,1]})}]};
   return <>
    <View style={{position:'absolute',bottom:3,left:4,right:66,alignItems:'flex-start',zIndex:1}}><MapAttribution/></View>
-   <View pointerEvents="box-none" style={{position:'absolute',zIndex:1,top:homeMap?68:10,left:10,right:66,flexDirection:'row',alignItems:'center',gap:8}}>{button(t('대한민국'),reset)}<Text testID="map-region-name" numberOfLines={2} style={{color:c.map.mapLabel,fontSize:13,flex:1}}>{activeName}</Text></View>
+   <View pointerEvents="box-none" style={{position:'absolute',zIndex:1,top:homeMap?68:10,left:10,right:66,flexDirection:'row',alignItems:'center',gap:8}}>{button(t('대한민국'),reset)}<Animated.View style={labelStyle}><Text testID="map-region-name" numberOfLines={2} style={{color:c.map.mapLabel,fontSize:13}}>{activeName}</Text></Animated.View></View>
    <View style={{position:'absolute',zIndex:1,right:10,bottom:10,gap:6}}>{button(t('지도 홈'),reset,false,homeLabel)}</View>
   </>;
- },[homeMap,activeName,c,homeLabel]);
+ },[homeMap,activeName,c,homeLabel,labelPopAnim]);
  const drawButton=useMemo(()=>homeMap&&onDraw?<MapDrawButton onPress={onDraw}/>:null,[homeMap,onDraw]);
  const restoreRegionScroll=()=>{if(!restored.current){restored.current=true;regionList.current?.scrollTo({y:live.current.regionOffset,animated:false});}};
  const regionItems=finder&&<>
@@ -691,6 +757,8 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
       <PhotoPrint id={record.id} count={g.records.length} source={covers[record.id]} color={color} thick={active||!!ownerColors?.[record.owner_id]} land={c.map.landDefault}/>
      </PinGroup>;
     })}{destinationPoint&&<PinGroup ref={destNodeRef as any} pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></PinGroup>}{eventPins.map(({group,x,y})=><PinGroup key={group.records[0].id} ref={((el:SVGGElement|null)=>{if(el)eventPinNodesRef.current.set(group.records[0].id,el);else eventPinNodesRef.current.delete(group.records[0].id);}) as any}><EventPin group={group} x={x} y={y} open={()=>pinEvents(group,eventMap)}/></PinGroup>)}</Svg>:<NativeMotionOverlay controller={nativeOverlayRef} size={size} baseRatio={ratio} baseTx={tx} baseTy={ty} showOutline={showOutline} geography={geography} eventOutlines={eventMap.outlines.filter(f=>intersects(f.bounds))} labels={labels} photoGroups={photoGroups} eventPins={eventPins} destinationPoint={destinationPoint?(destinationPoint as Point):null} destination={destination} covers={covers} ownerColors={ownerColors} selectedRecordId={selectedRecordId} summary={summary} pressedPhoto={pressedPhoto} reduced={reduced} c={c} onCoordinate={onCoordinate} fullScreen={fullScreen} entries={entries} p={p} lat={lat} lng={lng} onCenterChange={onCenterChange} eventMap={eventMap}/>}
+     {webMap?<div ref={vignetteRef} aria-hidden="true" style={{position:'absolute',inset:0,pointerEvents:'none',zIndex:2,opacity:0,background:'radial-gradient(circle at 50% 50%, rgba(15,23,42,0) 54%, rgba(15,23,42,0.16) 100%)',willChange:'opacity'}}/>:<Animated.View pointerEvents="none" style={{position:'absolute',inset:0,zIndex:2,borderWidth:20,borderColor:'rgba(15,23,42,0.28)',opacity:vignetteAnim}}/>}
+     {tapRipple&&<Animated.View key={tapRipple.key} pointerEvents="none" testID="map-tap-ripple" style={{position:'absolute',zIndex:2,left:tapRipple.x-28,top:tapRipple.y-28,width:56,height:56,borderRadius:28,borderWidth:2.5,borderColor:'#2563EB',backgroundColor:'rgba(59,130,246,0.14)',opacity:rippleAnim.interpolate({inputRange:[0,0.2,1],outputRange:[0.58,0.44,0]}),transform:[{scale:rippleAnim.interpolate({inputRange:[0,1],outputRange:[0.28,2.35]})}]}}/>}
      {onCenterChange&&<View pointerEvents="none" testID="map-center-pin" style={{position:'absolute',zIndex:2,left:size.width/2-11,top:size.height/2-11,width:22,height:22,borderRadius:11,backgroundColor:c.primary,borderWidth:3,borderColor:'#FFFFFF'}}/>}
 
    </View>
