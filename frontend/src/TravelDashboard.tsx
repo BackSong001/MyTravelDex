@@ -18,7 +18,7 @@ import {DASHBOARD_PHOTO_LIMIT,dashboardTileLayout,recentUploadPrints,recentUploa
 type Props={onVoice?:()=>void;onCreate:()=>void;onDraw:()=>void;onOpen:(record:any)=>void;owner?:string;records:any[];ready:boolean;error:string;refresh:number;onRetryRecords:()=>void;onJournal:()=>void;visited:string[];onStamps:()=>void;onMap:()=>void;onFeed:()=>void;onDrafts:()=>void;api:TravelApi};
 export default function TravelDashboard(p:Props){
  const {iconTheme}=usePreferences(),{width,fontScale}=useWindowDimensions();
- const wide=width>=900&&fontScale<1.5,stackedHint=fontScale>=1.35;
+ const stackedHint=fontScale>=1.35;
  const s=useSocialStyles(),c=useThemeColors();
  const [draftCount,setDraftCount]=useState<number|null>(null);
  const [countFailed,setCountFailed]=useState(false),[attempt,retryCount]=useState(0);
@@ -49,7 +49,7 @@ export default function TravelDashboard(p:Props){
  const recentRecords=useMemo(()=>p.owner?recentUploadRecords(p.records):recentUploadRecords(guestRecords),[p.owner,p.records,guestRecords]);
  const recent=usePrints(p.api,recentRecords,p.owner);
  const recentPrints=useMemo(()=>recentUploadPrints(recent.prints),[recent.prints]);
- const fallbackWidth=Math.max(180,(wide?Math.floor(width*0.44):width)-36);
+ const fallbackWidth=Math.max(180,Math.min(680,width)-36);
  const {columns,gap,tileSize}=dashboardTileLayout(gridWidth||fallbackWidth,fontScale);
  const photosLoading=!recentPrints.length&&(recent.loading||(p.owner?!p.ready&&!p.error:!guestReady&&!leadError));
  const showEmptyPhotos=!photosLoading&&!recentPrints.length&&!p.error&&!leadError&&!recent.error;
@@ -63,7 +63,7 @@ export default function TravelDashboard(p:Props){
    <JournalIcon name="next" size={16} color={c.muted}/>
   </Pressable>;
  }
- const heading=p.owner&&<Text accessibilityRole="header" style={{fontFamily:bookType,fontSize:wide?28:23,lineHeight:wide?36:30,color:c.ink,fontWeight:'700'}}>{identity?msg`${identity}의 여행`:t('나의 여행일기')}</Text>;
+ const heading=p.owner&&<Text accessibilityRole="header" style={{fontFamily:bookType,fontSize:23,lineHeight:30,color:c.ink,fontWeight:'700'}}>{identity?msg`${identity}의 여행`:t('나의 여행일기')}</Text>;
  const summaryActions=<View style={{gap:10}}>
   <Action primary label={t('새 여행 기록')} onPress={p.onCreate}/>
   {p.onVoice&&<Action label={t('실시간 음성 기록')} onPress={p.onVoice}/>}
@@ -109,25 +109,13 @@ export default function TravelDashboard(p:Props){
   {link(t('지도 펼치기'),'map',p.onMap)}
   {link(t('여행 피드'),'feed',p.onFeed)}
  </View>;
- return <View style={{gap:16}}>
-  {!wide&&heading}
+ return <View style={{width:'100%',maxWidth:680,alignSelf:'center',gap:16}}>
+  {heading}
   {!!p.error&&<Notice message={p.error} retry={p.onRetryRecords} retryLabel={t('목록 다시 불러오기')}/>}
   {!!leadError&&<Notice message={leadError} retry={()=>retryLead(n=>n+1)}/>}
-  {wide?<View style={{flexDirection:'row',alignItems:'flex-start',gap:36}}>
-   <View style={{flex:1.05,minWidth:0,gap:16}}>
-    <TravelMascot owner={p.owner} api={p.api}/>
-   </View>
-   <View style={{flex:1,minWidth:0,gap:18}}>
-    {heading}
-    {summaryActions}
-    {recentSection}
-    {directory}
-   </View>
-  </View>:<>
-   <TravelMascot owner={p.owner} api={p.api}/>
-   {summaryActions}
-   {recentSection}
-   {directory}
-  </>}
+  <TravelMascot owner={p.owner} api={p.api}/>
+  {summaryActions}
+  {recentSection}
+  {directory}
  </View>;
 }
