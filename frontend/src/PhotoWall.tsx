@@ -201,6 +201,7 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
  const [target,setTarget]=useState<Rect|null>(null),[animating,setAnimating]=useState(!!source&&!reduced);
  const direction=useRef(0),turn=useRef(new Animated.Value(1)).current;
  const motion=useRef<Animated.CompositeAnimation|null>(null);
+ const flipDuration=useRef(0);
  const [outgoing,setOutgoing]=useState<{id:string;delta:number}|null>(null);
  const heartScale=useRef(new Animated.Value(0)).current,heartOpacity=useRef(new Animated.Value(0)).current;
  const [heartVisible,setHeartVisible]=useState(false);
@@ -224,15 +225,20 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
   entry.stopAnimation();motion.current?.stop();heartMotion.current?.stop();
   if(tapTimer.current)clearTimeout(tapTimer.current);
  },[entry]);
+ useEffect(()=>{
+  const duration=flipDuration.current;
+  if(!duration||reduced){turn.setValue(1);return;}
+  flipDuration.current=0;
+  motion.current?.stop();
+  turn.setValue(0);
+  motion.current=Animated.timing(turn,{toValue:1,duration,easing:Easing.out(Easing.cubic),useNativeDriver:Platform.OS!=='web'});
+  motion.current.start(({finished})=>{if(finished)setOutgoing(null);});
+ },[position.photo,position.back,reduced,turn]);
  function reveal(next:PrintPosition,duration:number,peel?:{id:string;delta:number}){
   motion.current?.stop();
   if(peel&&!reduced)setOutgoing(peel);else setOutgoing(null);
+  flipDuration.current=reduced?0:duration;
   onChange(next);
-  if(!reduced){
-   turn.setValue(0);
-   motion.current=Animated.timing(turn,{toValue:1,duration,easing:Easing.out(Easing.cubic),useNativeDriver:true});
-   motion.current.start(({finished})=>{if(finished)setOutgoing(null);});
-  }
  }
  function move(delta:number){
   const next=family[index+delta];
@@ -253,12 +259,13 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
    setTimeout(()=>setHeartVisible(false),450);
    return;
   }
+  const useNative=Platform.OS!=='web';
   heartScale.setValue(0.45);heartOpacity.setValue(0.95);
   heartMotion.current=Animated.sequence([
-   Animated.spring(heartScale,{toValue:1.18,speed:26,bounciness:10,useNativeDriver:true}),
+   Animated.spring(heartScale,{toValue:1.18,speed:26,bounciness:10,useNativeDriver:useNative}),
    Animated.parallel([
-    Animated.timing(heartScale,{toValue:1,duration:180,useNativeDriver:true}),
-    Animated.timing(heartOpacity,{toValue:0,duration:280,useNativeDriver:true}),
+    Animated.timing(heartScale,{toValue:1,duration:180,useNativeDriver:useNative}),
+    Animated.timing(heartOpacity,{toValue:0,duration:280,useNativeDriver:useNative}),
    ]),
   ]);
   heartMotion.current.start(({finished})=>{if(finished)setHeartVisible(false);});
