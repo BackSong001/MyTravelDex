@@ -597,12 +597,43 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const activateEvent=(event:typeof eventPins[number])=>{
   if(event.mergedCountry){country();return;}
   stopAnimation();setFinder(false);
-  const first=event.group.records[0]?.event;
+  const records=event.group.records;
+  const first=records[0]?.event;
   const parent=first?(regionAt(first.venue.latitude,first.venue.longitude,osmProvinces)?.properties.code??first.benefit.provinceCode):undefined;
   if(homeMap&&parent&&(national||(province?parent!==province:mapZoom<streetZoom))){
    setSummary([]);
    choose(parent,[first.venue.longitude,first.venue.latitude]);
    return;
+  }
+  // 일반 사진 핀(clusterTarget)과 동일하게 2개 이상 묶인 이벤트 핀은 먼저 마커가 풀릴 만큼 확대한다.
+  if(homeMap&&tapZoomCount()<maxTapZooms&&records.length>=2){
+   const pts=records.map((r:any)=>[r.event.venue.longitude,r.event.venue.latitude] as Point);
+   if(pts.some(([x,y])=>x!==pts[0][0]||y!==pts[0][1])){
+    const pad=Math.min(50,size.width/4,size.height/4);
+    const fitted=geoMercator().fitExtent([[pad,pad],[size.width-pad,size.height-pad]],{type:'MultiPoint',coordinates:pts});
+    const constrained=Number.isFinite(fitted.scale())?constrain(fitted):null;
+    if(constrained){
+     const anchor=constrained(pts[0])!;
+     let spread=0;
+     for(const pt of pts){const [x,y]=constrained(pt)!;spread=Math.max(spread,Math.hypot(x-anchor[0],y-anchor[1]));}
+     const nextScale=spread>=47?constrained.scale()*Math.min(1,88/spread):0;
+     if(nextScale>p.scale()*1.01){
+      change({tapZoomCount:tapZoomCount()+1,detail:true,labelRevealed:true});
+      setSummary([]);
+      fly(constrained.scale(nextScale));
+      return;
+     }
+    }
+   }
+  }
+  // 일반 단일 사진 핀(photoToCenter)과 동일하게 세부 지도(streetZoom=12)까지 확대·중심 이동 후 상세 시트를 연다.
+  if(homeMap&&first){
+   const center:Point=[first.venue.longitude,first.venue.latitude];
+   const previousScale=current.current.p.scale(),scale=Math.max(previousScale,zoomToScale(streetZoom));
+   const count=parent===province?tapZoomCount():0;
+   change({province:parent??null,island:null,selected:null,recordOffset:0,
+    detail:true,fitScale:scale,labelRevealed:true,tapZoomCount:scale>previousScale?Math.min(maxTapZooms,count+1):count});
+   fly(geoMercator().center(center).scale(scale).translate([size.width/2,size.height/2]));
   }
   pinEvents(event.group,eventTouch.current.map);
  };
