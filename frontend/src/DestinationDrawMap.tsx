@@ -1,4 +1,4 @@
-import React,{memo,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Image,Platform,StyleSheet,View} from 'react-native';
 import Svg,{Circle,Path} from 'react-native-svg';
 import {geoMercator,type GeoProjection} from 'd3-geo';
@@ -8,11 +8,10 @@ import TileSurface from './TileSurface';
 import type {TileCamera} from './TileSurface.types';
 import {osmDrawFilters,osmMapStyle} from './osmMapStyle';
 import {createFlyTrajectory} from './mapCameraMotion';
-import {scaleToZoom,zoomToScale} from './tileCamera';
+import {atlasCamera,scaleToZoom,zoomToScale} from './tileCamera';
 import {districtSource,fitProjection,regionPath,regions} from './regions';
-import {districts as drawDistricts,drawProjection,type Destination} from './destinationDraw';
+import type {Destination} from './destinationDraw';
 import type {Attraction} from './rankAttractions';
-import {MAP_ATTRIBUTION} from './mapDataVersion';
 import {t} from './translate';
 
 type Point=[number,number];
@@ -21,28 +20,9 @@ export type DrawAttractionPin={place:Attraction;thumbnail?:string|null};
 const web=Platform.OS==='web';
 const SCAN_FILL='#F43F5E';
 const SCAN_STROKE='#E11D48';
-const WINNER_COLOR='#6D28D9';
 const WINNER_LIGHT='#7C3AED';
-const FALLBACK_LAND='#D5B6EB';
-
-function frame(bounds:number[],padding:number){
-  const [left,top,right,bottom]=bounds;
-  return [left-padding,top-padding,right-left+padding*2,bottom-top+padding*2];
-}
-const nationalFrame=frame([
-  Math.min(...drawDistricts.map(d=>d.frame[0])),
-  Math.min(...drawDistricts.map(d=>d.frame[1])),
-  Math.max(...drawDistricts.map(d=>d.frame[2])),
-  Math.max(...drawDistricts.map(d=>d.frame[3])),
-],10);
-
-const FallbackLand=memo(function FallbackLand(){
-  return <>{regions.map(region=>{
-    const {d,transform}=regionPath(region,drawProjection);
-    return <Path key={region.properties.code} d={d} transform={transform} fill={FALLBACK_LAND}
-      fillRule="evenodd" stroke="#FFFFFF" strokeWidth={0.55} vectorEffect="non-scaling-stroke"/>;
-  })}</>;
-});
+const MIN_ZOOM=5.5;
+const MAX_ZOOM=16.5;
 
 // GPU 가속 CSS 키프레임 (웹 전용, 1회만 주입)
 let cssInjected=false;
@@ -170,11 +150,11 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
   const [size,setSize]=useState({width:360,height:320});
   const [measured,setMeasured]=useState(false);
   const [tileFailed,setTileFailed]=useState(false);
-  const [tileReady,setTileReady]=useState(false);
   const [moving,setMoving]=useState(false);
   const [burstKey,setBurstKey]=useState(0);
   const [pullVignette,setPullVignette]=useState(0);
 
+  const hostRef=useRef<View>(null);
   const motionCamera=useRef<((camera:TileCamera,afterPaint:()=>void)=>void)|null>(null);
   const animFrame=useRef<number|null>(null);
   const animVersion=useRef(0);
@@ -195,6 +175,142 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
 
   const [projection,setProjection]=useState<GeoProjection>(()=>base);
   const liveProjection=useRef<GeoProjection>(base);
+
+  const constrain=useCallback((p:GeoProjection)=>{
+    const midpoint:Point=[size.width/2,size.height/2];
+    const center=p.invert!(midpoint);
+    if(!center||!center.every(Number.isFinite))return p;
+    const clampedZoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,scaleToZoom(p.scale())));
+    const bounded=atlasCamera(center as Point,zoomToScale(clampedZoom),size.width,size.height,false);
+    return geoMercator().center(bounded.center).scale(bounded.scale).translate(midpoint);
+  },[size.width,size.height]);
+
+  const stopFly=useCallback(()=>{
+    animVersion.current++;
+    if(animFrame.current!==null){cancelAnimationFrame(animFrame.current);animFrame.current=null;}
+    setMoving(false);
+    setPullVignette(0);
+  },[]);
+
+  const commitProjection=useCallback((next:GeoProjection)=>{
+    const constrained=constrain(next);
+    liveProjection.current=constrained;
+    setProjection(()=>constrained);
+  },[constrain]);
+
+  const zoomAround=useCallback((factor:number,anchor?:Point)=>{
+    if(running)return;
+    stopFly();
+    const cur=liveProjection.current;
+    const midpoint:Point=[size.width/2,size.height/2];
+    const pt=anchor??midpoint;
+    const geo=cur.invert!(pt);
+    const nextZoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,scaleToZoom(cur.scale()*factor)));
+    const next=geoMercator().center(cur.center()).scale(zoomToScale(nextZoom)).translate(cur.translate());
+    if(geo){
+      const at=next(geo);
+      if(at)next.translate([next.translate()[0]+pt[0]-at[0],next.translate()[1]+pt[1]-at[1]]);
+    }
+    commitProjection(next);
+  },[running,stopFly,size.width,size.height,commitProjection]);
+
+  // 웹 마우스 휠 확대·축소, 드래그 이동, 모바일 핀치 줌
+  useEffect(()=>{
+    if(!web)return;
+    const el=hostRef.current as unknown as HTMLElement|null;
+    if(!el||typeof el.addEventListener!=='function')return;
+    let dragging=false,lastX=0,lastY=0;
+    let pinchDist=0,pinchScale=0,pinchAnchor:Point|null=null;
+
+    const onWheel=(e:WheelEvent)=>{
+      if(running)return;
+      e.preventDefault();
+      const rect=el.getBoundingClientRect();
+      const factor=Math.exp(-e.deltaY*0.0022);
+      zoomAround(factor,[e.clientX-rect.left,e.clientY-rect.top]);
+    };
+    const onPointerDown=(e:PointerEvent)=>{
+      if(running||e.pointerType==='touch')return;
+      const target=e.target as HTMLElement|null;
+      if(target?.closest?.('[role="button"],button'))return;
+      dragging=true;lastX=e.clientX;lastY=e.clientY;
+      stopFly();
+      el.setPointerCapture?.(e.pointerId);
+    };
+    const onPointerMove=(e:PointerEvent)=>{
+      if(!dragging)return;
+      const dx=e.clientX-lastX,dy=e.clientY-lastY;
+      lastX=e.clientX;lastY=e.clientY;
+      const cur=liveProjection.current;
+      const tr=cur.translate();
+      commitProjection(geoMercator().center(cur.center()).scale(cur.scale()).translate([tr[0]+dx,tr[1]+dy]));
+    };
+    const onPointerUp=()=>{dragging=false;};
+
+    const touchDist=(t:TouchList)=>Math.hypot(t[1].clientX-t[0].clientX,t[1].clientY-t[0].clientY);
+    const onTouchStart=(e:TouchEvent)=>{
+      if(running)return;
+      const target=e.target as HTMLElement|null;
+      if(target?.closest?.('[role="button"],button'))return;
+      if(e.touches.length===1){
+        dragging=true;lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;
+        pinchDist=0;
+        stopFly();
+      }else if(e.touches.length>=2){
+        dragging=false;
+        stopFly();
+        pinchDist=touchDist(e.touches);
+        pinchScale=liveProjection.current.scale();
+        const rect=el.getBoundingClientRect();
+        pinchAnchor=[(e.touches[0].clientX+e.touches[1].clientX)/2-rect.left,(e.touches[0].clientY+e.touches[1].clientY)/2-rect.top];
+      }
+    };
+    const onTouchMove=(e:TouchEvent)=>{
+      if(running)return;
+      if(e.touches.length===1&&dragging){
+        e.preventDefault();
+        const dx=e.touches[0].clientX-lastX,dy=e.touches[0].clientY-lastY;
+        lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;
+        const cur=liveProjection.current;
+        const tr=cur.translate();
+        commitProjection(geoMercator().center(cur.center()).scale(cur.scale()).translate([tr[0]+dx,tr[1]+dy]));
+      }else if(e.touches.length>=2&&pinchDist>0&&pinchAnchor){
+        e.preventDefault();
+        const ratio=touchDist(e.touches)/pinchDist;
+        const cur=liveProjection.current;
+        const geo=cur.invert!(pinchAnchor);
+        const nextZoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,scaleToZoom(pinchScale*ratio)));
+        const next=geoMercator().center(cur.center()).scale(zoomToScale(nextZoom)).translate(cur.translate());
+        if(geo){
+          const at=next(geo);
+          if(at)next.translate([next.translate()[0]+pinchAnchor[0]-at[0],next.translate()[1]+pinchAnchor[1]-at[1]]);
+        }
+        commitProjection(next);
+      }
+    };
+    const onTouchEnd=(e:TouchEvent)=>{
+      if(e.touches.length===0){dragging=false;pinchDist=0;pinchAnchor=null;}
+    };
+
+    el.addEventListener('wheel',onWheel,{passive:false});
+    el.addEventListener('pointerdown',onPointerDown);
+    el.addEventListener('pointermove',onPointerMove);
+    el.addEventListener('pointerup',onPointerUp);
+    el.addEventListener('pointercancel',onPointerUp);
+    el.addEventListener('touchstart',onTouchStart,{passive:true});
+    el.addEventListener('touchmove',onTouchMove,{passive:false});
+    el.addEventListener('touchend',onTouchEnd);
+    return ()=>{
+      el.removeEventListener('wheel',onWheel);
+      el.removeEventListener('pointerdown',onPointerDown);
+      el.removeEventListener('pointermove',onPointerMove);
+      el.removeEventListener('pointerup',onPointerUp);
+      el.removeEventListener('pointercancel',onPointerUp);
+      el.removeEventListener('touchstart',onTouchStart);
+      el.removeEventListener('touchmove',onTouchMove);
+      el.removeEventListener('touchend',onTouchEnd);
+    };
+  },[running,zoomAround,stopFly,commitProjection]);
 
   // 컨테이너 크기 변경 시 현재 상태(전국 vs 당첨)에 맞춰 투영 동기화
   useLayoutEffect(()=>{
@@ -284,32 +400,23 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
     const ids=new Set(active.members.map(m=>m.id));
     return districtSource.filter(f=>ids.has(f.properties.code)).map(f=>({
       code:f.properties.code,
-      ...regionPath(f,base),
+      ...regionPath(f,projection),
     }));
-  },[running,active?.id,base]);
-  const scanPoint=useMemo(()=>running&&active?base([active.point[0],active.point[1]]):null,[running,active?.id,base]);
+  },[running,active?.id,projection]);
+  const scanPoint=useMemo(()=>running&&active?projection([active.point[0],active.point[1]]):null,[running,active?.id,projection]);
 
-  // 당첨 도착 후 중심 좌표(버스트 이펙트) 및 추천 명소 3곳 화면 좌표 계산
-  const winnerPoint=useMemo(()=>result&&!moving?targetProjection([result.point[0],result.point[1]]):null,[result?.id,moving,targetProjection]);
+  // 당첨 도착 후 중심 좌표(버스트 이펙트) 및 추천 명소 3곳 화면 좌표 계산 (확대·이동 시 실시간 추적)
+  const winnerPoint=useMemo(()=>result&&!moving?projection([result.point[0],result.point[1]]):null,[result?.id,moving,projection]);
   const attractionPins=useMemo(()=>{
     if(!result||moving||!attractions.length)return [];
     const projected=attractions.map((pin,index)=>{
-      const pt=targetProjection([pin.place.longitude,pin.place.latitude]);
+      const pt=projection([pin.place.longitude,pin.place.latitude]);
       return pt?{pin,x:pt[0],y:pt[1],index}:null;
     }).filter((v):v is {pin:DrawAttractionPin;x:number;y:number;index:number}=>!!v);
     return spreadPins(projected,size.width,size.height);
-  },[result?.id,moving,attractions,targetProjection,size.width,size.height]);
+  },[result?.id,moving,attractions,projection,size.width,size.height]);
 
-  // 기존 E2E(TC-DRAW-001, TC-DRAW-008) 및 WebGL 폴백용 viewBox 계산
-  const fallbackBox=useMemo(()=>{
-    if(!result)return nationalFrame;
-    const span=Math.max(result.frame[2]-result.frame[0],result.frame[3]-result.frame[1]);
-    return frame(result.frame,Math.max(span*.18,1));
-  },[result]);
-  const showFallback=!canLoadTiles||!tileReady||tileFailed;
-  const fallbackStroke=fallbackBox[3]*.005;
-
-  return <View style={s.root} onLayout={e=>{
+  return <View ref={hostRef} testID="draw-map" accessibilityLabel={t('대한민국 여행지 추첨 지도')} style={[s.root,web?({touchAction:'none',cursor:running?'default':'grab'} as any):undefined]} onLayout={e=>{
     const {width,height}=e.nativeEvent.layout;
     if(width>0&&height>0){
       setMeasured(true);
@@ -323,21 +430,11 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
       motionCamera={motionCamera}
       filters={drawFilters}
       labelsVisible={!!result&&!moving}
-      onReady={()=>setTileReady(true)}
-      onFailure={()=>{setTileFailed(true);setTileReady(false);}}
+      onFailure={()=>setTileFailed(true)}
     />}
 
-    {/* 폴백 SVG 및 기존 E2E 계약(draw-map, draw-highlight) 유지 레이어 */}
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill,{opacity:showFallback?1:0}]}>
-      <Svg testID="draw-map" width="100%" height="100%" viewBox={fallbackBox.join(' ')} accessibilityLabel={t('대한민국 여행지 추첨 지도')}>
-        <FallbackLand/>
-        {active&&<Path testID="draw-highlight" accessibilityLabel={active.label} d={active.path}
-          fill={result?WINNER_COLOR:FALLBACK_LAND} fillRule="evenodd" stroke={WINNER_COLOR} strokeWidth={fallbackStroke}/>}
-      </Svg>
-    </View>
-
     {/* 추첨 중 0ms 스캔 하이라이트 + 레이더 펄스 (실제 OSM WebGL 위에 픽셀 정합) */}
-    {!showFallback&&running&&!!scanShapes.length&&<View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    {running&&!!scanShapes.length&&<View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={size.width} height={size.height}>
         {scanShapes.map(shape=><Path key={shape.code} d={shape.d} transform={shape.transform}
           fill={SCAN_FILL} fillOpacity={0.34} stroke={SCAN_STROKE} strokeWidth={2.2} strokeLinejoin="round"/>)}
@@ -367,7 +464,7 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
     </View>}
 
     {/* 당첨 지역 확대 지도 위 추천 명소 3곳 썸네일 핀 */}
-    {!showFallback&&!moving&&result&&!!attractionPins.length&&<View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+    {!moving&&result&&!!attractionPins.length&&<View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {attractionPins.map(item=><AttractionThumbPin key={item.pin.place.id} pin={item.pin} index={item.index}
         x={item.x} y={item.y} reduced={reduced} onPress={()=>onSelectAttraction?.(item.pin.place)}/>)}
     </View>}
@@ -386,9 +483,20 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
       </View>
     </View>}
 
+    {/* 우하단 지도 확대/축소 버튼 */}
+    {!running&&<View style={s.zoomControls}>
+      <Pressable testID="draw-zoom-in" accessibilityRole="button" accessibilityLabel={t('지도 확대')} onPress={()=>zoomAround(1.6)} style={s.zoomBtn}>
+        <Text style={s.zoomBtnText}>+</Text>
+      </Pressable>
+      <View style={s.zoomDivider}/>
+      <Pressable testID="draw-zoom-out" accessibilityRole="button" accessibilityLabel={t('지도 축소')} onPress={()=>zoomAround(1/1.6)} style={s.zoomBtn}>
+        <Text style={s.zoomBtnText}>−</Text>
+      </Pressable>
+    </View>}
+
     {/* 좌하단 OSM 출처 표기 */}
     <View pointerEvents="none" style={s.attributionWrap}>
-      <Text style={s.attributionText}>{showFallback?MAP_ATTRIBUTION:'© OpenStreetMap'}</Text>
+      <Text style={s.attributionText}>© OpenStreetMap</Text>
     </View>
   </View>;
 }
@@ -415,6 +523,10 @@ const s=StyleSheet.create({
   pinTail:{width:0,height:0,borderLeftWidth:5,borderRightWidth:5,borderTopWidth:7,borderLeftColor:'transparent',borderRightColor:'transparent',borderTopColor:'#7C3AED',marginTop:-1},
   pinLabelPill:{marginTop:2,maxWidth:88,paddingHorizontal:6,paddingVertical:2,borderRadius:6,backgroundColor:'rgba(255,255,255,0.94)',borderWidth:1,borderColor:'rgba(109,40,217,0.22)'},
   pinLabelText:{color:'#1E1B4B',fontSize:10,fontWeight:'700',textAlign:'center'},
+  zoomControls:{position:'absolute',right:10,bottom:10,backgroundColor:'rgba(255,255,255,0.94)',borderRadius:10,borderWidth:1,borderColor:'rgba(15,23,42,0.12)',overflow:'hidden',shadowColor:'#0F172A',shadowOpacity:0.12,shadowRadius:6,shadowOffset:{width:0,height:2},zIndex:10},
+  zoomBtn:{width:34,height:34,alignItems:'center',justifyContent:'center'},
+  zoomBtnText:{color:'#1E293B',fontSize:18,fontWeight:'700',lineHeight:20},
+  zoomDivider:{height:1,backgroundColor:'rgba(15,23,42,0.1)'},
   attributionWrap:{position:'absolute',left:8,bottom:8,paddingHorizontal:6,paddingVertical:2,borderRadius:4,backgroundColor:'rgba(255,255,255,0.78)'},
   attributionText:{color:'#475569',fontSize:10},
 });

@@ -124,14 +124,6 @@ export default function DestinationDraw({owner,visited,stamps,failed,onRegion,on
       {visited&&result.members.length>1&&<Text style={{color:c.muted,fontSize:13}}>{t('하위 지역 방문 ·')} {visitedCount}/{result.members.length}</Text>}
       <Text style={{color:c.muted,fontSize:13}}>{provinceLabels[result.province].name} {t('스탬프 ·')} {stamps?(stamp?t('획득'):t('미획득 · 여행을 기록하고 모아 보세요.')):t('확인 전')}</Text>
     </View>
-    <View style={s.actionRow}>
-      <Pressable accessibilityRole="button" onPress={()=>onRegion(result)} style={[s.actionChip,{backgroundColor:c.warm,borderColor:c.line}]}>
-        <Text style={{color:c.ink,fontWeight:'600',fontSize:14}}>{t('지도에서 보기')}</Text>
-      </Pressable>
-      {onAlbum&&<Pressable accessibilityRole="button" onPress={()=>onAlbum(result.province)} style={[s.actionChip,{backgroundColor:c.warm,borderColor:c.line}]}>
-        <Text style={{color:c.ink,fontWeight:'600',fontSize:14}}>{t('지역 도감 보기')}</Text>
-      </Pressable>}
-    </View>
     <DestinationAttractions
       key={result.id}
       destination={result}
@@ -167,6 +159,4 @@ const s=StyleSheet.create({
   mapFrame:{borderRadius:16,overflow:'hidden',backgroundColor:'#AED9EC',borderWidth:1.5,shadowColor:'#1E1B4B',shadowOpacity:0.08,shadowRadius:12,shadowOffset:{width:0,height:4}},
   drawBtn:{paddingVertical:15,paddingHorizontal:18,borderRadius:14},
   resultCard:{padding:16,borderRadius:16,borderWidth:1,gap:10},
-  actionRow:{flexDirection:'row',flexWrap:'wrap',gap:10},
-  actionChip:{minHeight:42,paddingHorizontal:14,borderRadius:10,borderWidth:1,justifyContent:'center'},
 });
