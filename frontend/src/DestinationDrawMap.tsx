@@ -76,6 +76,40 @@ const SPARKLES=Array.from({length:14},(_,i)=>{
   };
 });
 
+// 44px 이내로 겹치는 핀(같은 건물·인접 명소)만 번호 순서(1→2→3) 그대로 가로로 나란히 펼쳐 가려짐과 순서 뒤바뀜을 방지한다.
+function layoutAttractionPins(items:{pin:DrawAttractionPin;x:number;y:number;index:number}[]){
+  const n=items.length;
+  const visited=new Array<boolean>(n).fill(false);
+  const result=items.map(item=>({...item}));
+  const threshold=44,gap=44;
+  for(let i=0;i<n;i++){
+    if(visited[i])continue;
+    const group:number[]=[i];
+    visited[i]=true;
+    for(let q=0;q<group.length;q++){
+      const cur=group[q];
+      for(let j=0;j<n;j++){
+        if(visited[j])continue;
+        if(Math.hypot(items[cur].x-items[j].x,items[cur].y-items[j].y)<threshold){
+          visited[j]=true;
+          group.push(j);
+        }
+      }
+    }
+    if(group.length>1){
+      group.sort((a,b)=>items[a].index-items[b].index);
+      const cx=group.reduce((sum,idx)=>sum+items[idx].x,0)/group.length;
+      const cy=group.reduce((sum,idx)=>sum+items[idx].y,0)/group.length;
+      const startX=cx-((group.length-1)*gap)/2;
+      group.forEach((idx,pos)=>{
+        result[idx].x=startX+pos*gap;
+        result[idx].y=cy;
+      });
+    }
+  }
+  return result;
+}
+
 function AttractionThumbPin({
   pin,index,x,y,reduced,onPress,
 }:{
@@ -377,10 +411,11 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
   const winnerPoint=useMemo(()=>result&&!moving?projection([result.point[0],result.point[1]]):null,[result?.id,moving,projection]);
   const attractionPins=useMemo(()=>{
     if(!result||moving||!attractions.length)return [];
-    return attractions.map((pin,index)=>{
+    const projected=attractions.map((pin,index)=>{
       const pt=projection([pin.place.longitude,pin.place.latitude]);
       return pt?{pin,x:pt[0],y:pt[1],index}:null;
     }).filter((v):v is {pin:DrawAttractionPin;x:number;y:number;index:number}=>!!v);
+    return layoutAttractionPins(projected);
   },[result?.id,moving,attractions,projection]);
 
   return <View ref={hostRef} testID="draw-map" accessibilityLabel={t('대한민국 여행지 추첨 지도')} style={[s.root,web?({touchAction:'none',cursor:running?'default':'grab'} as any):undefined]} onLayout={e=>{
