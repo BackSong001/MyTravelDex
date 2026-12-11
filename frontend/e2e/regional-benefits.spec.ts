@@ -100,7 +100,7 @@ for(const width of [320,390,1280]){
 }
 test('TC-BM-002 전국 티켓 한 번 선택, 시군구·기기 설정과 일시 보기',async({page},info)=>{
  await guest(page);let reads=0;page.on('request',r=>{if(r.url().endsWith('/benefits.json'))reads++;});
- await page.goto('/map');await mapReady(page);await expect(toggle(page)).toBeChecked();await expect(page.locator('[data-testid^="event-district-"]')).toHaveCount(new Set(published.map(e=>e.benefit.districtCode)).size);
+ await page.goto('/map');await mapReady(page);await expect(toggle(page)).toBeChecked();await expect(page.locator('[data-testid^="event-district-"]')).toHaveCount(0);
  const group=pins(page).filter({has:page.locator('text')}).first();await expect(group).toBeVisible();
  const canvas=page.getByTestId('svg-map-canvas'),g=await group.boundingBox();if(!g)throw Error('Missing group');
  const transform=await group.getAttribute('transform'),groupId=await group.getAttribute('id');

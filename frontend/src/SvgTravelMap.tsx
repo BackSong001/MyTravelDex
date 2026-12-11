@@ -57,7 +57,7 @@ const NativeMotionOverlay=React.memo(function NativeMotionOverlay({
  eventOutlines:readonly {code:string;d:string;transform?:string;strokeScale:number}[];
  labels:readonly {code:string;anchor:Point;x:number;y:number;fontSize:number;lines:readonly string[]}[];
  photoGroups:readonly {x:number;y:number;anchorX:number;anchorY:number;opacity:number;records:any[]}[];
- eventPins:readonly {group:any;x:number;y:number}[];
+ eventPins:readonly {group:any;x:number;y:number;badgeCount?:number;mergedCountry?:boolean}[];
  destinationPoint:Point|null;destination:{kind?:string;label?:string}|null;
  covers:Record<string,string>;ownerColors?:Record<string,string>;selectedRecordId?:string|null;summary:readonly string[];
  pressedPhoto:string|null;reduced:boolean;c:any;onCoordinate?:any;fullScreen?:boolean;entries:readonly any[];p:GeoProjection;
@@ -91,12 +91,11 @@ const NativeMotionOverlay=React.memo(function NativeMotionOverlay({
    const nx=motion?g.anchorX*dk+ddx+(g.x-g.anchorX):g.x;
    const ny=motion?g.anchorY*dk+ddy+(g.y-g.anchorY):g.y;
    return <G key={record.id} pointerEvents="none" opacity={g.opacity} testID={'map-photo-'+record.id} transform={`translate(${nx},${ny})${pressedPhoto===record.id&&!reduced?' scale(1.04)':''}`}>
-    {(g.anchorX!==g.x||g.anchorY!==g.y)&&<Line x1={g.anchorX-g.x} y1={g.anchorY-g.y} x2={0} y2={0} stroke={color} strokeWidth={2}/>}
     <PhotoPrint id={record.id} count={g.records.length} source={covers[record.id]} color={color} thick={active||!!ownerColors?.[record.owner_id]} land={c.map.landDefault}/>
    </G>;
   })}
   {destinationPoint&&<G pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'} transform={motion?`translate(${destinationPoint[0]*dk+ddx-destinationPoint[0]},${destinationPoint[1]*dk+ddy-destinationPoint[1]})`:undefined}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></G>}
-  {eventPins.map(({group,x,y})=><G key={group.records[0].id} transform={motion?`translate(${x*dk+ddx-x},${y*dk+ddy-y})`:undefined}><EventPin group={group} x={x} y={y} open={()=>pinEvents(group,eventMap)}/></G>)}
+  {eventPins.map(({group,x,y,badgeCount})=><G key={group.records[0].id} transform={motion?`translate(${x*dk+ddx-x},${y*dk+ddy-y})`:undefined}><EventPin group={group} x={x} y={y} badgeCount={badgeCount} open={()=>pinEvents(group,eventMap)}/></G>)}
  </Svg>;
 });
 function hitPrint(pin:{x:number;y:number},point:Point){return Math.abs(pin.x-point[0])<=27&&point[1]>=pin.y-52&&point[1]<=pin.y+3;}
@@ -242,10 +241,6 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const layoutX=layoutOrigin[0]-baseOrigin[0]*layoutRatio,layoutY=layoutOrigin[1]-baseOrigin[1]*layoutRatio;
  const mainEvents=!!(homeMap&&fullScreen&&onDraw);
  const eventMap=useEventMap(mainEvents&&measured,focus?.eventId,base,layoutRatio);
- const eventPins=useMemo(()=>eventMap.groups.map(group=>({group,x:group.x*ratio+tx,y:group.y*ratio+ty}))
-  .filter(pt=>moving?(pt.x>=-size.width*2&&pt.x<=size.width*3&&pt.y>=-size.height*2&&pt.y<=size.height*3):(pt.x>=-24&&pt.x<=size.width+24&&pt.y>=0&&pt.y<=size.height+44)),[eventMap.groups,ratio,tx,ty,size,moving]);
- const eventTouch=useRef({pins:eventPins,map:eventMap});eventTouch.current={pins:eventPins,map:eventMap};
- function hitEvent(point:Point){return eventTouch.current.pins.find(pin=>Math.abs(pin.x-point[0])<=24&&point[1]>=pin.y-43&&point[1]<=pin.y+4);}
  const geometryBounds=useMemo(()=>{return new Map((measured?[...regions,...(finder?districts:[])]:[]).map(f=>[f.properties.code,projectedBounds(f,base)]));},[base,finder,measured]);
  const intersects=(b:number[][]|undefined,padX=0,padY=0)=>!!b&&b[1][0]*ratio+tx>=-padX&&b[0][0]*ratio+tx<=size.width+padX&&b[1][1]*ratio+ty>=-padY&&b[0][1]*ratio+ty<=size.height+padY;
  const mountTiles=measured&&!failed;
@@ -276,6 +271,22 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   return point&&point[0]>=0&&point[1]>=0&&point[0]<=size.width&&point[1]<=size.height;
  });
  const countryRecords=useMemo(()=>eastAsiaOverview?latestRecords(entries):[],[eastAsiaOverview,entries]);
+ // 많이 줌아웃(eastAsiaOverview)하면 이벤트 사진도 전국 1개로 합쳐 일반 여행 사진 맨 앞에 표기한다.
+ const eventPins=useMemo(()=>{
+  if(eastAsiaOverview&&eventMap.on&&eventMap.groups.length){
+   const mergedRecords=eventMap.groups.flatMap(g=>g.records);
+   const centerPt=p(base.invert!([size.width/2,size.height/2])!)!;
+   if(centerPt){
+    return [{group:{...eventMap.groups[0],records:mergedRecords},x:centerPt[0],y:centerPt[1],badgeCount:mergedRecords.length+countryRecords.length,mergedCountry:true}];
+   }
+  }
+  return eventMap.groups.map(group=>({group,x:group.x*ratio+tx,y:group.y*ratio+ty,badgeCount:undefined as number|undefined,mergedCountry:false}))
+   .filter(pt=>moving?(pt.x>=-size.width*2&&pt.x<=size.width*3&&pt.y>=-size.height*2&&pt.y<=size.height*3):(pt.x>=-28&&pt.x<=size.width+28&&pt.y>=0&&pt.y<=size.height+54));
+ },[eastAsiaOverview,eventMap.on,eventMap.groups,countryRecords.length,p,base,ratio,tx,ty,size,moving]);
+ const eventTouch=useRef({pins:eventPins,map:eventMap});eventTouch.current={pins:eventPins,map:eventMap};
+ function hitEvent(point:Point){return eventTouch.current.pins.find(pin=>Math.abs(pin.x-point[0])<=27&&point[1]>=pin.y-52&&point[1]<=pin.y+3);}
+ // 이벤트 세부지역 범위(시군구 윤곽)는 전국 보기가 아닌 확대 상태에서만 표시한다.
+ const showEventOutlines=!national;
  const overviewGroups=useMemo(()=>{
   if((homeMap&&onPhotoOpen)||focusedPhoto||eastAsiaOverview||!layoutNational||onCoordinate||!fullScreen)return [];
   return [...homeMainlands,...homeIslands].flatMap(feature=>{
@@ -299,7 +310,8 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   if(!measured||onCoordinate||!fullScreen)return [];
   if(countryRecords.length){
    const [x,y]=layoutP(base.invert!([size.width/2,size.height/2])!)!;
-   return [{country:true,x,y,records:countryRecords}];
+   const hasMergedEvents=eastAsiaOverview&&eventMap.on&&eventMap.groups.length>0;
+   return [{country:true,x:hasMergedEvents?x-4:x,y:hasMergedEvents?y-3:y,records:countryRecords}];
   }
   const overview=overviewGroups.flatMap(({anchor,...group})=>{
    const point=layoutP(anchor as [number,number]);
@@ -608,7 +620,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    if(!g){setMovingState(false);return;}
    if(Platform.OS==='web')measurePosition();
    const tapped=touch(e.nativeEvent.changedTouches?.[0]??e.nativeEvent),event=hitEvent(tapped);
-   if(event){setMovingState(false);e.preventDefault();pinEvents(event.group,eventTouch.current.map);return;}
+   if(event){setMovingState(false);e.preventDefault();if(event.mergedCountry){handlers.current.country();return;}pinEvents(event.group,eventTouch.current.map);return;}
    const group=[...groupsRef.current].reverse().find(g=>hitPrint(g,tapped));if(group&&!current.current.onCoordinate){
     // touchend 뒤의 브라우저 합성 클릭이 방금 열린 요약의 버튼을 누르지 않게 한다.
     if(Platform.OS==='web'&&'type' in e.nativeEvent&&e.nativeEvent.type==='touchend')e.preventDefault();
@@ -748,7 +760,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     {webMap&&<svg ref={underlay} aria-hidden="true" data-testid={showOutline?'map-overview-cover':undefined} style={{position:'absolute',inset:0,pointerEvents:'none'}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`}>{geography}</svg>}
     {mountTiles&&tileStyle&&<TileBoundary onFailure={()=>setBackground('failed')}><TileSurface primary={homeMap&&!!fullScreen} style={tileStyle} filters={filters} labelsVisible={labelsVisible} camera={tileCamera} motionCamera={motionCamera} onWorldCoverage={covered=>{if(underlay.current)underlay.current.style.opacity=covered?'0':'1';setWorldCovered(covered);}} onReady={()=>{retryAttempt.current=0;setBackground('ready');}} onFailure={()=>setBackground('failed')}/></TileBoundary>}
     {webMap?<Svg style={{position:'relative',zIndex:1}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} accessible={false}>
-     {!!eventMap.outlines.length&&<PinGroup ref={eventOutlinesRef as any} pointerEvents="none" transform={`translate(${tx},${ty}) scale(${ratio})`}>{eventMap.outlines.filter(f=>intersects(f.bounds,moving?size.width*2:0,moving?size.height*2:0)).map(f=><Path key={f.code} testID={'event-district-'+f.code} d={f.d} transform={f.transform} fill="none" stroke={eventLine} strokeWidth={1.25} vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>)}</PinGroup>}
+     {showEventOutlines&&!!eventMap.outlines.length&&<PinGroup ref={eventOutlinesRef as any} pointerEvents="none" transform={`translate(${tx},${ty}) scale(${ratio})`}>{eventMap.outlines.filter(f=>intersects(f.bounds,moving?size.width*2:0,moving?size.height*2:0)).map(f=><Path key={f.code} testID={'event-district-'+f.code} d={f.d} transform={f.transform} fill="none" stroke={eventLine} strokeWidth={1.25} vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>)}</PinGroup>}
      <G pointerEvents="none" accessible={false}>{labels.map(label=><PinGroup key={label.code} ref={((el:SVGGElement|null)=>{if(el)labelNodesRef.current.set(label.code,el);else labelNodesRef.current.delete(label.code);}) as any}>
      {Math.hypot(label.x-label.anchor[0],label.y-label.anchor[1])>label.fontSize&&<Line x1={label.anchor[0]} y1={label.anchor[1]} x2={label.x} y2={label.y} stroke={c.muted} strokeWidth={.7} opacity={.5}/>}
      {[true,false].map(halo=><SvgText key={String(halo)} testID={halo?undefined:`map-label-${label.code}`} x={label.x} y={label.y-(label.lines.length-1)*(label.fontSize+2)/2+label.fontSize*.35} fontSize={label.fontSize} fontFamily="sans-serif" fontWeight="500" textAnchor="middle" fill={halo?'#FFFFFF':'#7D868B'} stroke={halo?'#FFFFFF':'none'} strokeWidth={halo?3:0} strokeLinejoin="round">{label.lines.map((line,i)=><TSpan key={i} x={label.x} dy={i?label.fontSize+2:0}>{line}</TSpan>)}</SvgText>)}
@@ -758,10 +770,9 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
      return <PinGroup key={record.id} ref={((el:SVGGElement|null)=>{if(el)pinNodesRef.current.set(record.id,el);else pinNodesRef.current.delete(record.id);}) as any} pointerEvents="none" opacity={g.opacity}
       {...(onPhotoOpen?{id:'map-pin-'+record.id,role:'button',tabIndex:0,'aria-label':(record.title||t('여행'))+' · '+g.records.length+' · '+(g.country?t('대한민국 전국 보기'):regionForPin(g)?t('지역 확대'):g.records.length===1?t('사진 보기'):t('사진 묶음')),onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();activatePhoto(g);}}} as any:{})} data-testid={'map-photo-'+record.id}
       transform={`translate(${g.x},${g.y})${pressedPhoto===record.id&&!reduced?' scale(1.04)':''}`}>
-      {(g.anchorX!==g.x||g.anchorY!==g.y)&&<Line x1={g.anchorX-g.x} y1={g.anchorY-g.y} x2={0} y2={0} stroke={color} strokeWidth={2}/>}
       <PhotoPrint id={record.id} count={g.records.length} source={covers[record.id]} color={color} thick={active||!!ownerColors?.[record.owner_id]} land={c.map.landDefault}/>
      </PinGroup>;
-    })}{destinationPoint&&<PinGroup ref={destNodeRef as any} pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></PinGroup>}{eventPins.map(({group,x,y})=><PinGroup key={group.records[0].id} ref={((el:SVGGElement|null)=>{if(el)eventPinNodesRef.current.set(group.records[0].id,el);else eventPinNodesRef.current.delete(group.records[0].id);}) as any}><EventPin group={group} x={x} y={y} open={()=>pinEvents(group,eventMap)}/></PinGroup>)}</Svg>:<NativeMotionOverlay controller={nativeOverlayRef} size={size} baseRatio={ratio} baseTx={tx} baseTy={ty} showOutline={showOutline} geography={geography} eventOutlines={eventMap.outlines.filter(f=>intersects(f.bounds,moving?size.width*2:0,moving?size.height*2:0))} labels={labels} photoGroups={photoGroups} eventPins={eventPins} destinationPoint={destinationPoint?(destinationPoint as Point):null} destination={destination} covers={covers} ownerColors={ownerColors} selectedRecordId={selectedRecordId} summary={summary} pressedPhoto={pressedPhoto} reduced={reduced} c={c} onCoordinate={onCoordinate} fullScreen={fullScreen} entries={entries} p={p} lat={lat} lng={lng} onCenterChange={onCenterChange} eventMap={eventMap}/>}
+    })}{destinationPoint&&<PinGroup ref={destNodeRef as any} pointerEvents="none" testID={destination?.kind==='device'?'map-current-location':'map-destination'}>{destination?.kind==='device'&&<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={15} fill="#3979D3" opacity={.22}/>}<Circle cx={destinationPoint[0]} cy={destinationPoint[1]} r={7} fill={destination?.kind==='device'?'#2563EB':c.primary} stroke="#FFFFFF" strokeWidth={2}/><SvgText x={destinationPoint[0]} y={destinationPoint[1]-14} textAnchor="middle" fill={c.ink} stroke={c.sheet} strokeWidth={.3} fontSize={16}>◎ {destination?.label}</SvgText></PinGroup>}{eventPins.map(({group,x,y,badgeCount,mergedCountry})=><PinGroup key={group.records[0].id} ref={((el:SVGGElement|null)=>{if(el)eventPinNodesRef.current.set(group.records[0].id,el);else eventPinNodesRef.current.delete(group.records[0].id);}) as any}><EventPin group={group} x={x} y={y} badgeCount={badgeCount} open={()=>{if(mergedCountry)country();else pinEvents(group,eventMap);}}/></PinGroup>)}</Svg>:<NativeMotionOverlay controller={nativeOverlayRef} size={size} baseRatio={ratio} baseTx={tx} baseTy={ty} showOutline={showOutline} geography={geography} eventOutlines={showEventOutlines?eventMap.outlines.filter(f=>intersects(f.bounds,moving?size.width*2:0,moving?size.height*2:0)):[]} labels={labels} photoGroups={photoGroups} eventPins={eventPins} destinationPoint={destinationPoint?(destinationPoint as Point):null} destination={destination} covers={covers} ownerColors={ownerColors} selectedRecordId={selectedRecordId} summary={summary} pressedPhoto={pressedPhoto} reduced={reduced} c={c} onCoordinate={onCoordinate} fullScreen={fullScreen} entries={entries} p={p} lat={lat} lng={lng} onCenterChange={onCenterChange} eventMap={eventMap}/>}
      {webMap?<div ref={vignetteRef} aria-hidden="true" style={{position:'absolute',inset:0,pointerEvents:'none',zIndex:2,opacity:0,background:'radial-gradient(circle at 50% 50%, rgba(15,23,42,0) 54%, rgba(15,23,42,0.16) 100%)',willChange:'opacity'}}/>:<Animated.View pointerEvents="none" style={{position:'absolute',inset:0,zIndex:2,borderWidth:20,borderColor:'rgba(15,23,42,0.28)',opacity:vignetteAnim}}/>}
      {tapRipple&&<Animated.View key={tapRipple.key} pointerEvents="none" testID="map-tap-ripple" style={{position:'absolute',zIndex:2,left:tapRipple.x-28,top:tapRipple.y-28,width:56,height:56,borderRadius:28,borderWidth:2.5,borderColor:'#2563EB',backgroundColor:'rgba(59,130,246,0.14)',opacity:rippleAnim.interpolate({inputRange:[0,0.2,1],outputRange:[0.58,0.44,0]}),transform:[{scale:rippleAnim.interpolate({inputRange:[0,1],outputRange:[0.28,2.35]})}]}}/>}
      {onCenterChange&&<View pointerEvents="none" testID="map-center-pin" style={{position:'absolute',zIndex:2,left:size.width/2-11,top:size.height/2-11,width:22,height:22,borderRadius:11,backgroundColor:c.primary,borderWidth:3,borderColor:'#FFFFFF'}}/>}

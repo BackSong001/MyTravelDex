@@ -1,6 +1,6 @@
 import React,{memo,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {FlatList,Platform,ScrollView,View,useWindowDimensions} from 'react-native';
-import {Circle,G,Path,Rect,Text as SvgText} from 'react-native-svg';
+import {G,Image as SvgImage,Path,Rect,Text as SvgText} from 'react-native-svg';
 import type {GeoProjection} from 'd3-geo';
 import {districts,projectedBounds,regionPath} from '../regions';
 import {clusterPhotos} from '../photoMap';
@@ -10,9 +10,9 @@ import {t} from '../translate';
 import TravelSheet from '../TravelSheet';
 import Pressable from '../Feedback';
 import Text from '../FontText';
-import {BenefitDetails,VenuePhoto,TicketIcon,ticketPath,eventInk,eventLabel,eventLine,useBenefitImpression,useBenefitVisibility} from './BenefitCard';
+import {BenefitDetails,VenuePhoto,TicketIcon,eventInk,eventLabel,eventLine,useBenefitImpression,useBenefitVisibility} from './BenefitCard';
 import {openVenues,type VenueEvent} from './catalog';
-import {useBenefits} from './useBenefits';
+import {benefitUrl,useBenefits} from './useBenefits';
 
 const web=Platform.OS==='web';
 const Pin=(web?'g':G) as typeof G;
@@ -47,11 +47,14 @@ export function useEventMap(enabled:boolean,requestedId:string|undefined,base:Ge
 }
 type EventMap=ReturnType<typeof useEventMap>;
 type Group=EventMap['groups'][number];
-const PinArt=memo(function PinArt({count}:{count:number}){
- return <><Circle r={3} fill={eventLine} stroke="white"/>
-  <Rect x={-20} y={-40} width={40} height={35} rx={12} fill={eventLine} stroke="white" strokeWidth={1.5}/>
-  <G transform="translate(0,-22) scale(.84)"><Path d={ticketPath} fill="none" stroke="white" strokeWidth={2}/><Path d="M4 -7V7" stroke="white" strokeDasharray="2 2" strokeWidth={1.5}/></G>
-  {count>1&&<><Circle cx={17} cy={-35} r={9.5} fill="#632B21" stroke="white" strokeWidth={1.5}/><SvgText x={17} y={-31} fill="white" fontSize={12} textAnchor="middle" fontWeight="bold">{count}</SvgText></>}
+const EVENT_BORDER='#DC2626';
+const PinArt=memo(function PinArt({count,source}:{count:number;source?:string}){
+ const badgeWidth=Math.max(20,String(count).length*8+9);
+ return <>
+  <Path d="M-5,-13 L0,0 L5,-13Z" fill={EVENT_BORDER}/>
+  <Rect x={-23} y={-49} width={46} height={38} rx={3} fill="#FFF" stroke={EVENT_BORDER} strokeWidth={2.5}/>
+  {source?<SvgImage href={{uri:source}} x={-20} y={-46} width={40} height={30} preserveAspectRatio="xMidYMid slice"/>:<Rect x={-20} y={-46} width={40} height={30} fill="#FEE2E2"/>}
+  {count>1&&<><Rect x={26-badgeWidth} y={-54} width={badgeWidth} height={19} rx={8} fill={EVENT_BORDER} stroke="#FFF" strokeWidth={1.4}/><SvgText x={26-badgeWidth/2} y={-40} textAnchor="middle" fill="#FFF" fontSize={12} fontWeight="700">{String(count)}</SvgText></>}
  </>;
 });
 export function eventPinName(group:Group){return group.records.length===1?t('이벤트')+' · '+group.records[0].event.venue.name:t('이벤트')+' · '+t('명소')+' '+group.records.length;}
@@ -60,9 +63,11 @@ export function pinEvents(group:Group,map:EventMap){
  if(web)document.getElementById(trigger)?.focus({preventScroll:true});
  map.open(group.records.map(p=>p.id),trigger);
 }
-export function EventPin({group,x,y,open}:{group:Group;x:number;y:number;open:()=>void}){
+export function EventPin({group,x,y,open,badgeCount}:{group:Group;x:number;y:number;open:()=>void;badgeCount?:number}){
  const id='event-pin-'+group.records[0].id,label=eventPinName(group);
- return <Pin transform={`translate(${x},${y})`} pointerEvents="none" {...(web?{id,'data-testid':id,role:'button',tabIndex:0,'aria-label':label,onClick:(e:React.MouseEvent)=>{if(e.detail===0){e.stopPropagation();open();}},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)open();}}} as any:{testID:id})}><PinArt count={group.records.length}/></Pin>;
+ const photo=group.records[0]?.event.venue.photo;
+ const source=photo?benefitUrl(photo):undefined;
+ return <Pin transform={`translate(${x},${y})`} pointerEvents="none" {...(web?{id,'data-testid':id,role:'button',tabIndex:0,'aria-label':label,onClick:(e:React.MouseEvent)=>{if(e.detail===0){e.stopPropagation();open();}},onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)open();}}} as any:{testID:id})}><PinArt count={badgeCount??group.records.length} source={source}/></Pin>;
 }
 function EventDetail({item,map,visible}:{item:VenueEvent;map:EventMap;visible:boolean}){
  const ref=useBenefitImpression(item,'map',map.seen,true,visible);
