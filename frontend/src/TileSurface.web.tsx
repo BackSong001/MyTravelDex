@@ -14,6 +14,7 @@ export default React.memo(function TileSurface(props:TileSurfaceProps){
  const activeStyle=useRef(props.style);
  const painted=useRef<TileCamera|null>(null),covered=useRef(false),worldReady=useRef(false);
  const selectedId=useRef('');
+ const appliedFilters=useRef<Record<string,string>>({});
  const coverage=(next:boolean)=>{
   if(next===covered.current)return;
   covered.current=next;live.current.onWorldCoverage?.(next);
@@ -59,8 +60,9 @@ export default React.memo(function TileSurface(props:TileSurfaceProps){
    };
    if(owner.motionCamera)owner.motionCamera.current=move;
    const decorate=()=>{
+    appliedFilters.current={};
     for(const l of live.current.style.layers)if(l.type==='symbol'&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',live.current.labelsVisible===false?'none':'visible');
-    for(const [id,f] of Object.entries(live.current.filters??{}))if(!SELECTED_LAYERS.has(id)&&instance.getLayer(id))instance.setFilter(id,f);
+    for(const [id,f] of Object.entries(live.current.filters??{}))if(!SELECTED_LAYERS.has(id)&&instance.getLayer(id)){instance.setFilter(id,f);appliedFilters.current[id]=JSON.stringify(f);}
     syncSelection(instance,selectedProvince(live.current.filters),true);
    };
    type TileId={x:number;y:number;z:number};
@@ -115,7 +117,7 @@ export default React.memo(function TileSurface(props:TileSurfaceProps){
     if(owner.motionCamera?.current===move)owner.motionCamera.current=null;
     cancelRetry?.();observer.disconnect();
     subscriptions.forEach(subscription=>subscription.unsubscribe());
-    map.current=null;painted.current=null;worldReady.current=false;selectedId.current='';coverage(false);
+    map.current=null;painted.current=null;worldReady.current=false;selectedId.current='';appliedFilters.current={};coverage(false);
     detachAtlas(atlas,owner,announced&&!failed);
    };
   }).catch(fail);
@@ -132,7 +134,13 @@ export default React.memo(function TileSurface(props:TileSurfaceProps){
  useEffect(()=>{const instance=map.current;if(instance)for(const l of props.style.layers)if(l.type==='symbol'&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',props.labelsVisible===false?'none':'visible');},[props.labelsVisible]);
  useLayoutEffect(()=>{
   const m=map.current;if(!m)return;
-  for(const [id,f] of Object.entries(props.filters??{}))if(!SELECTED_LAYERS.has(id)&&m.getLayer(id))m.setFilter(id,f);
+  for(const [id,f] of Object.entries(props.filters??{})){
+   if(SELECTED_LAYERS.has(id)||!m.getLayer(id))continue;
+   const key=JSON.stringify(f);
+   if(appliedFilters.current[id]===key)continue;
+   m.setFilter(id,f);
+   appliedFilters.current[id]=key;
+  }
   syncSelection(m,selectedProvince(props.filters));
  },[props.filters]);
  useLayoutEffect(()=>{

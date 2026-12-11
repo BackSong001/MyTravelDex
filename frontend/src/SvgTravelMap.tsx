@@ -245,11 +245,9 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const intersects=(b:number[][]|undefined,padX=0,padY=0)=>!!b&&b[1][0]*ratio+tx>=-padX&&b[0][0]*ratio+tx<=size.width+padX&&b[1][1]*ratio+ty>=-padY&&b[0][1]*ratio+ty<=size.height+padY;
  const mountTiles=measured&&!failed;
  const tileStyle=useMemo(()=>mountTiles?osmMapStyle(webMap):null,[mountTiles]);
- // 이벤트 세부지역 범위(시군구 윤곽)는 전국 보기가 아닌 확대 상태에서만 표시한다.
- // z >= 8에서는 지도와 동일한 고해상도 OSM 벡터 타일(event-district-line)이 그려지고, z < 8(또는 폴백)만 SVG로 보완한다.
- const showEventOutlines=!national;
- const eventDistrictCodes=useMemo(()=>showEventOutlines?eventMap.outlines.map(f=>f.code):[],[showEventOutlines,eventMap.outlines]);
- const showSvgEventOutlines=showEventOutlines&&(fallback||mapZoom<8);
+ // 이벤트 세부 시군구 테두리는 이벤트 ON일 때 필터를 미리 적용해 두고, MapLibre OSM 벡터 레이어(minzoom: 8, z=8.0~8.5 페이드)로만 그려 사라짐·어긋남을 원천 제거한다.
+ const eventDistrictCodes=useMemo(()=>eventMap.on?eventMap.outlines.map(f=>f.code):[],[eventMap.on,eventMap.outlines]);
+ const showSvgEventOutlines=fallback&&!national;
  const filters=useMemo(()=>osmFilters(province,eventDistrictCodes),[province,eventDistrictCodes]);
  const detailCodes=useRef(new Set<string>());
  const visibleDistricts=useMemo(()=>{
