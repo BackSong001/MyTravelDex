@@ -7,7 +7,7 @@ const LAYOUT_VISIBLE={visibility:'visible' as const};
 const LAYOUT_NONE={visibility:'none' as const};
 const PAPER='#F2EFE7';
 const SELECTED_FILL='#D1DBEA';
-const LINE_FILTERS=new Set(['selected-line','selected-detail-line']);
+const LINE_FILTERS=new Set(['selected-line','selected-detail-line','event-district-line']);
 
 function selectedProvince(filters?:TileSurfaceProps['filters']){
  const expr=filters?.['selected-fill']??filters?.['selected-line'];
