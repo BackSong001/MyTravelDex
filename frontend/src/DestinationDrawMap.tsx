@@ -99,9 +99,6 @@ function AttractionThumbPin({
         <View style={s.pinBadge}><Text style={s.pinBadgeText}>{index+1}</Text></View>
       </View>
       <View style={s.pinTail}/>
-      <View style={s.pinLabelPill}>
-        <Text numberOfLines={1} style={s.pinLabelText}>{pin.place.name}</Text>
-      </View>
     </Pressable>
   </View>;
 }
@@ -482,17 +479,15 @@ const s=StyleSheet.create({
   winnerPill:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:15,paddingVertical:7,borderRadius:999,backgroundColor:'rgba(109,40,217,0.92)',borderWidth:1.5,borderColor:'rgba(255,255,255,0.55)',shadowColor:'#4C1D95',shadowOpacity:0.28,shadowRadius:10,shadowOffset:{width:0,height:4}},
   winnerPillStar:{color:'#FDE68A',fontSize:13,fontWeight:'700'},
   winnerPillText:{color:'#FFFFFF',fontSize:14,fontWeight:'700'},
-  pinAnchor:{position:'absolute',transform:[{translateX:-24},{translateY:-46}]},
+  pinAnchor:{position:'absolute',transform:[{translateX:-20},{translateY:-38}]},
   pinWrap:{alignItems:'center'},
-  pinFrame:{width:48,height:40,borderRadius:7,backgroundColor:'#FFFFFF',borderWidth:2.2,borderColor:'#7C3AED',overflow:'hidden',shadowColor:'#1E1B4B',shadowOpacity:0.28,shadowRadius:6,shadowOffset:{width:0,height:3},elevation:4},
+  pinFrame:{width:40,height:32,borderRadius:6,backgroundColor:'#FFFFFF',borderWidth:2,borderColor:'#7C3AED',overflow:'hidden',shadowColor:'#1E1B4B',shadowOpacity:0.26,shadowRadius:5,shadowOffset:{width:0,height:2},elevation:4},
   pinImage:{width:'100%',height:'100%'},
   pinFallback:{flex:1,backgroundColor:'#EDE9FE',alignItems:'center',justifyContent:'center'},
-  pinFallbackNum:{color:'#6D28D9',fontSize:15,fontWeight:'800'},
-  pinBadge:{position:'absolute',top:2,left:2,minWidth:16,height:16,borderRadius:8,backgroundColor:'#7C3AED',alignItems:'center',justifyContent:'center',paddingHorizontal:3},
-  pinBadgeText:{color:'#FFFFFF',fontSize:10,fontWeight:'800'},
-  pinTail:{width:0,height:0,borderLeftWidth:5,borderRightWidth:5,borderTopWidth:7,borderLeftColor:'transparent',borderRightColor:'transparent',borderTopColor:'#7C3AED',marginTop:-1},
-  pinLabelPill:{position:'absolute',top:47,maxWidth:92,paddingHorizontal:6,paddingVertical:2,borderRadius:6,backgroundColor:'rgba(255,255,255,0.94)',borderWidth:1,borderColor:'rgba(109,40,217,0.22)'},
-  pinLabelText:{color:'#1E1B4B',fontSize:10,fontWeight:'700',textAlign:'center'},
+  pinFallbackNum:{color:'#6D28D9',fontSize:13,fontWeight:'800'},
+  pinBadge:{position:'absolute',top:1.5,left:1.5,minWidth:15,height:15,borderRadius:7.5,backgroundColor:'#7C3AED',alignItems:'center',justifyContent:'center',paddingHorizontal:2.5},
+  pinBadgeText:{color:'#FFFFFF',fontSize:9.5,fontWeight:'800'},
+  pinTail:{width:0,height:0,borderLeftWidth:4.5,borderRightWidth:4.5,borderTopWidth:6,borderLeftColor:'transparent',borderRightColor:'transparent',borderTopColor:'#7C3AED',marginTop:-1},
   zoomControls:{position:'absolute',right:10,bottom:10,backgroundColor:'rgba(255,255,255,0.94)',borderRadius:10,borderWidth:1,borderColor:'rgba(15,23,42,0.12)',overflow:'hidden',shadowColor:'#0F172A',shadowOpacity:0.12,shadowRadius:6,shadowOffset:{width:0,height:2},zIndex:10},
   zoomBtn:{width:34,height:34,alignItems:'center',justifyContent:'center'},
   zoomBtnText:{color:'#1E293B',fontSize:18,fontWeight:'700',lineHeight:20},
