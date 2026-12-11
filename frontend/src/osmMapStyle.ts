@@ -104,8 +104,8 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
         paint:{'line-color':'#ABA9A7','line-width':1.4,'line-dasharray':[3,2]}},
       {id:'province-boundaries', ...high, 'source-layer':'province', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':border,'line-width':.85}},
       {id:'district-boundaries', ...high, minzoom:8, 'source-layer':'district-line', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#AAB5B4','line-width':.9,'line-opacity':detailLineFade as any}},
-      // 이벤트 세부 시군구 테두리는 2차 클릭(세부 확대) 구간인 z=10.5~11.2에서 자연스럽게 나타나고 해안선·경계가 픽셀 단위로 일치하게 한다.
-      {id:'event-district-line', ...high, minzoom:neighborhoodZoom, 'source-layer':'district', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#963D2D','line-width':1.8,'line-opacity':['interpolate',['linear'],['zoom'],10.5,0,11.2,1] as any}},
+      // 이벤트 세부 시군구 테두리는 1차 클릭(시·도 이동, z>=8) 시 지도와 동일한 고해상도 OSM district 벡터 타일로 z=8.0~8.25에서 자연스럽게 나타나고 해안선·경계가 픽셀 단위로 일치하게 한다.
+      {id:'event-district-line', ...high, minzoom:detailZoom, 'source-layer':'district', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#963D2D','line-width':1.8,'line-opacity':['interpolate',['linear'],['zoom'],detailZoom,0,detailZoom+.25,1] as any}},
       {id:'selected-detail-line', ...high, 'source-layer':'province', ...(webState?{}:{filter:off}), type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:webState?{'line-color':'#2563EB','line-width':2,'line-opacity':selectedOpacity(1)}:{'line-color':'#2563EB','line-width':2}},
       {...name('major-places','detail',10),filter:['==','kind','place']},
       name('district-names','district-labels',9),
