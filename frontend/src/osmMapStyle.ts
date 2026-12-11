@@ -39,6 +39,20 @@ export function osmFilters(selection: string | null, eventDistricts: readonly st
   };
 }
 
+export function osmDrawFilters(winnerCodes: readonly string[] = []): Record<string, FilterSpecification> {
+  const winnerFilter: FilterSpecification = winnerCodes.length
+    ? (['in', 'code', ...winnerCodes] as FilterSpecification)
+    : ['==', 'code', ''];
+  return {
+    'draw-winner-fill-overview': winnerFilter,
+    'draw-winner-fill-detail': winnerFilter,
+    'draw-winner-halo-overview': winnerFilter,
+    'draw-winner-halo-detail': winnerFilter,
+    'draw-winner-line-overview': winnerFilter,
+    'draw-winner-line-detail': winnerFilter,
+  };
+}
+
 export function osmMapStyle(transparentOcean=false): StyleSpecification {
   const high = {source: 'regions', minzoom: detailZoom};
   const detailLineFade = ['interpolate', ['linear'], ['zoom'], detailZoom + 0.2, 0, detailZoom + 1, 1] as const;
@@ -114,6 +128,13 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       // 1차 클릭(시·도 이동, z=7.4~10.3) 구간은 regions 타일에 district 레이어가 없어 로컬 시군구 GeoJSON으로 먼저 표시하고, z=10.0~10.3에서 고해상도 OSM district 타일로 끊김 없이 교차 페이드한다.
       {id:'event-district-overview', source:'districts', minzoom:7.2, filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#963D2D','line-width':1.8,'line-opacity':['interpolate',['linear'],['zoom'],7.4,0,7.8,1,9.9,1,10.3,0] as any}},
       {id:'event-district-line', ...high, minzoom:neighborhoodZoom, 'source-layer':'district', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#963D2D','line-width':1.8,'line-opacity':['interpolate',['linear'],['zoom'],neighborhoodZoom,0,neighborhoodZoom+.3,1] as any}},
+      // 어디로가봥(랜덤 여행지 추첨) 당첨 시군구 하이라이트 레이어 (기본 off, 메인 지도 렌더 비용 0).
+      {id:'draw-winner-fill-overview', source:'districts', filter:off, type:'fill', paint:{'fill-color':'#7C3AED','fill-opacity':['interpolate',['linear'],['zoom'],9.9,.22,10.3,0] as any}},
+      {id:'draw-winner-fill-detail', ...high, minzoom:neighborhoodZoom, 'source-layer':'district', filter:off, type:'fill', paint:{'fill-color':'#7C3AED','fill-opacity':['interpolate',['linear'],['zoom'],neighborhoodZoom,0,neighborhoodZoom+.3,.22] as any}},
+      {id:'draw-winner-halo-overview', source:'districts', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#A78BFA','line-width':7,'line-opacity':['interpolate',['linear'],['zoom'],9.9,.38,10.3,0] as any}},
+      {id:'draw-winner-halo-detail', ...high, minzoom:neighborhoodZoom, 'source-layer':'district', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#A78BFA','line-width':7,'line-opacity':['interpolate',['linear'],['zoom'],neighborhoodZoom,0,neighborhoodZoom+.3,.38] as any}},
+      {id:'draw-winner-line-overview', source:'districts', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#6D28D9','line-width':2.5,'line-opacity':['interpolate',['linear'],['zoom'],9.9,1,10.3,0] as any}},
+      {id:'draw-winner-line-detail', ...high, minzoom:neighborhoodZoom, 'source-layer':'district', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#6D28D9','line-width':2.5,'line-opacity':['interpolate',['linear'],['zoom'],neighborhoodZoom,0,neighborhoodZoom+.3,1] as any}},
       {id:'selected-detail-line', ...high, 'source-layer':'province', ...(webState?{}:{filter:off}), type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:webState?{'line-color':'#2563EB','line-width':2,'line-opacity':selectedOpacity(1)}:{'line-color':'#2563EB','line-width':2}},
       {...name('major-places','detail',10),filter:['==','kind','place']},
       name('district-names','district-labels',9),

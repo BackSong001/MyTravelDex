@@ -7,7 +7,8 @@ const LAYOUT_VISIBLE={visibility:'visible' as const};
 const LAYOUT_NONE={visibility:'none' as const};
 const PAPER='#F2EFE7';
 const SELECTED_FILL='#D1DBEA';
-const LINE_FILTERS=new Set(['selected-line','selected-detail-line','event-district-overview','event-district-line']);
+const FILL_FILTERS=new Set(['draw-winner-fill-overview','draw-winner-fill-detail']);
+const LINE_FILTERS=new Set(['selected-line','selected-detail-line','event-district-overview','event-district-line','draw-winner-halo-overview','draw-winner-halo-detail','draw-winner-line-overview','draw-winner-line-detail']);
 
 function selectedProvince(filters?:TileSurfaceProps['filters']){
  const expr=filters?.['selected-fill']??filters?.['selected-line'];
@@ -29,6 +30,7 @@ const TileLayers=React.memo(function TileLayers({
  return <>
   <Layer id="province-overview" type="fill" paint={landPaint}/>
   <Layer id="domestic-land" type="fill" paint={landPaint}/>
+  {Object.entries(filters??{}).filter(([id])=>FILL_FILTERS.has(id)).map(([id,filter])=><Layer key={id} id={id} type="fill" filter={filter}/>)}
   {Object.entries(filters??{}).filter(([id])=>LINE_FILTERS.has(id)).map(([id,filter])=><Layer key={id} id={id} type="line" filter={filter}/>)}
   {symbolIds.map(id=><Layer key={id} id={id} type="symbol" layout={layout}/>)}
  </>;
