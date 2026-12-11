@@ -28,7 +28,7 @@ const stepScreens=[
 ] as const;
 
 // step-2.jpg (390x780) 안의 실제 글쓰기(+) 버튼 비율 좌표
-const WRITE_BTN={left:276/390,top:720/780,width:50/390,height:50/780};
+const WRITE_BTN={left:330/390,top:552/780,width:50/390,height:50/780};
 
 type Anchor={measureInWindow:(callback:(x:number,y:number,w:number,h:number)=>void)=>void};
 export type GuideAnchors=Partial<Record<JournalTab|'write',Anchor|null>>;

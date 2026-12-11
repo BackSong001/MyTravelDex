@@ -136,10 +136,10 @@ export default function PhotoMapView({api,onReset,...props}:TravelMapProps&{api:
    reset();
    setPointFocus({latitude:place.latitude,longitude:place.longitude,label:place.name||place.place_name,kind:'place'});
   }}/>}
-  <View style={{position:'absolute',zIndex:2,right:10,bottom:112,width:48,height:48,alignItems:'center',justifyContent:'center',borderRadius:24,backgroundColor:c.surface,borderWidth:1,borderColor:c.line}}>
+  <View style={{position:'absolute',zIndex:2,right:10,bottom:66,width:48,height:48,alignItems:'center',justifyContent:'center',borderRadius:24,backgroundColor:c.surface,borderWidth:1,borderColor:c.line}}>
    <IconAction icon="locate" label={t('내 위치')} disabled={locating} onPress={locate}/>
   </View>
-  {!!locationError&&<View style={{position:'absolute',zIndex:2,left:12,bottom:110,maxWidth:'72%',backgroundColor:c.surface,borderRadius:12,padding:10}}>
+  {!!locationError&&<View style={{position:'absolute',zIndex:2,left:12,bottom:84,maxWidth:'72%',backgroundColor:c.surface,borderRadius:12,padding:10}}>
    <Text accessibilityRole="alert">{locationError}</Text>
    <Action label={t('닫기')} onPress={()=>setLocationError('')}/>
   </View>}

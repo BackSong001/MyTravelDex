@@ -20,7 +20,7 @@ export function DestinationIcon(){
 
 export function MapDrawButton({onPress}:{onPress:()=>void}){
  const c=useThemeColors();
- return <Pressable accessibilityRole="button" accessibilityLabel={t("여행지 랜덤 뽑기")} onPress={onPress} style={{alignSelf:'flex-end',width:48,height:48,borderRadius:16,alignItems:'center',justifyContent:'center',backgroundColor:c.warm,borderWidth:1,borderColor:c.line}}><DestinationIcon/></Pressable>;
+ return <Pressable accessibilityRole="button" accessibilityLabel={t("여행지 랜덤 뽑기")} onPress={onPress} style={{width:48,height:48,borderRadius:24,alignItems:'center',justifyContent:'center',backgroundColor:c.surface,borderWidth:1,borderColor:c.line}}><DestinationIcon/></Pressable>;
 }
 
 export function AddPhotoIcon({size=34}:{size?:number}){

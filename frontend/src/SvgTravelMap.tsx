@@ -4,7 +4,7 @@ import {Animated,Easing,View,ScrollView,PanResponder,Platform,useWindowDimension
 import Svg,{Path,G,Circle,Line,Rect,Image as SvgImage,Text as SvgText,TSpan} from 'react-native-svg';
 import {geoMercator,type GeoProjection} from 'd3-geo';
 import Text from './FontText';
-import {MapDrawButton} from './Journal';
+import {JournalIcon,MapDrawButton} from './Journal';
 import {EventPin,MapBenefits,eventPinName,pinEvents,useEventMap} from './benefits/MapBenefits';
 import {eventLine} from './benefits/BenefitCard';
 import Pressable,{useReducedMotion} from './Feedback';
@@ -777,16 +777,19 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   Animated.timing(labelPopAnim,{toValue:1,duration:180,easing:Easing.out(Easing.cubic),useNativeDriver:!webMap}).start();
  },[activeName,reduced]);
  const button=(label:string,action:()=>void,active=false,display=label)=><Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={action} style={{minWidth:48,minHeight:48,padding:10,borderRadius:10,justifyContent:'center',backgroundColor:active?c.primary:c.surface,borderWidth:1,borderColor:c.line}}><Text style={{color:active?c.onPrimary:c.ink,fontSize:13,textAlign:'center'}}>{display}</Text></Pressable>;
- const homeLabel=t('홈');
  const mapControls=useMemo(()=>{
   const reset=()=>handlers.current.country();
   const labelStyle={flex:1,opacity:labelPopAnim.interpolate({inputRange:[0,1],outputRange:[0.62,1]}),transform:[{scale:labelPopAnim.interpolate({inputRange:[0,1],outputRange:[0.94,1]})}]};
   return <>
    <View style={{position:'absolute',bottom:3,left:4,right:66,alignItems:'flex-start',zIndex:1}}><MapAttribution/></View>
    <View pointerEvents="box-none" style={{position:'absolute',zIndex:1,top:homeMap?68:10,left:10,right:66,flexDirection:'row',alignItems:'center',gap:8}}>{button(t('대한민국'),reset)}<Animated.View style={labelStyle}><Text testID="map-region-name" numberOfLines={2} style={{color:c.map.mapLabel,fontSize:13}}>{activeName}</Text></Animated.View></View>
-   <View style={{position:'absolute',zIndex:1,right:10,bottom:10,gap:6}}>{button(t('지도 홈'),reset,false,homeLabel)}</View>
+   <View style={{position:'absolute',zIndex:2,right:10,bottom:10}}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('지도 홈')} onPress={reset} style={{width:48,height:48,borderRadius:24,alignItems:'center',justifyContent:'center',backgroundColor:c.surface,borderWidth:1,borderColor:c.line}}>
+     <JournalIcon name="home" size={22} color={c.ink}/>
+    </Pressable>
+   </View>
   </>;
- },[homeMap,activeName,c,homeLabel,labelPopAnim]);
+ },[homeMap,activeName,c,labelPopAnim]);
  const drawButton=useMemo(()=>homeMap&&onDraw?<MapDrawButton onPress={onDraw}/>:null,[homeMap,onDraw]);
  const restoreRegionScroll=()=>{if(!restored.current){restored.current=true;regionList.current?.scrollTo({y:live.current.regionOffset,animated:false});}};
  const regionItems=finder&&<>
@@ -801,7 +804,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
      <View style={{minHeight:50,paddingHorizontal:6}}>{onRegion&&<Pressable accessibilityRole="button" accessibilityLabel={t("선택한 지역 도감에서 보기")} disabled={!province&&selected!=='other'} onPress={()=>{setFinder(false);if(selected==='other')onRegion('',t('해외·지역 미배정'),'other');else if(province)onRegion(legacyCodes[province],activeName??'',selected??undefined);}}><Text style={{color:province?c.ink:c.muted}}>{t("선택한 지역 도감에서 보기")}</Text></Pressable>}</View>
     </>}
  </>;
- return <View testID="svg-travel-map" style={{flex:fullScreen?1:undefined,height:fullScreen?undefined:320,minHeight:0,backgroundColor:c.surface,borderRadius:16,overflow:'hidden'}}>
+ return <View testID="svg-travel-map" style={{flex:fullScreen?1:undefined,height:fullScreen?undefined:320,minHeight:0,backgroundColor:c.surface,borderRadius:fullScreen?0:16,overflow:'hidden'}}>
   <View style={{flex:1,minHeight:0,flexDirection:'column'}}>
    <View ref={host} nativeID={homeMap?'travel-photo-map-canvas':undefined} testID="svg-map-canvas" accessible accessibilityRole={Platform.OS!=='web'?'button':undefined} accessibilityLabel={msg`지도 지역 및 사진 목록${Platform.OS==='web'?t('. Enter 또는 Space 키로 열기'):''}`} accessibilityKeyShortcuts={Platform.OS==='web'?'Enter Space':undefined} accessibilityHint={t("활성화하거나 Enter 또는 Space 키로 지도 도구 열기")} accessibilityActions={[{name:'activate',label:'지도 도구 열기'}]} onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='activate')setFinder(true);}} {...responder.panHandlers} onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width&&height){setMeasured(true);setSize(previous=>previous.width===width&&previous.height===height?previous:{width,height});}measurePosition();}} onTouchStart={measurePosition} {...(Platform.OS==='web'?{role:'application',tabIndex:0,onClick:(e:any)=>{if(e.detail===0){e.preventDefault();e.stopPropagation();setFinder(true);}},onKeyDown:(e:any)=>{if(['+','=','-'].includes(e.key)){e.preventDefault();zoom(e.key==='-'?1/1.5:1.5);return;}if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)setFinder(true);}},onPointerDown:measurePosition} as any:{})} style={{flex:1,minHeight:120,height:fullScreen?undefined:260,backgroundColor:'#AED9EC',...(Platform.OS==='web'?{touchAction:'none',userSelect:'none'} as any:{})}}>
     {webMap&&<svg ref={underlay} aria-hidden="true" data-testid={showOutline?'map-overview-cover':undefined} style={{position:'absolute',inset:0,pointerEvents:'none'}} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`}>{geography}</svg>}
@@ -826,14 +829,12 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
 
    </View>
     {mapControls}
+    {drawButton&&<View style={{position:'absolute',zIndex:2,right:10,bottom:122}}>{drawButton}</View>}
     {mainEvents&&<View pointerEvents="box-none" style={{position:'absolute',left:10,bottom:34,maxWidth:'78%',flexDirection:'row',alignItems:'center',gap:6}}><MapBenefits map={eventMap}/></View>}
     {finder&&<TravelSheet rail={homeMap&&!!onPhotoOpen} title={t('지역 찾기')} onClose={()=>setFinder(false)} maxWidth={520} height={viewport.height*.75}>
      <ScrollView ref={regionList} testID="map-region-options" keyboardShouldPersistTaps="handled" onContentSizeChange={restoreRegionScroll} scrollEventThrottle={16} onScroll={e=>{if(finderOpen.current)remember({regionOffset:e.nativeEvent.contentOffset.y});}}>{panel}</ScrollView>
     </TravelSheet>}
   </View>
-  {drawButton&&<View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end'}}>
-   <View style={{flex:1}}/>{drawButton}
-  </View>}
   {!!summary.length&&<PhotoSummarySheet expanded={view.summaryExpanded??false} offset={view.summaryOffset??0} onExpanded={value=>change({summaryExpanded:value})} onScroll={value=>remember({summaryOffset:value})} ids={summary} records={entries} covers={covers} authors={authors} onClose={()=>setSummary([])} onSelect={record=>{if(onPhotoOpen)onPhotoOpen(record);else onSelect?.(record);}} onFit={()=>{const chosen=entries.filter(r=>summary.includes(r.id));fitPhotos(chosen);setSummary([]);}}/>}
 
  </View>;
