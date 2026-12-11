@@ -1,6 +1,7 @@
 import type {FilterSpecification, LayerSpecification, StyleSpecification} from 'maplibre-gl';
 import type {FeatureCollection} from 'geojson';
 import {worldLand,osmProvinces} from './osmAtlas';
+import {districts} from './regionOutlines';
 import version from './data/maps/osm-version.json';
 import neighborhoodVersion from './data/maps/osm-neighborhood-version.json';
 import {boundaryTileRoot} from './boundaryTileRoot';
@@ -18,6 +19,10 @@ const atlas = {
   type: 'FeatureCollection',
   features: [...worldLand, ...osmProvinces],
 } as FeatureCollection;
+const districtAtlas = {
+  type: 'FeatureCollection',
+  features: districts,
+} as FeatureCollection;
 
 export function osmFilters(selection: string | null, eventDistricts: readonly string[] = []): Record<string, FilterSpecification> {
   const filter: FilterSpecification = ['==', 'code', selection ?? ''];
@@ -29,6 +34,7 @@ export function osmFilters(selection: string | null, eventDistricts: readonly st
     'selected-line': filter,
     'selected-detail-fill': filter,
     'selected-detail-line': filter,
+    'event-district-overview': eventFilter,
     'event-district-line': eventFilter,
   };
 }
@@ -73,6 +79,7 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
     version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       world: {type:'geojson', data: atlas, tolerance:.25, maxzoom:8, promoteId:'code'},
+      districts: {type:'geojson', data: districtAtlas, tolerance:.25, maxzoom:neighborhoodZoom},
       regions: {type:'vector', tiles:[boundaryTileRoot()+version+'/{z}/{x}/{y}.pbf'], minzoom:8, maxzoom:11, bounds:[124,33,132,39], promoteId:{province:'code'}},
       neighborhood:{type:'vector',tiles:[boundaryTileRoot()+neighborhoodVersion+'/{z}/{x}/{y}.pbf'],minzoom:neighborhoodZoom,maxzoom:12,bounds:[124,33,132,39]},
     },
@@ -104,8 +111,9 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
         paint:{'line-color':'#ABA9A7','line-width':1.4,'line-dasharray':[3,2]}},
       {id:'province-boundaries', ...high, 'source-layer':'province', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':border,'line-width':.85}},
       {id:'district-boundaries', ...high, minzoom:8, 'source-layer':'district-line', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#AAB5B4','line-width':.9,'line-opacity':detailLineFade as any}},
-      // 이벤트 세부 시군구 테두리는 1차 클릭(시·도 이동, z>=8) 시 지도와 동일한 고해상도 OSM district 벡터 타일로 z=8.0~8.25에서 자연스럽게 나타나고 해안선·경계가 픽셀 단위로 일치하게 한다.
-      {id:'event-district-line', ...high, minzoom:detailZoom, 'source-layer':'district', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#963D2D','line-width':1.8,'line-opacity':['interpolate',['linear'],['zoom'],detailZoom,0,detailZoom+.25,1] as any}},
+      // 1차 클릭(시·도 이동, z=7.4~10.3) 구간은 regions 타일에 district 레이어가 없어 로컬 시군구 GeoJSON으로 먼저 표시하고, z=10.0~10.3에서 고해상도 OSM district 타일로 끊김 없이 교차 페이드한다.
+      {id:'event-district-overview', source:'districts', minzoom:7.2, filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#963D2D','line-width':1.8,'line-opacity':['interpolate',['linear'],['zoom'],7.4,0,7.8,1,9.9,1,10.3,0] as any}},
+      {id:'event-district-line', ...high, minzoom:neighborhoodZoom, 'source-layer':'district', filter:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#963D2D','line-width':1.8,'line-opacity':['interpolate',['linear'],['zoom'],neighborhoodZoom,0,neighborhoodZoom+.3,1] as any}},
       {id:'selected-detail-line', ...high, 'source-layer':'province', ...(webState?{}:{filter:off}), type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:webState?{'line-color':'#2563EB','line-width':2,'line-opacity':selectedOpacity(1)}:{'line-color':'#2563EB','line-width':2}},
       {...name('major-places','detail',10),filter:['==','kind','place']},
       name('district-names','district-labels',9),
