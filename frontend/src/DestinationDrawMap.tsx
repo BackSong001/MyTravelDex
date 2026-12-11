@@ -76,35 +76,6 @@ const SPARKLES=Array.from({length:14},(_,i)=>{
   };
 });
 
-// 인접한 3개 명소 썸네일 핀과 하단 이름 라벨이 겹치지 않도록 가로·세로 최소 간격을 확보한다.
-function spreadPins(items:{pin:DrawAttractionPin;x:number;y:number;index:number}[],width:number,height:number){
-  const placed=items.map(item=>({...item}));
-  const minX=82,minY=76;
-  for(let pass=0;pass<10;pass++){
-    for(let i=0;i<placed.length;i++){
-      for(let j=i+1;j<placed.length;j++){
-        const dx=placed[j].x-placed[i].x,dy=placed[j].y-placed[i].y;
-        const overlapX=minX-Math.abs(dx),overlapY=minY-Math.abs(dy);
-        if(overlapX>0&&overlapY>0){
-          if(overlapX<overlapY){
-            const dir=dx>=0?1:-1;
-            placed[i].x-=dir*overlapX*0.52;placed[j].x+=dir*overlapX*0.52;
-          }else{
-            const dir=dy>=0?1:-1;
-            placed[i].y-=dir*overlapY*0.52;placed[j].y+=dir*overlapY*0.52;
-          }
-        }
-      }
-    }
-  }
-  const padX=44,padTop=72,padBottom=34;
-  for(const item of placed){
-    item.x=Math.max(padX,Math.min(width-padX,item.x));
-    item.y=Math.max(padTop,Math.min(height-padBottom,item.y));
-  }
-  return placed;
-}
-
 function AttractionThumbPin({
   pin,index,x,y,reduced,onPress,
 }:{
@@ -119,7 +90,7 @@ function AttractionThumbPin({
     animationDelay:`${index*85}ms`,
     animationFillMode:'both',
   } as any):undefined;
-  return <View style={[s.pinAnchor,{left:x,top:y},webAnim]}>
+  return <View style={[s.pinAnchor,{left:x,top:y,zIndex:10-index},webAnim]}>
     <Pressable testID={`draw-attraction-pin-${index+1}`} accessibilityRole="button" accessibilityLabel={`${index+1}. ${pin.place.name}`} onPress={onPress} style={s.pinWrap}>
       <View style={s.pinFrame}>
         {uri
@@ -409,12 +380,11 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
   const winnerPoint=useMemo(()=>result&&!moving?projection([result.point[0],result.point[1]]):null,[result?.id,moving,projection]);
   const attractionPins=useMemo(()=>{
     if(!result||moving||!attractions.length)return [];
-    const projected=attractions.map((pin,index)=>{
+    return attractions.map((pin,index)=>{
       const pt=projection([pin.place.longitude,pin.place.latitude]);
       return pt?{pin,x:pt[0],y:pt[1],index}:null;
     }).filter((v):v is {pin:DrawAttractionPin;x:number;y:number;index:number}=>!!v);
-    return spreadPins(projected,size.width,size.height);
-  },[result?.id,moving,attractions,projection,size.width,size.height]);
+  },[result?.id,moving,attractions,projection]);
 
   return <View ref={hostRef} testID="draw-map" accessibilityLabel={t('대한민국 여행지 추첨 지도')} style={[s.root,web?({touchAction:'none',cursor:running?'default':'grab'} as any):undefined]} onLayout={e=>{
     const {width,height}=e.nativeEvent.layout;
@@ -512,7 +482,7 @@ const s=StyleSheet.create({
   winnerPill:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:15,paddingVertical:7,borderRadius:999,backgroundColor:'rgba(109,40,217,0.92)',borderWidth:1.5,borderColor:'rgba(255,255,255,0.55)',shadowColor:'#4C1D95',shadowOpacity:0.28,shadowRadius:10,shadowOffset:{width:0,height:4}},
   winnerPillStar:{color:'#FDE68A',fontSize:13,fontWeight:'700'},
   winnerPillText:{color:'#FFFFFF',fontSize:14,fontWeight:'700'},
-  pinAnchor:{position:'absolute',transform:[{translateX:-24},{translateY:-56}],zIndex:5},
+  pinAnchor:{position:'absolute',transform:[{translateX:-24},{translateY:-46}]},
   pinWrap:{alignItems:'center'},
   pinFrame:{width:48,height:40,borderRadius:7,backgroundColor:'#FFFFFF',borderWidth:2.2,borderColor:'#7C3AED',overflow:'hidden',shadowColor:'#1E1B4B',shadowOpacity:0.28,shadowRadius:6,shadowOffset:{width:0,height:3},elevation:4},
   pinImage:{width:'100%',height:'100%'},
@@ -521,7 +491,7 @@ const s=StyleSheet.create({
   pinBadge:{position:'absolute',top:2,left:2,minWidth:16,height:16,borderRadius:8,backgroundColor:'#7C3AED',alignItems:'center',justifyContent:'center',paddingHorizontal:3},
   pinBadgeText:{color:'#FFFFFF',fontSize:10,fontWeight:'800'},
   pinTail:{width:0,height:0,borderLeftWidth:5,borderRightWidth:5,borderTopWidth:7,borderLeftColor:'transparent',borderRightColor:'transparent',borderTopColor:'#7C3AED',marginTop:-1},
-  pinLabelPill:{marginTop:2,maxWidth:88,paddingHorizontal:6,paddingVertical:2,borderRadius:6,backgroundColor:'rgba(255,255,255,0.94)',borderWidth:1,borderColor:'rgba(109,40,217,0.22)'},
+  pinLabelPill:{position:'absolute',top:47,maxWidth:92,paddingHorizontal:6,paddingVertical:2,borderRadius:6,backgroundColor:'rgba(255,255,255,0.94)',borderWidth:1,borderColor:'rgba(109,40,217,0.22)'},
   pinLabelText:{color:'#1E1B4B',fontSize:10,fontWeight:'700',textAlign:'center'},
   zoomControls:{position:'absolute',right:10,bottom:10,backgroundColor:'rgba(255,255,255,0.94)',borderRadius:10,borderWidth:1,borderColor:'rgba(15,23,42,0.12)',overflow:'hidden',shadowColor:'#0F172A',shadowOpacity:0.12,shadowRadius:6,shadowOffset:{width:0,height:2},zIndex:10},
   zoomBtn:{width:34,height:34,alignItems:'center',justifyContent:'center'},
