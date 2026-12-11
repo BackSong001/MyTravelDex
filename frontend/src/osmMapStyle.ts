@@ -26,7 +26,6 @@ export function osmFilters(selection: string | null): Record<string, FilterSpeci
 
 export function osmMapStyle(transparentOcean=false): StyleSpecification {
   const high = {source: 'regions', minzoom: detailZoom};
-  const low = {source: 'world', maxzoom: detailZoom};
   const detailLineFade = ['interpolate', ['linear'], ['zoom'], detailZoom + 0.2, 0, detailZoom + 1, 1] as const;
   const off: FilterSpecification = ['==', 'code', ''];
   const provinceOnly: FilterSpecification = ['==', 'level', 'province'];
@@ -70,11 +69,11 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
     },
     layers: [
       {id:'ocean', type:'background', paint:{'background-color':sea,'background-opacity':transparentOcean?0:1}},
-      {id:'world-land',...foreignLand,maxzoom:detailZoom},
-      // 선택 지역 배경색(#D1DBEA)을 province-overview / province-tile-backdrop / domestic-land 자체가 단일 패스로 직접 칠해 z=8 경계 2중 깜빡임을 원천 차단한다.
-      {id:'province-overview', ...low, type:'fill', filter:provinceOnly, paint:{'fill-color':landFillColor,'fill-outline-color':border}},
-      {id:'province-tile-backdrop',source:'world',minzoom:detailZoom,type:'fill',filter:provinceOnly,paint:{'fill-color':landFillColor,'fill-outline-color':border}},
-      // selected-line은 maxzoom 없이 불투명 tile-sea/domestic-land 아래에 유지해 최초 z=8 .pbf 워커 디코딩 중에도 테두리가 0으로 꺼지지 않게 한다.
+      // world-land와 province-overview에 maxzoom을 두지 않아 z=8.0 돌파 시 최초 버킷 생성 공백(바다 깜빡임)을 원천 차단한다.
+      {id:'world-land',...foreignLand},
+      // 선택 지역 배경색(#D1DBEA)을 province-overview / domestic-land 자체가 단일 패스로 직접 칠해 z=8 경계 2중 깜빡임을 원천 차단한다.
+      {id:'province-overview', source:'world', type:'fill', filter:provinceOnly, paint:{'fill-color':landFillColor,'fill-outline-color':border}},
+      // selected-line도 maxzoom 없이 불투명 tile-sea/domestic-land 아래에 유지해 최초 z=8 .pbf 워커 디코딩 중에도 테두리가 0으로 꺼지지 않게 한다.
       {id:'selected-line', source:'world', filter:webState?provinceOnly:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:webState?{'line-color':'#2563EB','line-width':2,'line-opacity':selectedOpacity(1)}:{'line-color':'#2563EB','line-width':2}},
       // 수신된 타일만 전국용 해안선을 불투명하게 덮는다. 반투명 바다를 육지 위에 깔지 않아 인접 지역 파란 물듦을 원천 차단한다.
       {id:'tile-sea',...high,'source-layer':'surface',type:'fill',paint:{'fill-color':sea,'fill-antialias':false}},

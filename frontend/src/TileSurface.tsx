@@ -24,11 +24,10 @@ const TileLayers=React.memo(function TileLayers({
  const {Layer}=require('@maplibre/maplibre-react-native');
  const layout=labelsVisible===false?LAYOUT_NONE:LAYOUT_VISIBLE;
  const code=selectedProvince(filters);
- // 선택 배경색을 province-overview / province-tile-backdrop / domestic-land 자체가 단일 패스로 직접 칠해 z=8 2중 깜빡임을 원천 제거한다.
+ // 선택 배경색을 province-overview / domestic-land 자체가 단일 패스로 직접 칠해 z=8 2중 깜빡임을 원천 제거한다.
  const landPaint=useMemo(()=>({'fill-color':code?['case',['==',['get','code'],code],SELECTED_FILL,PAPER]:PAPER}),[code]);
  return <>
   <Layer id="province-overview" type="fill" paint={landPaint}/>
-  <Layer id="province-tile-backdrop" type="fill" paint={landPaint}/>
   <Layer id="domestic-land" type="fill" paint={landPaint}/>
   {Object.entries(filters??{}).filter(([id])=>LINE_FILTERS.has(id)).map(([id,filter])=><Layer key={id} id={id} type="line" filter={filter}/>)}
   {symbolIds.map(id=><Layer key={id} id={id} type="symbol" layout={layout}/>)}
