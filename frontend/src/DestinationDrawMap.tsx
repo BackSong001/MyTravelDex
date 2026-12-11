@@ -8,7 +8,7 @@ import TileSurface from './TileSurface';
 import type {TileCamera} from './TileSurface.types';
 import {osmDrawFilters,osmMapStyle} from './osmMapStyle';
 import {createFlyTrajectory} from './mapCameraMotion';
-import {atlasCamera,scaleToZoom,zoomToScale} from './tileCamera';
+import {scaleToZoom,zoomToScale} from './tileCamera';
 import {districtSource,fitProjection,regionPath,regions} from './regions';
 import type {Destination} from './destinationDraw';
 import type {Attraction} from './rankAttractions';
@@ -21,7 +21,6 @@ const web=Platform.OS==='web';
 const SCAN_FILL='#F43F5E';
 const SCAN_STROKE='#E11D48';
 const WINNER_LIGHT='#7C3AED';
-const MIN_ZOOM=5.5;
 const MAX_ZOOM=16.5;
 
 // GPU 가속 CSS 키프레임 (웹 전용, 1회만 주입)
@@ -178,14 +177,26 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
   const [projection,setProjection]=useState<GeoProjection>(()=>base);
   const liveProjection=useRef<GeoProjection>(base);
 
+  const lockBoundsProjection=result?targetProjection:base;
   const constrain=useCallback((p:GeoProjection)=>{
     const midpoint:Point=[size.width/2,size.height/2];
     const center=p.invert!(midpoint);
-    if(!center||!center.every(Number.isFinite))return p;
-    const clampedZoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,scaleToZoom(p.scale())));
-    const bounded=atlasCamera(center as Point,zoomToScale(clampedZoom),size.width,size.height,false);
-    return geoMercator().center(bounded.center).scale(bounded.scale).translate(midpoint);
-  },[size.width,size.height]);
+    if(!center||!center.every(Number.isFinite))return lockBoundsProjection;
+    const minScale=lockBoundsProjection.scale();
+    const maxScale=Math.max(minScale,zoomToScale(MAX_ZOOM));
+    const clampedScale=Math.max(minScale,Math.min(maxScale,p.scale()));
+    if(clampedScale<=minScale*(1+1e-6))return lockBoundsProjection;
+    // 확대된 뷰포트가 선택 지역(또는 전국) 초기 프레임 밖으로 벗어나지 않도록 중심 좌표를 클램프한다.
+    const pt=lockBoundsProjection(center as Point);
+    if(!pt)return lockBoundsProjection;
+    const halfW=(size.width*(minScale/clampedScale))/2;
+    const halfH=(size.height*(minScale/clampedScale))/2;
+    const cx=Math.max(halfW,Math.min(size.width-halfW,pt[0]));
+    const cy=Math.max(halfH,Math.min(size.height-halfH,pt[1]));
+    const clampedCenter=lockBoundsProjection.invert!([cx,cy]);
+    if(!clampedCenter||!clampedCenter.every(Number.isFinite))return lockBoundsProjection;
+    return geoMercator().center(clampedCenter as Point).scale(clampedScale).translate(midpoint);
+  },[lockBoundsProjection,size.width,size.height]);
 
   const stopFly=useCallback(()=>{
     animVersion.current++;
@@ -207,14 +218,16 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
     const midpoint:Point=[size.width/2,size.height/2];
     const pt=anchor??midpoint;
     const geo=cur.invert!(pt);
-    const nextZoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,scaleToZoom(cur.scale()*factor)));
-    const next=geoMercator().center(cur.center()).scale(zoomToScale(nextZoom)).translate(cur.translate());
+    const minScale=lockBoundsProjection.scale();
+    const maxScale=Math.max(minScale,zoomToScale(MAX_ZOOM));
+    const nextScale=Math.max(minScale,Math.min(maxScale,cur.scale()*factor));
+    const next=geoMercator().center(cur.center()).scale(nextScale).translate(cur.translate());
     if(geo){
       const at=next(geo);
       if(at)next.translate([next.translate()[0]+pt[0]-at[0],next.translate()[1]+pt[1]-at[1]]);
     }
     commitProjection(next);
-  },[running,stopFly,size.width,size.height,commitProjection]);
+  },[running,stopFly,size.width,size.height,lockBoundsProjection,commitProjection]);
 
   // 웹 마우스 휠 확대·축소, 드래그 이동, 모바일 핀치 줌
   useEffect(()=>{
@@ -281,8 +294,10 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
         const ratio=touchDist(e.touches)/pinchDist;
         const cur=liveProjection.current;
         const geo=cur.invert!(pinchAnchor);
-        const nextZoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,scaleToZoom(pinchScale*ratio)));
-        const next=geoMercator().center(cur.center()).scale(zoomToScale(nextZoom)).translate(cur.translate());
+        const minScale=lockBoundsProjection.scale();
+        const maxScale=Math.max(minScale,zoomToScale(MAX_ZOOM));
+        const nextScale=Math.max(minScale,Math.min(maxScale,pinchScale*ratio));
+        const next=geoMercator().center(cur.center()).scale(nextScale).translate(cur.translate());
         if(geo){
           const at=next(geo);
           if(at)next.translate([next.translate()[0]+pinchAnchor[0]-at[0],next.translate()[1]+pinchAnchor[1]-at[1]]);
@@ -312,7 +327,7 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
       el.removeEventListener('touchmove',onTouchMove);
       el.removeEventListener('touchend',onTouchEnd);
     };
-  },[running,zoomAround,stopFly,commitProjection]);
+  },[running,zoomAround,stopFly,commitProjection,lockBoundsProjection]);
 
   // 컨테이너 크기 변경 시 현재 상태(전국 vs 당첨)에 맞춰 투영 동기화
   useLayoutEffect(()=>{
@@ -486,15 +501,19 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
     </View>}
 
     {/* 우하단 지도 확대/축소 버튼 */}
-    {!running&&<View style={s.zoomControls}>
-      <Pressable testID="draw-zoom-in" accessibilityRole="button" accessibilityLabel={t('지도 확대')} onPress={()=>zoomAround(1.6)} style={s.zoomBtn}>
-        <Text style={s.zoomBtnText}>+</Text>
-      </Pressable>
-      <View style={s.zoomDivider}/>
-      <Pressable testID="draw-zoom-out" accessibilityRole="button" accessibilityLabel={t('지도 축소')} onPress={()=>zoomAround(1/1.6)} style={s.zoomBtn}>
-        <Text style={s.zoomBtnText}>−</Text>
-      </Pressable>
-    </View>}
+    {!running&&(()=>{
+      const atMin=projection.scale()<=lockBoundsProjection.scale()*1.01;
+      const atMax=projection.scale()>=Math.max(lockBoundsProjection.scale(),zoomToScale(MAX_ZOOM))*0.99;
+      return <View style={s.zoomControls}>
+        <Pressable testID="draw-zoom-in" accessibilityRole="button" accessibilityLabel={t('지도 확대')} disabled={atMax} onPress={()=>zoomAround(1.6)} style={[s.zoomBtn,atMax&&{opacity:0.35}]}>
+          <Text style={s.zoomBtnText}>+</Text>
+        </Pressable>
+        <View style={s.zoomDivider}/>
+        <Pressable testID="draw-zoom-out" accessibilityRole="button" accessibilityLabel={t('지도 축소')} disabled={atMin} onPress={()=>zoomAround(1/1.6)} style={[s.zoomBtn,atMin&&{opacity:0.35}]}>
+          <Text style={s.zoomBtnText}>−</Text>
+        </Pressable>
+      </View>;
+    })()}
 
     {/* 좌하단 OSM 출처 표기 */}
     <View pointerEvents="none" style={s.attributionWrap}>
