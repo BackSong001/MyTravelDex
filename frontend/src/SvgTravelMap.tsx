@@ -626,14 +626,17 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
     }
    }
   }
-  // 일반 단일 사진 핀(photoToCenter)과 동일하게 세부 지도(streetZoom=12)까지 확대·중심 이동 후 상세 시트를 연다.
+  // 아직 세부 지도(streetZoom=12) 미만이면 2차 클릭에서 먼저 세부 지도로 확대하고, 이미 확대된 상태(3차 클릭)에서 상세 시트를 연다.
   if(homeMap&&first){
    const center:Point=[first.venue.longitude,first.venue.latitude];
    const previousScale=current.current.p.scale(),scale=Math.max(previousScale,zoomToScale(streetZoom));
-   const count=parent===province?tapZoomCount():0;
-   change({province:parent??null,island:null,selected:null,recordOffset:0,
-    detail:true,fitScale:scale,labelRevealed:true,tapZoomCount:scale>previousScale?Math.min(maxTapZooms,count+1):count});
-   fly(geoMercator().center(center).scale(scale).translate([size.width/2,size.height/2]));
+   if(scale>previousScale*1.01){
+    const count=parent===province?tapZoomCount():0;
+    change({province:parent??null,island:null,selected:null,recordOffset:0,
+     detail:true,fitScale:scale,labelRevealed:true,tapZoomCount:Math.min(maxTapZooms,count+1)});
+    fly(geoMercator().center(center).scale(scale).translate([size.width/2,size.height/2]));
+    return;
+   }
   }
   pinEvents(event.group,eventTouch.current.map);
  };
