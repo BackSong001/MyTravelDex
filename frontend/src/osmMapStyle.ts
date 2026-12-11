@@ -74,7 +74,8 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       // 선택 지역 배경색(#D1DBEA)을 province-overview / province-tile-backdrop / domestic-land 자체가 단일 패스로 직접 칠해 z=8 경계 2중 깜빡임을 원천 차단한다.
       {id:'province-overview', ...low, type:'fill', filter:provinceOnly, paint:{'fill-color':landFillColor,'fill-outline-color':border}},
       {id:'province-tile-backdrop',source:'world',minzoom:detailZoom,type:'fill',filter:provinceOnly,paint:{'fill-color':landFillColor,'fill-outline-color':border}},
-      {id:'selected-line', ...low, filter:webState?provinceOnly:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:webState?{'line-color':'#2563EB','line-width':2,'line-opacity':selectedOpacity(1)}:{'line-color':'#2563EB','line-width':2}},
+      // selected-line은 maxzoom 없이 불투명 tile-sea/domestic-land 아래에 유지해 최초 z=8 .pbf 워커 디코딩 중에도 테두리가 0으로 꺼지지 않게 한다.
+      {id:'selected-line', source:'world', filter:webState?provinceOnly:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:webState?{'line-color':'#2563EB','line-width':2,'line-opacity':selectedOpacity(1)}:{'line-color':'#2563EB','line-width':2}},
       // 수신된 타일만 전국용 해안선을 불투명하게 덮는다. 반투명 바다를 육지 위에 깔지 않아 인접 지역 파란 물듦을 원천 차단한다.
       {id:'tile-sea',...high,'source-layer':'surface',type:'fill',paint:{'fill-color':sea,'fill-antialias':false}},
       {id:'world-detail-land',...foreignLand,minzoom:detailZoom},

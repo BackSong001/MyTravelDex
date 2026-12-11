@@ -43,7 +43,7 @@ function create(host:HTMLElement|null,style:gl.StyleSpecification,camera:TileCam
  container.style.cssText='position:absolute;inset:0;pointer-events:none';
  host?.append(container);
  try{
-  const map=new gl.Map({container,style,...camera,maxZoom:18,renderWorldCopies:false,interactive:false,fadeDuration:0,
+  const map=new gl.Map({container,style,...camera,maxZoom:18,renderWorldCopies:false,interactive:false,fadeDuration:0,maxTileCacheSize:120,
    trackResize:false,attributionControl:false,cancelPendingTileRequestsWhileZooming:false,pixelRatio:Math.min(window.devicePixelRatio||1,2)});
   const atlas={map,worldReceived:false};
   map.on('sourcedata',event=>{if(event.sourceId==='world'&&event.sourceDataType==='content')atlas.worldReceived=true;});
