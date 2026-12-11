@@ -342,7 +342,8 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const provincePaths=useMemo(()=>paths.map(({f,d,transform,strokeScale,bounds})=>({bounds,element:(
   <Path key={f.properties.code} testID={`map-region-${f.properties.code}`} d={d} transform={transform} fill="#F2EFE7" stroke="#B2C0C1" vectorEffect={webMap?"non-scaling-stroke":undefined} strokeWidth={webMap?1:1/(strokeRatio*strokeScale)} fillRule="evenodd"/>
  )})),[paths,strokeRatio]);
- const skipHiddenUnderlay=webMap&&!showOutline&&worldCovered&&moving;
+ // WebGL이 지도를 덮은 뒤에는 이동 종료 시점에도 숨겨진(opacity: 0) 배경 SVG(세계 321개 폴리곤+시도 16개)를 다시 그리지 않는다.
+ const skipHiddenUnderlay=webMap&&!showOutline&&worldCovered;
  const lastGeography=useRef<React.ReactNode>(null);
  if(!skipHiddenUnderlay||!lastGeography.current){
   lastGeography.current=drawOutline&&measured&&<>

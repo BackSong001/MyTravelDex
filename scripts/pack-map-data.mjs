@@ -4,7 +4,7 @@ import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 const root=new URL('../frontend/src/data/maps/',import.meta.url);
 const coordinateScales={'outline-world':10_000,'osm-provinces':100_000};
-const names=['korea-sido','korea-sigungu','gyeonggi-cities','korea-exterior','label-land','legacy-stamp-sido-20260401',...Object.keys(coordinateScales)];
+const names=Object.keys(coordinateScales);
 const report={};
 mkdirSync(new URL('packed/',root),{recursive:true});
 function packGeometry(g,scale){
