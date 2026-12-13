@@ -1,9 +1,11 @@
 import {useThemeColors} from '../../src/ThemeContext';
+import {t} from '../../src/translate';
 import {useEffect,useState} from 'react';
 import Text from '../../src/FontText';
-import {View,ActivityIndicator} from 'react-native';
+import {View} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import Pressable from '../../src/Feedback';
+import {TravelSplash} from '../../src/TravelSplash';
 import {auth,exchangeOAuthCode,oauthFailureMessage} from '../../src/auth';
 export default function Callback(){
  const c=useThemeColors(),{code,error:providerError}=useLocalSearchParams<{code?:string;error?:string}>();
@@ -20,10 +22,11 @@ export default function Callback(){
   void finish().catch(()=>{if(active)setError(oauthFailureMessage(null));});
   return()=>{active=false;};
  },[code,providerError]);
+ if(!error)return <View style={{flex:1,backgroundColor:c.paper}}><TravelSplash label={t('Google 로그인 결과를 확인하고 있어요')} skipEntrance/></View>;
  return <View style={{flex:1,padding:24,justifyContent:'center',alignItems:'center',backgroundColor:c.paper}}><View style={{width:'100%',maxWidth:440,gap:16}}>
-  <Text accessibilityRole="header" style={{fontSize:28,lineHeight:38,fontWeight:'600',color:c.ink}}>{error?'로그인을 확인해 주세요':'여행 기록을 불러오는 중'}</Text>
-  {!error&&<ActivityIndicator accessibilityLabel="로그인 연결 중" color={c.sea}/>}
-  <Text accessibilityRole={error?'alert':undefined} style={{fontSize:15,lineHeight:24,color:c.muted}}>{error||'Google 로그인 결과를 확인하고 있어요'}</Text>
-  {!!error&&<>{hasSession&&<Text style={{color:c.muted,lineHeight:24}}>기존 로그인은 유지됩니다</Text>}<Pressable accessibilityRole="button" onPress={()=>router.replace('/')} style={{padding:16,backgroundColor:c.coral,borderRadius:10}}><Text style={{color:c.onPrimary}}>{hasSession?'앱으로 돌아가기':'로그인 화면으로'}</Text></Pressable></>}
+  <Text accessibilityRole="header" style={{fontSize:28,lineHeight:38,fontWeight:'600',color:c.ink}}>로그인을 확인해 주세요</Text>
+  <Text accessibilityRole="alert" style={{fontSize:15,lineHeight:24,color:c.muted}}>{error}</Text>
+  {hasSession&&<Text style={{color:c.muted,lineHeight:24}}>기존 로그인은 유지됩니다</Text>}
+  <Pressable accessibilityRole="button" onPress={()=>router.replace('/')} style={{padding:16,backgroundColor:c.coral,borderRadius:10}}><Text style={{color:c.onPrimary}}>{hasSession?'앱으로 돌아가기':'로그인 화면으로'}</Text></Pressable>
  </View></View>;
 }

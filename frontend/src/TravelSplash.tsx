@@ -56,15 +56,19 @@ function SparkleStar({size,color}:{size:number;color:string}){
  </Svg>;
 }
 
-export function TravelSplash({label,fade}:{label:string;fade?:Animated.Value}){
+let splashDropPlayed=false;
+
+export function TravelSplash({label,fade,skipEntrance}:{label:string;fade?:Animated.Value;skipEntrance?:boolean}){
  const reduced=useReducedMotion();
  const colors=useThemeColors();
- const entrance=useRef(new Animated.Value(reduced?1:0)).current;
+ const alreadyEntered=useRef(Boolean(skipEntrance||splashDropPlayed||(web&&typeof window!=='undefined'&&Boolean((window as unknown as {__mtdBootAt?:number}).__mtdBootAt)))).current;
+ const entrance=useRef(new Animated.Value(reduced||alreadyEntered?1:0)).current;
  const bob=useRef(new Animated.Value(0)).current;
  const sparkle=useRef(new Animated.Value(0)).current;
 
  useEffect(()=>{
   ensureSplashKeyframes();
+  splashDropPlayed=true;
   if(reduced){
    entrance.setValue(1);
    bob.setValue(0);
@@ -73,7 +77,7 @@ export function TravelSplash({label,fade}:{label:string;fade?:Animated.Value}){
   }
   if(web)return;
   // 네이티브(Android/iOS): UI 스레드(useNativeDriver: true)에서 스프링 착지 + 부유 루프 실행
-  const enterAnim=Animated.spring(entrance,{toValue:1,speed:14,bounciness:9,useNativeDriver:true,isInteraction:false});
+  const enterAnim=alreadyEntered?null:Animated.spring(entrance,{toValue:1,speed:14,bounciness:9,useNativeDriver:true,isInteraction:false});
   const bobAnim=Animated.loop(Animated.sequence([
    Animated.timing(bob,{toValue:1,duration:800,easing:Easing.inOut(Easing.sin),useNativeDriver:true,isInteraction:false}),
    Animated.timing(bob,{toValue:0,duration:800,easing:Easing.inOut(Easing.sin),useNativeDriver:true,isInteraction:false}),
@@ -82,18 +86,18 @@ export function TravelSplash({label,fade}:{label:string;fade?:Animated.Value}){
    Animated.timing(sparkle,{toValue:1,duration:750,easing:Easing.inOut(Easing.sin),useNativeDriver:true,isInteraction:false}),
    Animated.timing(sparkle,{toValue:0,duration:750,easing:Easing.inOut(Easing.sin),useNativeDriver:true,isInteraction:false}),
   ]));
-  enterAnim.start();
+  enterAnim?.start();
   bobAnim.start();
   sparkleAnim.start();
-  return ()=>{enterAnim.stop();bobAnim.stop();sparkleAnim.stop();};
- },[reduced,entrance,bob,sparkle]);
+  return ()=>{enterAnim?.stop();bobAnim.stop();sparkleAnim.stop();};
+ },[reduced,alreadyEntered,entrance,bob,sparkle]);
 
  const exitLift=fade?{
   opacity:fade,
   transform:[{scale:fade.interpolate({inputRange:[0,1],outputRange:[1.05,1]})}],
  }:undefined;
 
- const webDrop=!reduced&&web?({
+ const webDrop=!reduced&&web&&!alreadyEntered?({
   animationName:'mtd-splash-drop',
   animationDuration:'440ms',
   animationTimingFunction:'cubic-bezier(0.22,1,0.36,1)',
@@ -102,18 +106,18 @@ export function TravelSplash({label,fade}:{label:string;fade?:Animated.Value}){
  const webBob=!reduced&&web?({
   animationName:'mtd-splash-bob',
   animationDuration:'1600ms',
-  animationDelay:'440ms',
+  animationDelay:alreadyEntered?'0ms':'440ms',
   animationTimingFunction:'ease-in-out',
   animationIterationCount:'infinite',
  } as any):undefined;
  const webShadow=!reduced&&web?({
   animationName:'mtd-splash-shadow',
   animationDuration:'1600ms',
-  animationDelay:'440ms',
+  animationDelay:alreadyEntered?'0ms':'440ms',
   animationTimingFunction:'ease-in-out',
   animationIterationCount:'infinite',
  } as any):undefined;
- const webBrand=!reduced&&web?({
+ const webBrand=!reduced&&web&&!alreadyEntered?({
   animationName:'mtd-splash-brand',
   animationDuration:'380ms',
   animationDelay:'140ms',

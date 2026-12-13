@@ -11,6 +11,7 @@
     <title>%WEB_TITLE%</title>
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6780853745471122" crossorigin="anonymous"></script>
     <script>
+      window.__mtdBootAt = Date.now();
       // 최초 번들 전송이 끊겨도 시작 화면에서 복구할 수 있다.
       window.addEventListener('error', function (event) {
         const script = event.target;
@@ -28,22 +29,69 @@
       }, true);
     </script>
     <style id="expo-reset">
-      html, body { height: 100%; margin: 0; }
+      html, body { height: 100%; margin: 0; background: #FFFFFF; }
       body { overflow: hidden; }
       #root { display: flex; height: 100%; flex: 1; }
-      .boot { margin:auto; width:150px; text-align:center; font:700 26px system-ui,sans-serif; color:#352e27; }
-      .boot button { min-height:48px; margin-top:12px; }
-      .boot span { display:block; height:150px; margin-bottom:6px; }
-      .boot img { width:150px; height:150px; }
-      @media (prefers-reduced-motion:no-preference) {
-        .boot button { min-height:48px; margin-top:12px; }
-        .boot span { animation: arrive .24s ease-out both; will-change: transform, opacity; }
-        @keyframes arrive { from { opacity:.72; transform:scale(.95); } to { opacity:1; transform:scale(1); } }
+      .boot { margin: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-family: system-ui, -apple-system, sans-serif; color: #352e27; }
+      .boot-stage { position: relative; width: 190px; height: 178px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+      .boot-sp { position: absolute; pointer-events: none; }
+      .boot-sp-a { top: 12px; left: 14px; }
+      .boot-sp-b { top: 4px; right: 18px; }
+      .boot-sp-c { bottom: 28px; right: 10px; }
+      .boot-drop, .boot-bob { display: flex; align-items: center; justify-content: center; }
+      .boot-logo { width: 146px; height: 146px; object-fit: contain; display: block; }
+      .boot-shadow { width: 92px; height: 12px; border-radius: 46px; margin-top: -8px; pointer-events: none; background: radial-gradient(ellipse at center, rgba(109,40,217,0.34) 0%, rgba(109,40,217,0) 72%); }
+      .boot-brand { display: flex; flex-direction: column; align-items: center; margin-top: 6px; gap: 10px; }
+      .boot-title { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.25; }
+      .boot-dots { display: flex; align-items: center; gap: 7px; height: 12px; }
+      .boot-dot { width: 7px; height: 7px; border-radius: 3.5px; }
+      .boot-dot-1, .boot-dot-3 { background: #8B5CF6; }
+      .boot-dot-2 { background: #F43F5E; }
+      .boot button { min-height: 48px; margin-top: 12px; }
+      @media (prefers-reduced-motion: no-preference) {
+        @keyframes mtd-boot-drop {
+          0% { transform: translateY(-20px) scale(0.78) rotate(-5deg); opacity: 0; }
+          68% { transform: translateY(3px) scale(1.04) rotate(1.5deg); opacity: 1; }
+          100% { transform: translateY(0px) scale(1) rotate(0deg); opacity: 1; }
+        }
+        @keyframes mtd-boot-bob {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          50% { transform: translateY(-10px) rotate(2.6deg); }
+        }
+        @keyframes mtd-boot-shadow {
+          0%, 100% { transform: scaleX(1); opacity: 0.22; }
+          50% { transform: scaleX(0.74); opacity: 0.1; }
+        }
+        @keyframes mtd-boot-sparkle {
+          0%, 100% { transform: scale(0.45) rotate(0deg); opacity: 0.18; }
+          50% { transform: scale(1.18) rotate(26deg); opacity: 0.95; }
+        }
+        @keyframes mtd-boot-brand {
+          0% { transform: translateY(10px); opacity: 0; }
+          100% { transform: translateY(0px); opacity: 1; }
+        }
+        @keyframes mtd-boot-dot {
+          0%, 80%, 100% { transform: translateY(0px) scale(0.85); opacity: 0.38; }
+          40% { transform: translateY(-5px) scale(1.18); opacity: 1; }
+        }
+        .boot-drop { animation: mtd-boot-drop 440ms cubic-bezier(0.22,1,0.36,1) both; will-change: transform, opacity; }
+        .boot-bob { animation: mtd-boot-bob 1600ms 440ms ease-in-out infinite; will-change: transform; }
+        .boot-shadow { animation: mtd-boot-shadow 1600ms 440ms ease-in-out infinite; will-change: transform, opacity; }
+        .boot-sp-a { animation: mtd-boot-sparkle 1450ms 0ms ease-in-out infinite; will-change: transform, opacity; }
+        .boot-sp-b { animation: mtd-boot-sparkle 1450ms 420ms ease-in-out infinite; will-change: transform, opacity; }
+        .boot-sp-c { animation: mtd-boot-sparkle 1450ms 840ms ease-in-out infinite; will-change: transform, opacity; }
+        .boot-brand { animation: mtd-boot-brand 380ms 140ms cubic-bezier(0.22,1,0.36,1) both; will-change: transform, opacity; }
+        .boot-dot-1 { animation: mtd-boot-dot 1100ms 0ms ease-in-out infinite; }
+        .boot-dot-2 { animation: mtd-boot-dot 1100ms 140ms ease-in-out infinite; }
+        .boot-dot-3 { animation: mtd-boot-dot 1100ms 280ms ease-in-out infinite; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-sp, .boot-dots { display: none; }
       }
     </style>
   </head>
   <body>
     <noscript>여행가봥을 사용하려면 JavaScript를 켜 주세요.</noscript>
-    <div id="root"><div class="boot" role="status" aria-label="여행가봥 시작 중"><span><img src="/travel-splash.png" alt=""></span>여행가봥<button hidden id="boot-retry" onclick="location.reload()">연결 후 다시 열기</button></div></div>
+    <div id="root"><div class="boot" role="status" aria-label="여행가봥 시작 중"><div class="boot-stage"><svg class="boot-sp boot-sp-a" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z" fill="#8B5CF6"/></svg><svg class="boot-sp boot-sp-b" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z" fill="#F43F5E"/></svg><svg class="boot-sp boot-sp-c" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6Z" fill="#F59E0B"/></svg><div class="boot-drop"><div class="boot-bob"><img class="boot-logo" src="/travel-splash.png" alt=""></div></div><div class="boot-shadow" aria-hidden="true"></div></div><div class="boot-brand"><span class="boot-title">여행가봥</span><div class="boot-dots" aria-hidden="true"><span class="boot-dot boot-dot-1"></span><span class="boot-dot boot-dot-2"></span><span class="boot-dot boot-dot-3"></span></div></div><button hidden id="boot-retry" onclick="location.reload()">연결 후 다시 열기</button></div></div>
   </body>
 </html>

@@ -6,6 +6,7 @@ import {useThemeColors,useThemeStyles,type ThemeColors} from './ThemeContext';
 import Pressable from './Feedback';
 import TravelerAvatar from './Avatar';
 import {JournalIcon} from './Journal';
+import {TravelSplash} from './TravelSplash';
 import React, {useEffect, useRef, useState} from 'react';
 import Text from './FontText';
 import {ActivityIndicator, Modal, ScrollView, Share, StyleSheet, TextInput, View} from 'react-native';
@@ -206,11 +207,10 @@ export function ProfileSetupGate({session,onLogout,onRegistered}:{onRegistered:(
  async function logout(){if(logoutBusy.current)return;logoutBusy.current=true;setLoggingOut(true);setLogoutError('');try{await onLogout();}catch{if(active.current)setLogoutError(t('로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'));}finally{logoutBusy.current=false;if(active.current)setLoggingOut(false);}}
  if(unsupported)return <Text accessibilityLiveRegion="polite" style={{color:c.muted,padding:8}}>{error}</Text>;
  const needsTerms=termsAccepted===false;
- return <Modal visible={checking||needsTerms||complete===false||!!error} animationType="none" onRequestClose={()=>{}}><ScrollView contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:20,backgroundColor:c.paper}} keyboardShouldPersistTaps="handled"><View style={{width:'100%',maxWidth:640,alignSelf:'center',gap:12}}>
-  {checking?<ActivityIndicator accessibilityLabel={t("프로필 설정 확인 중")}/>:needsTerms?<TermsConsent onAccepted={()=>setTermsAccepted(true)}/>:complete===false?<ProfileForm session={session} firstSetup onSetupSaved={first=>{setComplete(true);if(first)onRegistered(session.user.id);}}/>:<><Notice error>{error}</Notice><Button label={t("프로필 설정 다시 확인")} onPress={()=>setAttempt(value=>value+1)}/></>}
-  {checking&&<Text style={{color:c.muted}}>{t("프로필 설정 확인 중")}</Text>}
+ return <Modal visible={checking||needsTerms||complete===false||!!error} animationType="none" onRequestClose={()=>{}}>{checking?<View style={{flex:1,backgroundColor:c.paper}}><TravelSplash label={t("프로필 설정 확인 중")} skipEntrance/></View>:<ScrollView contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:20,backgroundColor:c.paper}} keyboardShouldPersistTaps="handled"><View style={{width:'100%',maxWidth:640,alignSelf:'center',gap:12}}>
+  {needsTerms?<TermsConsent onAccepted={()=>setTermsAccepted(true)}/>:complete===false?<ProfileForm session={session} firstSetup onSetupSaved={first=>{setComplete(true);if(first)onRegistered(session.user.id);}}/>:<><Notice error>{error}</Notice><Button label={t("프로필 설정 다시 확인")} onPress={()=>setAttempt(value=>value+1)}/></>}
   {!!logoutError&&<Notice error>{logoutError}</Notice>}<Button label={loggingOut?t('로그아웃 중…'):t('로그아웃')} disabled={loggingOut} onPress={()=>void logout()} secondary/>
- </View></ScrollView></Modal>;
+ </View></ScrollView>}</Modal>;
 }
 
 type FriendsProps = Props & {mapOnly?:boolean; mapColors?:FriendColors;onMapAvailable?:(ids:string[])=>void;onColor?:(id:string,color:string)=>void;onMap?: (ownerId: string, name?:string) => void; inviteCode?: string; onInviteHandled?: () => void};

@@ -34,7 +34,7 @@ import {registerPushToken,subscribePushTaps,unregisterPushToken} from '../src/pu
 import * as Crypto from 'expo-crypto';
 import {api} from '../src/runtime';
 import {suggestRecord,validateRecord,RecordValidationError} from '../src/domain';
-import {AlbumOpening,ScreenEntrance} from '../src/TravelSplash';
+import {AlbumOpening,ScreenEntrance,TravelSplash} from '../src/TravelSplash';
 import PhotoMapView from '../src/PhotoMapView';
 import {friendLimit,toggleMapFriend,recolorFriend,type FriendColors} from '../src/mapFriends';
 import TravelMap,{preloadMap,prepareMapOnIdle} from '../src/TravelMap';
@@ -666,6 +666,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const viewPath=drawerRoute==='menu'?'/settings':drawerRoute==='discovery'?'/explore/random':
   screen==='completed'&&completedId?'/record/'+completedId:screen==='unavailable'?pathname:screen==='login'?(trialLogin?'/login/moai':'/login'):screen==='account'?(editingProfile?'/my/edit':'/my'):screen==='create'?(webJournal&&voiceMode==='new'?'/record/voice':pending?.complete?'/record/'+pending.id+'/edit':'/record/new'):
   (screen==='detail'||screen==='confirm')&&selected?'/record/'+selected.id:regionPath?'/dex/'+regionPath:tabPaths[tab];
+ const [routeResolved,setRouteResolved]=useState(!pathname);
  const lastAddress=useRef<string|null>(null),sentAddress=useRef<string|null>(null),lastView=useRef(''),returnOwner=useRef<string|null>(null);
  useEffect(()=>{
   if(!pathname||!authReady)return;
@@ -673,7 +674,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   const ownerChanged=returnOwner.current!==owner;returnOwner.current=owner;
   if(lastAddress.current!==pathname){
    lastAddress.current=pathname;lastView.current=viewPath;
-   if(sentAddress.current===pathname){sentAddress.current=null;return;}
+   if(sentAddress.current===pathname){sentAddress.current=null;setRouteResolved(true);return;}
    sentAddress.current=null;
    const replace=(next:string)=>router.replace(next as Href);
    if(pathname==='/'){
@@ -687,21 +688,21 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
    }
    if(pathname==='/settings'||pathname==='/explore/random'){
     if(screen!=='account'&&screen!=='list')navigate('home');
-    setDrawerRoute(pathname==='/settings'?'menu':'discovery');return;
+    setDrawerRoute(pathname==='/settings'?'menu':'discovery');setRouteResolved(true);return;
    }
    setDrawerRoute(null);
-   if(pathname==='/login'||trialLogin){cancelDetailRead();if(owner)replace('/home');else setScreen('login');return;}
-   if(pathname.endsWith('/edit')&&recordIdPattern.test(pathname.slice(8,-5))&&pathname.startsWith('/record/')){readDetail({id:pathname.slice(8,-5)},'album','edit');return;}
-   if(pathname==='/my/edit'){navigate('account');setEditingProfile(true);return;}
-   if(pathname==='/record/voice'&&webJournal){startVoice();return;}
-   if(pathname==='/record/new'){setVoiceMode(null);startCreate();return;}
+   if(pathname==='/login'||trialLogin){cancelDetailRead();if(owner){replace('/home');return;}setScreen('login');setRouteResolved(true);return;}
+   if(pathname.endsWith('/edit')&&recordIdPattern.test(pathname.slice(8,-5))&&pathname.startsWith('/record/')){readDetail({id:pathname.slice(8,-5)},'album','edit');setRouteResolved(true);return;}
+   if(pathname==='/my/edit'){navigate('account');setEditingProfile(true);setRouteResolved(true);return;}
+   if(pathname==='/record/voice'&&webJournal){startVoice();setRouteResolved(true);return;}
+   if(pathname==='/record/new'){setVoiceMode(null);startCreate();setRouteResolved(true);return;}
    if(pathname.startsWith('/record/')&&recordIdPattern.test(pathname.slice(8))){
-    lastView.current='/feed';setTab('feed');setScreen('list');readDetail({id:pathname.slice(8)},'feed',undefined,false);return;
+    lastView.current='/feed';setTab('feed');setScreen('list');readDetail({id:pathname.slice(8)},'feed',undefined,false);setRouteResolved(true);return;
    }
    if(pathname.startsWith('/dex/')){
     const code=pathname.slice(5),district=districts.find(f=>f.properties.code===code);
     if(district||code==='other'||Object.prototype.hasOwnProperty.call(provinceLabels,code)){
-     navigate('album');setProvinceFilter(district?legacyCodes[district.properties.parentCode!]??'':provinceLabels[code]?code:'');setDistrictFilter(district||code==='other'?code:'');return;
+     navigate('album');setProvinceFilter(district?legacyCodes[district.properties.parentCode!]??'':provinceLabels[code]?code:'');setDistrictFilter(district||code==='other'?code:'');setRouteResolved(true);return;
     }
    }
    const next=(Object.keys(tabPaths) as JournalTab[]).find(t=>tabPaths[t]===pathname);
@@ -709,6 +710,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
     if(screen==='detail'&&next===detailOrigin.current.screen)returnFromDetail();else navigate(next);
     if(next==='album'){setProvinceFilter('');setDistrictFilter('');}
    }else{cancelDetailRead();setScreen('unavailable');}
+   setRouteResolved(true);
    return;
   }
   if(viewPath===lastView.current)return;
@@ -744,6 +746,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
 {renderContent(surface)}
  </ScrollView>;
  const nav=showNav&&<JournalNav anchors={guideAnchors.current} onMapFocus={preloadMap} tab={screen==='account'?'account':tab} onTab={next=>next==='album'?ownJournal():navigate(next)}/>;
+ const bootResolving=!authReady||!routeResolved;
  return <SafeAreaView testID="app-shell" edges={['top','left','right']} style={s.safe}>
  {(Platform.OS==='web'||archivePage)&&settings}
  {surface!=='create'&&!mapHome&&!feedScreen&&!socialMy&&!archivePage&&<View style={[s.top,{maxWidth:720,paddingVertical:0,minHeight:52,paddingHorizontal:16},screen==='login'&&{justifyContent:'flex-end'}]}>{screen!=='login'&&<View style={{flexDirection:'row',alignItems:'center',gap:8}}><BrandMark/><Text accessibilityRole="header" style={s.brand}>{sectionTitle}</Text></View>}{tools}</View>}
@@ -768,7 +771,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
    <DateField label={t('시작일')} value={rangeDraft.start} onChange={value=>setRangeDraft({...rangeDraft,start:value})}/>
    <DateField label={t('종료일')} value={rangeDraft.end} onChange={value=>setRangeDraft({...rangeDraft,end:value})}/>
    <Action primary label={t('기간 적용')} disabled={!rangeDraft.start||!rangeDraft.end||rangeDraft.start>rangeDraft.end} onPress={()=>{edited.current.start=edited.current.end=true;setStart(rangeDraft.start);setEnd(rangeDraft.end);setRangeDraft(null);}}/>
-  </ScrollView></TravelSheet>}{utility&&<SocialOverlay {...socialProps} overlay={utility} onOverlay={setUtility} onClose={()=>setUtility(null)} onLogin={()=>{setUtility(null);setScreen('login');}} onOpen={r=>{setUtility(null);readDetail(r,tab==='account'?'account':tab==='home'?'home':'feed');}}/>}{session&&<ProfileSetupGate onRegistered={id=>{if(authOwner.current===id)setPendingGuideOwner(id);}} key={session.user.id} session={session} onLogout={async()=>{await unregisterPushToken(api);const result=await auth.auth.signOut();if(result.error)throw result.error;}}/>}{guide!==null&&guideOwner&&<TravelGuide step={guide} anchors={guideAnchors.current} companion={companion} next={()=>visitGuide(guide+1)} back={()=>visitGuide(guide-1)} close={finishGuide}/>}</SafeAreaView>;
+  </ScrollView></TravelSheet>}{utility&&<SocialOverlay {...socialProps} overlay={utility} onOverlay={setUtility} onClose={()=>setUtility(null)} onLogin={()=>{setUtility(null);setScreen('login');}} onOpen={r=>{setUtility(null);readDetail(r,tab==='account'?'account':tab==='home'?'home':'feed');}}/>}{session&&<ProfileSetupGate onRegistered={id=>{if(authOwner.current===id)setPendingGuideOwner(id);}} key={session.user.id} session={session} onLogout={async()=>{await unregisterPushToken(api);const result=await auth.auth.signOut();if(result.error)throw result.error;}}/>}{guide!==null&&guideOwner&&<TravelGuide step={guide} anchors={guideAnchors.current} companion={companion} next={()=>visitGuide(guide+1)} back={()=>visitGuide(guide-1)} close={finishGuide}/>}{bootResolving&&<View style={[StyleSheet.absoluteFill,{zIndex:50}]}><TravelSplash label={t('여행가봥 시작 중')} skipEntrance/></View>}</SafeAreaView>;
 }
 const makeStyles=(c: ThemeColors)=>StyleSheet.create({
  invalidInput:{borderColor:c.error,borderWidth:2},
