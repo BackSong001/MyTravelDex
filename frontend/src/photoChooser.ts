@@ -7,6 +7,7 @@ export type NativePhotoAsset = {
   mimeType: string;
   width: number;
   height: number;
+  exif?: Record<string, unknown> | null;
 };
 
 export type NativeChooserResult = {

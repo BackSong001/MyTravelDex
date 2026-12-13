@@ -22,7 +22,7 @@ beforeEach(()=>{vi.resetAllMocks();platform.OS='android';fileState.size=100;uuid
 test('Android unified picker never uses legacy DocumentPicker or requests READ_MEDIA_IMAGES',async()=>{
  library.mockResolvedValue({canceled:true,assets:null});
  expect((await pickPhotos(false,'system')).canceled).toBe(true);
- expect(library).toHaveBeenCalledWith({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:20,exif:true});
+ expect(library).toHaveBeenCalledWith({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:5,exif:true});
  expect(pick).not.toHaveBeenCalled();
 });
 test('compression enforces actual output dimensions when Android reports a smaller source',async()=>{

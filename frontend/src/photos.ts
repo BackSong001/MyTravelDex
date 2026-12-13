@@ -1,4 +1,4 @@
-import {Platform,Image} from 'react-native';
+import {Platform,Image,PermissionsAndroid} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as MediaLibrary from 'expo-media-library';
@@ -42,28 +42,33 @@ export function cleanupPickedPhotos(assets: readonly {uri:string}[]) {
   }
 }
 
-export async function pickPhotos(fullAccess: boolean, source: 'system' | 'original' | 'camera' = 'system', capacity=20) {
+export const MAX_PICK_PHOTOS = 5;
+
+export async function pickPhotos(fullAccess: boolean, source: 'system' | 'original' | 'camera' = 'system', capacity = MAX_PICK_PHOTOS) {
+  const limit = Math.min(MAX_PICK_PHOTOS, Math.max(1, capacity));
   if(source==='camera'){
     if(Platform.OS!=='web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted)throw new Error('카메라 권한을 허용하거나 사진 목록을 이용해 주세요.');
     const result=await ImagePicker.launchCameraAsync({mediaTypes:['images'],exif:true,quality:1});
     if(Platform.OS!=='web'||result.canceled)return result;
     const asset=result.assets[0],file=asset?.file;
-    if(!file||!await validWebPhoto(file)){cleanupPickedPhotos(result.assets);throw new RecordValidationError('photos','JPEG 또는 PNG 사진을 확인해 주세요.');}
+    if(!file||!await detectWebPhotoMime(file)){cleanupPickedPhotos(result.assets);throw new RecordValidationError('photos','JPEG 또는 PNG 사진을 확인해 주세요.');}
     return result;
   }
   if(Platform.OS==='web'){
-    const result=await DocumentPicker.getDocumentAsync({type:'image/*',multiple:true,base64:false});
+    // Android 모바일 웹에서 accept="image/*"는 GPS를 지우는 시스템 Photo Picker로 우회되므로 외부 갤러리·구글포토·파일 선택기를 연다.
+    const androidWeb = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+    const result=await DocumentPicker.getDocumentAsync({type:androidWeb?'*/*':'image/*',multiple:limit!==1,base64:false});
     if(result.canceled)return {canceled:true as const,assets:null};
-    if(capacity===20&&result.assets.length>20){cleanupPickedPhotos(result.assets);throw new RecordValidationError('photos','사진은 20장까지 선택할 수 있습니다.');}
     const assets:ImagePicker.ImagePickerAsset[]= [];let rejectedCount=0,overflow=0;
     for(const document of result.assets){
       try{
-        if(assets.length>=capacity){overflow++;cleanupPickedPhotos([document]);continue;}
+        if(assets.length>=limit){overflow++;cleanupPickedPhotos([document]);continue;}
         const file=document.file;
-        if(!file||!await validWebPhoto(file)||document.mimeType!==file.type)throw new Error('Invalid photo');
+        const mimeType=file?await detectWebPhotoMime(file):null;
+        if(!file||!mimeType||(document.mimeType&&document.mimeType!==file.type&&document.mimeType!==mimeType))throw new Error('Invalid photo');
         const dimensions=await imageSize(document.uri);
         if(!dimensions.width||!dimensions.height||dimensions.width*dimensions.height>40000000)throw new Error('Invalid photo dimensions');
-        assets.push({uri:document.uri,file,fileName:document.name,fileSize:file.size,mimeType:document.mimeType,type:'image',...dimensions});
+        assets.push({uri:document.uri,file,fileName:document.name,fileSize:file.size,mimeType,type:'image',...dimensions});
       }catch{rejectedCount++;cleanupPickedPhotos([document]);}
     }
     if(!assets.length)throw new RecordValidationError('photos','선택한 사진을 읽을 수 없습니다. JPEG·PNG, 20 MiB·40메가픽셀 이하 사진을 선택해 주세요.');
@@ -72,33 +77,42 @@ export async function pickPhotos(fullAccess: boolean, source: 'system' | 'origin
   if (Platform.OS === 'android') {
     const chooser = getPhotoChooser();
     if (chooser) {
-      const picked = await chooser.pickImages(Math.min(20, Math.max(1, capacity)), '사진 선택');
+      // Android 10~16 MediaStore/DocumentsUI에서 사진 EXIF GPS가 마스킹되지 않도록 위치 메타데이터 권한만 요청한다(READ_MEDIA_IMAGES 미사용).
+      try {
+        const mediaLocation = PermissionsAndroid?.PERMISSIONS?.ACCESS_MEDIA_LOCATION;
+        if (mediaLocation && PermissionsAndroid?.check && PermissionsAndroid?.request) {
+          const granted = await PermissionsAndroid.check(mediaLocation);
+          if (!granted) await PermissionsAndroid.request(mediaLocation);
+        }
+      } catch { /* 권한 요청을 지원하지 않거나 거부되어도 사진 선택은 계속 진행한다. */ }
+      const picked = await chooser.pickImages(limit, '사진 선택');
       if (picked.canceled) return {canceled: true as const, assets: null};
       const mapped: ImagePicker.ImagePickerAsset[] = picked.assets.map(item => ({
         uri: item.uri, fileName: item.fileName, fileSize: item.fileSize,
-        mimeType: item.mimeType, width: item.width, height: item.height, type: 'image', assetId: null, exif: null,
+        mimeType: item.mimeType, width: item.width, height: item.height, type: 'image', assetId: null, exif: item.exif ?? null,
       }));
-      if (capacity === 20 && picked.overflow > 0) {
-        cleanupPickedPhotos(mapped);
-        throw new Error('사진은 20장까지 선택할 수 있습니다.');
-      }
       if (!mapped.length) throw new RecordValidationError('photos', '선택한 사진을 읽을 수 없습니다. JPEG·PNG, 20 MiB·40메가픽셀 이하 사진을 선택해 주세요.');
       return {canceled: false as const, assets: mapped, rejectedCount: picked.rejectedCount, overflow: picked.overflow};
     }
   }
-  const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:capacity!==1,selectionLimit:Math.min(20,Math.max(1,capacity)),exif:true});
-  if (capacity===20 && !result.canceled && result.assets.length > 20) {
-    cleanupPickedPhotos(result.assets);
-    throw new Error('사진은 20장까지 선택할 수 있습니다.');
+  const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:limit!==1,selectionLimit:limit,exif:true});
+  if (!result.canceled && result.assets.length > limit) {
+    const kept = result.assets.slice(0, limit);
+    const extra = result.assets.slice(limit);
+    cleanupPickedPhotos(extra);
+    return {canceled: false as const, assets: kept, rejectedCount: 0, overflow: extra.length};
   }
   return result;
 }
 
-async function validWebPhoto(file:globalThis.File){
- if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>MAX_PHOTO_BYTES)return false;
+async function detectWebPhotoMime(file:globalThis.File):Promise<'image/jpeg'|'image/png'|null>{
+ if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>MAX_PHOTO_BYTES)return null;
  const bytes=new Uint8Array(await file.slice(0,8).arrayBuffer());
- return file.type==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:
-   file.type==='image/png'&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+ const isJpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+ const isPng=[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+ if(isJpeg&&(!file.type||file.type==='image/jpeg'||file.type==='image/jpg'))return 'image/jpeg';
+ if(isPng&&(!file.type||file.type==='image/png'))return 'image/png';
+ return null;
 }
 const MAX_PHOTO_BYTES=20*1024*1024;
 async function selectedFileMetadata(asset:ImagePicker.ImagePickerAsset){

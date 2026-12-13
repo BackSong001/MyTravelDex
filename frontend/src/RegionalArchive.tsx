@@ -29,7 +29,7 @@ type Props=ArchiveActions&{
  position:ArchivePosition|null;onPosition:(next:ArchivePosition|null)=>void;
  query:string;onQuery:(q:string)=>void;order:JournalOrder;onOrder:(o:JournalOrder)=>void;tiles:boolean;
  filtered:string;onClearFilter:()=>void;onMine?:()=>void;
- drafts:boolean;onDrafts:()=>void;onStamps:()=>void;onCreate:()=>void;onSettings:()=>void;
+ onStamps:()=>void;onCreate:()=>void;onSettings:()=>void;
 };
 type Panel='regions'|'search'|'sort'|'months'|'tools';
 type ToolRef=React.ElementRef<typeof Pressable>;
@@ -41,13 +41,13 @@ function Tool({icon,label,caption=label,onPress,expanded,buttonRef}:{icon:string
  </Pressable>;
 }
 export default function RegionalArchive(props:Props){
- const {api,records,owner,position,onPosition,loading,drafts,query,onQuery,tiles}=props;
+ const {api,records,owner,position,onPosition,loading,query,onQuery,tiles}=props;
  const c=useThemeColors(),region=position?.region??'';
  const [panel,setPanel]=useState<Panel|null>(null);
  const opener=useRef<Panel>('regions');
  const returnTo=useRef<Panel|null>(null);
  const triggers=useRef<Partial<Record<Panel,ToolRef|null>>>({});
- const completed=useMemo(()=>records.filter(r=>r.status==='complete'&&!drafts),[records,drafts]);
+ const completed=useMemo(()=>records.filter(r=>r.status==='complete'),[records]);
  const {width,fontScale}=useWindowDimensions();
  const inRegion=useMemo(()=>region?completed.filter(r=>journalRegion(r)===region):completed,[completed,region]);
  const months=useMemo(()=>[...new Set(inRegion.map(r=>String(r.start_date??'').slice(0,7)).filter(Boolean))].sort().reverse(),[inRegion]);
@@ -79,29 +79,22 @@ export default function RegionalArchive(props:Props){
  const filtered=!!(query||region||props.filtered||position?.month);
  const header=()=>{
   return <View style={{width:'100%',flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:4,borderBottomWidth:1,borderColor:c.line}}>
-   {drafts?<IconAction icon="back" label={t('완료된 여행 보기')} onPress={props.onDrafts}/>:<BrandMark/>}
-   <Text accessibilityRole="header" style={{flex:1,minWidth:84,fontSize:21,fontWeight:'700'}}>{t(drafts?'임시저장':'여행도감')}</Text>
-   {!drafts&&<Tool icon="down" label={t('지역 필터')} caption={region||props.filtered||t('전체 지역')} expanded={panel==='regions'} buttonRef={el=>{triggers.current.regions=el;}} onPress={()=>openPanel('regions')}/>}
-   {!drafts&&<Tool icon="more" label={t('도감 도구')} caption="" expanded={panel==='tools'} buttonRef={el=>{triggers.current.tools=el;}} onPress={()=>openPanel('tools')}/>}
+   <BrandMark/>
+   <Text accessibilityRole="header" style={{flex:1,minWidth:84,fontSize:21,fontWeight:'700'}}>{t('여행도감')}</Text>
+   <Tool icon="down" label={t('지역 필터')} caption={region||props.filtered||t('전체 지역')} expanded={panel==='regions'} buttonRef={el=>{triggers.current.regions=el;}} onPress={()=>openPanel('regions')}/>
+   <Tool icon="more" label={t('도감 도구')} caption="" expanded={panel==='tools'} buttonRef={el=>{triggers.current.tools=el;}} onPress={()=>openPanel('tools')}/>
   </View>;
  };
  const actions=(inSheet:boolean,manage?:()=>void)=><View style={{flexDirection:inSheet?'column':'row',alignItems:inSheet?'stretch':'center',flexWrap:inSheet?'nowrap':'wrap',gap:4,borderTopWidth:1,borderColor:c.line}}>
   <Tool icon="search" label={t('여행 찾기')} buttonRef={el=>{if(!inSheet)triggers.current.search=el;}} onPress={()=>openPanel('search')}/>
-  {(inSheet||!tiles)&&<Tool icon="filter" label={t('정렬')} buttonRef={el=>{if(!inSheet)triggers.current.sort=el;}} onPress={()=>openPanel('sort')}/>}
+  {(inSheet||!tiles)&&<Tool icon="filter" label={t('정렬')} buttonRef={el=>{if(!inSheet)triggers.current.sort=el;}} onPress={()=>openPanel('sort')}/>
+  }
   <Tool icon="plus" label={t('새 여행 기록')} onPress={()=>{setPanel(null);props.onCreate();}}/>
-  {!!owner&&<Tool icon="write" label={t('임시저장 복구')} onPress={()=>{setPanel(null);props.onDrafts();}}/>}
   <Tool icon="stamp" label={t('스탬프 도감')} onPress={()=>{setPanel(null);props.onStamps();}}/>
   {manage&&<Tool icon="select" label={t('사진첩 관리')} onPress={()=>{setPanel(null);manage();}}/>}
  </View>;
  return <View testID="travel-album" style={{alignSelf:'center',width:'100%',maxWidth:978,gap:6,backgroundColor:c.paper}}>
-  {drafts&&header()}
-  {drafts?<View style={{gap:6}}>
-   {loading&&!records.length?<PaperSkeleton label={t('여행 기록 불러오는 중')}/>:records.filter(r=>r.status==='draft').map(r=>
-    <Pressable key={r.id} accessibilityRole="button" onPress={()=>props.onOpen(r)} style={{paddingVertical:12,borderBottomWidth:1,borderColor:c.line}}>
-     <Text style={{fontWeight:'600'}}>{r.title||t('제목 없는 여행')}</Text><Text style={{color:c.muted}}>{r.start_date}</Text>
-    </Pressable>)}
-   {!loading&&!props.failed&&!records.some(r=>r.status==='draft')&&<Text>{t('아직 표시할 내용이 없어요.')}</Text>}
-  </View>:<PhotoBook key={JSON.stringify([region,position?.month??null])} api={api} photos={prints} owner={owner} authors={props.authors} provinces={provinces} activeRegion={region||props.filtered} onSelectRegion={name=>{if(props.filtered)props.onClearFilter();onPosition({region:region===name?'':name,month:position?.month});}} onStamps={props.onStamps} position={position??{region:''}} onPosition={onPosition} order={props.order}
+  <PhotoBook key={JSON.stringify([region,position?.month??null])} api={api} photos={prints} owner={owner} authors={props.authors} provinces={provinces} activeRegion={region||props.filtered} onSelectRegion={name=>{if(props.filtered)props.onClearFilter();onPosition({region:region===name?'':name,month:position?.month});}} onStamps={props.onStamps} position={position??{region:''}} onPosition={onPosition} order={props.order}
     scopeLabel={[region||props.filtered||t('전체 지역'),month?month.replace('-','.'):t('전체 기간'),query.trim()].filter(Boolean).join(' · ')}
     onOpen={props.onOpen} onBulk={props.onBulk} onVisibility={props.onVisibility} visibilityBusy={props.visibilityBusy} visibilityErrors={props.visibilityErrors} tools={header()} footer={actions(false)} monthHeader={<View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,borderBottomWidth:1,borderColor:c.line}}>
      <Tool icon="down" label={t('월 필터')} caption={month?month.replace('-','.'):t('전체 기간')} expanded={panel==='months'} buttonRef={el=>{triggers.current.months=el;}} onPress={()=>openPanel('months')}/>
@@ -139,6 +132,6 @@ export default function RegionalArchive(props:Props){
      <Text>{query?t('검색 결과가 없어요'):region||props.filtered?t('이 지역에는 아직 여행 기록이 없어요.'):t('아직 표시할 내용이 없어요.')}</Text>
      {filtered&&<Tool icon="back" label={t('전체 여행 보기')} onPress={reset}/>}
     </View>)}
-  </>}</PhotoBook>}
+  </>}</PhotoBook>
  </View>;
 }

@@ -32,10 +32,11 @@ beforeEach(()=>{
   bytes.mockReturnValue(123);let id=0;uuid.mockImplementation(()=>`photo-${++id}`);
 });
 
-test('TC-PHOTO-CHOOSER-01: Android uses native app chooser once without MediaLibrary or legacy ImagePicker',async()=>{
+test('TC-PHOTO-CHOOSER-01: Android uses native app chooser once and preserves native EXIF metadata',async()=>{
+  const exif={DateTimeOriginal:'2026:12:13 10:00:00',GPSLatitude:37.5665,GPSLatitudeRef:'N',GPSLongitude:126.978,GPSLongitudeRef:'E'};
   const pickImages=vi.fn().mockResolvedValue({
     canceled:false,
-    assets:[{uri:'file:///app/cache/pick-1.jpg',fileName:'trip.jpg',fileSize:1234,mimeType:'image/jpeg',width:2400,height:1600}],
+    assets:[{uri:'file:///app/cache/pick-1.jpg',fileName:'trip.jpg',fileSize:1234,mimeType:'image/jpeg',width:2400,height:1600,exif}],
     rejectedCount:0,overflow:0,
   });
   chooser.mockReturnValue({pickImages});
@@ -43,44 +44,48 @@ test('TC-PHOTO-CHOOSER-01: Android uses native app chooser once without MediaLib
   expect(pickImages).toHaveBeenCalledWith(5,'사진 선택');
   expect(result).toEqual({
     canceled:false,
-    assets:[{uri:'file:///app/cache/pick-1.jpg',fileName:'trip.jpg',fileSize:1234,mimeType:'image/jpeg',width:2400,height:1600,type:'image',assetId:null,exif:null}],
+    assets:[{uri:'file:///app/cache/pick-1.jpg',fileName:'trip.jpg',fileSize:1234,mimeType:'image/jpeg',width:2400,height:1600,type:'image',assetId:null,exif}],
     rejectedCount:0,overflow:0,
   });
   expect(library).not.toHaveBeenCalled();expect(document).not.toHaveBeenCalled();expect(info).not.toHaveBeenCalled();
 });
 
-test('Android native chooser handles cancellation, overflow at 20-limit cleanup, and empty valid picks',async()=>{
+test('Android native chooser enforces 5-photo cap, handles cancellation, overflow, and empty valid picks',async()=>{
   const pickImages=vi.fn();chooser.mockReturnValue({pickImages});
   pickImages.mockResolvedValueOnce({canceled:true,assets:[],rejectedCount:0,overflow:0});
   expect(await photos.pickPhotos(false,'system',20)).toEqual({canceled:true,assets:null});
+  expect(pickImages).toHaveBeenCalledWith(5,'사진 선택');
 
   pickImages.mockResolvedValueOnce({
     canceled:false,
-    assets:Array.from({length:20},(_,i)=>({uri:`file:///app/cache/pick-${i}.jpg`,fileName:`${i}.jpg`,fileSize:10,mimeType:'image/jpeg',width:10,height:10})),
-    rejectedCount:0,overflow:1,
+    assets:Array.from({length:5},(_,i)=>({uri:`file:///app/cache/pick-${i}.jpg`,fileName:`${i}.jpg`,fileSize:10,mimeType:'image/jpeg',width:10,height:10})),
+    rejectedCount:0,overflow:2,
   });
-  await expect(photos.pickPhotos(false,'system',20)).rejects.toThrow('20');
-  expect(remove).toHaveBeenCalledTimes(20);
+  const capped=await photos.pickPhotos(false,'system',20);
+  expect(capped.canceled).toBe(false);
+  if(!capped.canceled){expect(capped.assets).toHaveLength(5);expect(capped.overflow).toBe(2);}
 
   pickImages.mockResolvedValueOnce({canceled:false,assets:[],rejectedCount:1,overflow:0});
   await expect(photos.pickPhotos(false,'system',5)).rejects.toThrow('사진');
 });
 
-test('Android fallback (without native chooser) and iOS use modern ImagePicker without legacy flag',async()=>{
+test('Android fallback (without native chooser) and iOS use modern ImagePicker capped at 5 photos',async()=>{
   const result={canceled:false,assets:[{uri:'file:///app/cache/cloud.jpg',width:2,height:3,assetId:null,exif:{}}]};
   library.mockResolvedValue(result);
   expect(await photos.pickPhotos(false,'system',20)).toEqual(result);
-  expect(library).toHaveBeenCalledWith({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:20,exif:true});
+  expect(library).toHaveBeenCalledWith({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:5,exif:true});
   expect(library.mock.calls[0][0]).not.toHaveProperty('legacy');
   platform.OS='ios';
   await photos.pickPhotos(true,'system',1);
   expect(library).toHaveBeenLastCalledWith({mediaTypes:['images'],allowsMultipleSelection:false,selectionLimit:1,exif:true});
 });
 
-test('system picker rejects providers returning more than 20 photos and releases cache copies',async()=>{
-  library.mockResolvedValue({canceled:false,assets:Array.from({length:21},(_,i)=>({uri:`file:///app/cache/${i}.jpg`,width:2,height:3}))});
-  await expect(photos.pickPhotos(false)).rejects.toThrow('20');
-  expect(remove).toHaveBeenCalledTimes(21);
+test('system picker trims providers returning more than 5 photos and releases extra cache copies',async()=>{
+  library.mockResolvedValue({canceled:false,assets:Array.from({length:7},(_,i)=>({uri:`file:///app/cache/${i}.jpg`,width:2,height:3}))});
+  const trimmed=await photos.pickPhotos(false);
+  expect(trimmed.canceled).toBe(false);
+  if(!trimmed.canceled){expect(trimmed.assets).toHaveLength(5);expect('overflow' in trimmed&&trimmed.overflow).toBe(2);}
+  expect(remove).toHaveBeenCalledTimes(2);
 });
 
 test('cleanup deletes only app cache files and ignores non-cache or missing URIs',()=>{

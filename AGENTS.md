@@ -8,9 +8,18 @@ FR-MOBILE-UX-01에 따라 폴라로이드 확대(`PrintReader`)는 상단에 작
 
 FR-PUSH-NOTIF-01에 따라 Android 푸시는 Git 제외 파일 `frontend/google-services.json`(존재 시 `app.config.ts`에서 조건부 연결)과 `expo-notifications`, Supabase Edge Function `push-dispatch`(FCM HTTP v1)를 사용한다. 서버 Secret `FIREBASE_SERVICE_ACCOUNT_JSON`·`PUSH_DISPATCH_SECRET`은 클라이언트·문서·Git에 절대 기록하지 않는다. 알림은 고유 `tag`로 중첩되어 쌓이며, Android·웹 공통 `AppSettings`에서 전체 및 5개 항목별 ON/OFF를 관리한다.
 
+## 사진 위치(EXIF GPS) 자동 추출 · 외부 갤러리 선택 · 작성 UX (핵심 정체성)
+
+사진 메타데이터(EXIF GPS 위치·촬영일)를 자동으로 읽어 지도에 여행을 기록하는 것은 **여행가봥의 핵심 아이덴티티**이므로 어떤 리팩터링·권한 정리·출시 최적화 작업에서도 절대 깨뜨리지 않는다.
+- Android 사진 선택(`photo-chooser`)은 시스템 Photo Picker가 가로채 GPS를 삭제하는 `ACTION_GET_CONTENT`를 메인으로 쓰지 않고, `ACTION_PICK` (`setDataAndType(EXTERNAL_CONTENT_URI, "image/*")`)을 메인으로, `ACTION_OPEN_DOCUMENT`를 보조(`EXTRA_INITIAL_INTENTS`)로 구성해 **구글포토 · 삼성 갤러리 · 파일** 등 외부 앱 선택기를 1회만 연다.
+- Play Store 정책 준수를 위해 `READ_MEDIA_IMAGES`는 선언·요청하지 않되, `ACCESS_MEDIA_LOCATION`은 매니페스트에 선언하고 앱 시작 시가 아닌 **사진 선택(`사진 목록`) 직전**에 최초 1회 런타임 요청한다.
+- `PhotoChooserModule.kt`는 AndroidX `ExifInterface`와 `MediaStore.setRequireOriginal(uri)`(폴백 포함)로 원본 스트림에서 GPS·촬영일을 직접 추출해 `exif`로 반환하며, HEIC/HEIF/WebP는 JPEG로 변환하면서도 추출한 EXIF GPS·촬영일을 반드시 보존한다.
+- 모바일·웹 공통으로 `사진 목록`은 외부 갤러리/구글포토/파일에서 **최대 5장**까지 선택한다(Android 모바일 웹은 `accept="*/*"` + 매직 바이트 검사로 시스템 Photo Picker 우회를 방지한다).
+- 작성 화면의 `작성 취소`·`×`·Android 뒤로가기는 확인 팝업 없이 즉시 종료하며, 사용자 노출 `임시저장`(`이어서 쓰기`·`임시저장 복구`) UI는 두지 않는다(내부 저장 RPC `finalize_travel_record` 계약과 완료 기록 수정은 유지).
+
 ## Android 출시 최적화 · 필수 약관 동의 · 사진 선택기
 
-FR-TERMS-CONSENT-01에 따라 약관 미동의 계정(신규·기존 전체)은 Android·웹 공통으로 서비스 이용약관·개인정보·위치·사진 필수 4종에 동의(`accept_terms`)해야 시작할 수 있다. FR-PHOTO-CHOOSER-01에 따라 Android 사진 선택은 `READ_MEDIA_IMAGES` 권한 요청 없이 `photo-chooser` 로컬 모듈의 시스템 앱 선택기를 1회만 띄우며 `기기 사진`/`원본 파일`은 `사진 목록`으로 통일하고 아이콘 버튼으로 표기한다. 앱 아이콘은 `lavender-backpack.png` 기반 `icon`/`adaptiveIcon`을 사용한다.
+FR-TERMS-CONSENT-01에 따라 약관 미동의 계정(신규·기존 전체)은 Android·웹 공통으로 서비스 이용약관·개인정보·위치·사진 필수 4종에 동의(`accept_terms`)해야 시작할 수 있다. FR-PHOTO-CHOOSER-01에 따라 Android 사진 선택은 `READ_MEDIA_IMAGES` 권한 요청 없이 `photo-chooser` 로컬 모듈로 외부 사진 앱 선택기를 1회만 띄우며 `기기 사진`/`원본 파일`은 `사진 목록`으로 통일하고 아이콘 버튼으로 표기한다. 앱 아이콘은 `lavender-backpack.png` 기반 `icon`/`adaptiveIcon`을 사용한다.
 
 ### Android Play Store 제출용 AAB 빌드 지침
 

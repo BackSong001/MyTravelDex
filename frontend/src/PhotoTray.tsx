@@ -10,7 +10,7 @@ import {Action} from './SocialUI';
 import {JournalIcon} from './Journal';
 import {useReducedMotion} from './Feedback';
 type Photo={id:string;locked?:boolean;asset:{uri:string}};
-type Props={voiceLabel?:string;voice?:()=>void;onManageDraft?:()=>void;onEdited:(id:string,result:ImageResult)=>void;photos:Photo[];disabled:boolean;onRemove:(id:string)=>void;camera:()=>void;library:()=>void;next:()=>void;canContinue:boolean;limit:number;existing:number;notice:string;noticeVersion:number};
+type Props={voiceLabel?:string;voice?:()=>void;onEdited:(id:string,result:ImageResult)=>void;photos:Photo[];disabled:boolean;onRemove:(id:string)=>void;camera:()=>void;library:()=>void;next:()=>void;canContinue:boolean;limit:number;existing:number;notice:string;noticeVersion:number};
 export function SlidePage({children}:{children:React.ReactNode}){
  const reduced=useReducedMotion(),x=useRef(new Animated.Value(0)).current;
  useEffect(()=>{if(reduced)return;x.setValue(55);const anim=Animated.timing(x,{toValue:0,duration:220,useNativeDriver:true});anim.start();return()=>anim.stop();},[reduced,x]);
@@ -33,7 +33,6 @@ export default function PhotoTray(p:Props){
  <View onLayout={e=>setWidth(e.nativeEvent.layout.width)} style={{height:p.photos.length?height:Math.min(174,height),backgroundColor:colors.warm,borderWidth:1,borderColor:colors.line,borderRadius:5,overflow:'hidden',justifyContent:'center'}}>
  {p.photos.length&&width?<ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16} onScroll={e=>setIndex(Math.round(e.nativeEvent.contentOffset.x/width))}>{p.photos.map((photo,i)=><Image key={photo.id} accessibilityLabel={msg`선택 사진 ${i+1}`} source={{uri:photo.asset.uri}} resizeMode="contain" style={{width,height}}/>)}</ScrollView>:<Pressable accessibilityRole="button" accessibilityLabel={t('사진 선택하기')} onPress={()=>showSources(true)} style={{flex:1,minHeight:48,alignItems:'center',justifyContent:'center',gap:8}}><JournalIcon name="plus" size={28}/><Text>{t('사진 추가')}</Text></Pressable>}</View>
  {p.photos[active]&&action(t('사진 편집'),()=>setCrop(p.photos[active]),p.disabled||!!p.photos[active].locked)}
- {p.photos.some(photo=>photo.locked)&&<View style={{gap:4}}><Text style={{color:colors.muted}}>{t('업로드를 시작한 사진은 이 초안에 보관돼요. 제외하려면 초안을 삭제하고 새로 작성해 주세요.')}</Text>{p.onManageDraft&&action(t('초안 삭제 검토'),p.onManageDraft)}</View>}
  {crop&&<PhotoCrop uri={crop.asset.uri} onCancel={()=>setCrop(null)} onApply={result=>{p.onEdited(crop.id,result);setCrop(null);}}/>}
  {p.photos.length>0&&<Action label={t('사진 추가')} onPress={()=>showSources(true)} disabled={p.disabled}/>}
  {sources&&<TravelSheet title={t('사진 선택하기')} height={260} maxWidth={520} onClose={()=>showSources(false)}>

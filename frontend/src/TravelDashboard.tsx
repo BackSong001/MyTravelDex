@@ -15,25 +15,12 @@ import {Action,Notice,SocialPhoto,useSocialStyles} from './SocialUI';
 import {temporaryReadFailure,type TravelApi} from './api';
 import {DASHBOARD_PHOTO_LIMIT,dashboardTileLayout,recentUploadPrints,recentUploadRecords} from './dashboardPhotos';
 
-type Props={onVoice?:()=>void;onCreate:()=>void;onDraw:()=>void;onOpen:(record:any)=>void;owner?:string;records:any[];ready:boolean;error:string;refresh:number;onRetryRecords:()=>void;onJournal:()=>void;visited:string[];onStamps:()=>void;onMap:()=>void;onFeed:()=>void;onDrafts:()=>void;api:TravelApi};
+type Props={onVoice?:()=>void;onCreate:()=>void;onDraw:()=>void;onOpen:(record:any)=>void;owner?:string;records:any[];ready:boolean;error:string;refresh:number;onRetryRecords:()=>void;onJournal:()=>void;visited:string[];onStamps:()=>void;onMap:()=>void;onFeed:()=>void;api:TravelApi};
 export default function TravelDashboard(p:Props){
  const {iconTheme}=usePreferences(),{width,fontScale}=useWindowDimensions();
  const stackedHint=fontScale>=1.35;
  const s=useSocialStyles(),c=useThemeColors();
- const [draftCount,setDraftCount]=useState<number|null>(null);
- const [countFailed,setCountFailed]=useState(false),[attempt,retryCount]=useState(0);
  const [gridWidth,setGridWidth]=useState(0);
- useEffect(()=>{
-  if(!p.owner)return;
-  let current=true;
-  setCountFailed(false);
-  void p.api.draftCount(p.owner).then(count=>{if(current)setDraftCount(count);}).catch(error=>{
-   if(!current)return;
-   if(!temporaryReadFailure(error))setDraftCount(null);
-   setCountFailed(true);
-  });
-  return()=>{current=false;};
- },[p.api,p.owner,p.refresh,attempt]);
  const countsReady=!p.owner||p.ready;
  const countLabel=(value:number)=>countsReady?String(value):p.error?t('확인 실패'):t('확인 중');
  const [identity,setIdentity]=useState(''),[guestRecords,setGuestRecords]=useState<any[]>([]),[guestReady,setGuestReady]=useState(!!p.owner);
@@ -101,8 +88,6 @@ export default function TravelDashboard(p:Props){
   {!!recent.error&&<Notice message={recent.error} retry={recent.retry}/>}
  </View>;
  const directory=<View style={{borderTopWidth:1,borderColor:c.line}}>
-  {p.owner&&link(t('이어서 쓰기'),'album',p.onDrafts,draftCount===null?t(countFailed?'확인 실패':'확인 중'):msg`임시저장 ${draftCount}개`,t('임시저장 보기'))}
-  {countFailed&&<Notice message={t('임시저장 개수를 확인하지 못했어요.')} retry={()=>retryCount(n=>n+1)} retryLabel={t('임시저장 개수 다시 확인')}/>}
   {link(t('여행 스탬프'),'stamps',p.onStamps,p.owner?countLabel(p.visited.length)+' / '+provinceFeatures.length:undefined,t('지역 스탬프 보기'))}
   {link(t('어디로 가봥?'),'destination',p.onDraw,t('다음 여행지 뽑기'))}
   {p.owner&&link(t('내 여행 전체'),'album',p.onJournal)}
