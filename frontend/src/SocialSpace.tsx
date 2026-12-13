@@ -215,7 +215,7 @@ function InlinePrintSocial(props:Props&{record:any;likeTrigger:React.MutableRefO
    </Pressable>}
   </View>}
   {props.owner?<View style={{flexDirection:'row',alignItems:'center',gap:6}}>
-   <TextInput accessibilityLabel={t('댓글 내용')} placeholder={t('여행 이야기를 남겨보세요')} placeholderTextColor={c.muted} value={body} editable={!sending} maxLength={1000} returnKeyType="send" onSubmitEditing={()=>void submitComment()} style={[s.input,{flex:1,minHeight:40,paddingVertical:8,paddingHorizontal:10,fontSize:14}]} onChangeText={v=>{if(v!==body)pendingId.current=Crypto.randomUUID();setBody(v);}}/>
+   <TextInput accessibilityLabel={t('댓글 내용')} placeholder={t('여행 이야기를 남겨보세요')} placeholderTextColor={c.muted} value={body} editable={!sending} maxLength={1000} returnKeyType="send" onSubmitEditing={()=>void submitComment()} style={[s.input,{flex:1,minHeight:40,paddingVertical:8,paddingHorizontal:10,fontSize:Platform.OS==='web'?16:14}]} onChangeText={v=>{if(v!==body)pendingId.current=Crypto.randomUUID();setBody(v);}}/>
    <Action label={sending?t('보내는 중'):t('댓글 보내기')} primary disabled={sending||!body.trim()} onPress={()=>void submitComment()}/>
   </View>:<Action label={t('로그인하고 댓글 쓰기')} onPress={props.onLogin}/>}
  </View>;

@@ -22,7 +22,9 @@ export default function TravelSheet({title,children,onClose,closeLabel=t('닫기
  const closing=useRef(false),host=useRef<View>(null),panel=useRef<View>(null);
  const [trigger]=React.useState(()=>Platform.OS==='web'&&typeof document!=='undefined'&&document.activeElement instanceof HTMLElement?document.activeElement:null);
  const webAnimation=useRef<Animation|null>(null);
+ const currentY=useRef(reduced?0:viewport.height);
  const moveTo=useCallback((y:number)=>{
+  currentY.current=y;
   if(Platform.OS!=='web'){offset.setValue(y);return;}
   webAnimation.current?.cancel();webAnimation.current=null;
   const node=panel.current as unknown as HTMLElement|null;
@@ -34,11 +36,11 @@ export default function TravelSheet({title,children,onClose,closeLabel=t('닫기
   if(Platform.OS==='web'){
    const node=panel.current as unknown as HTMLElement|null;
    if(!node){done?.();return;}
-   const from=getComputedStyle(node).transform;
+   const fromY=currentY.current;
    moveTo(y);
-   if(!node.animate){done?.();return;}
+   if(!node.animate||fromY===y){done?.();return;}
    // 웹 브라우저가 시트 변환을 소유해 내용이 갱신되어도 마지막 위치에 도착한다.
-   const animation=node.animate([{transform:from},{transform:node.style.transform}],{duration,easing:exit?'cubic-bezier(.55,.085,.68,.53)':'cubic-bezier(.33,1,.68,1)'});
+   const animation=node.animate([{transform:'translateY('+fromY+'px)'},{transform:'translateY('+y+'px)'}],{duration,easing:exit?'cubic-bezier(.55,.085,.68,.53)':'cubic-bezier(.33,1,.68,1)'});
    webAnimation.current=animation;
    animation.onfinish=()=>{webAnimation.current=null;done?.();};
   }else{

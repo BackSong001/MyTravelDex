@@ -9,7 +9,7 @@ import {JournalIcon} from './Journal';
 import {TravelSplash} from './TravelSplash';
 import React, {useEffect, useRef, useState} from 'react';
 import Text from './FontText';
-import {ActivityIndicator, Modal, ScrollView, Share, StyleSheet, TextInput, View} from 'react-native';
+import {ActivityIndicator, Modal, Platform, ScrollView, Share, StyleSheet, TextInput, View} from 'react-native';
 import * as Linking from 'expo-linking';
 import {ApiError} from './api';
 import {api} from './runtime';
@@ -424,7 +424,7 @@ function FriendsList({session, onChanged, onMap, inviteCode, onInviteHandled,map
       </View>
     </View>}
     {pane==='search'&&<View nativeID="friends-search-panel" role="tabpanel" aria-labelledby="friends-search-tab"><View accessibilityLabel={t("전체 여행자 목록")} style={s.friendSheet}>
-      <View style={s.friendSearch}><TextInput accessibilityLabel={t("공개 여행자 닉네임 또는 유저 ID")} placeholder={t("닉네임 또는 6자리 유저 ID")} placeholderTextColor={c.muted} value={query} onChangeText={setQuery} style={[s.input,s.flex,{fontSize:13}]} returnKeyType="search" onSubmitEditing={()=>void search(query)} autoCapitalize="none"/><Button compact label={searching?t('검색 중…'):t('여행자 검색')} onPress={()=>void search(query)} disabled={searching}/></View>
+      <View style={s.friendSearch}><TextInput accessibilityLabel={t("공개 여행자 닉네임 또는 유저 ID")} placeholder={t("닉네임 또는 6자리 유저 ID")} placeholderTextColor={c.muted} value={query} onChangeText={setQuery} style={[s.input,s.flex,{fontSize:Platform.OS==='web'?16:13}]} returnKeyType="search" onSubmitEditing={()=>void search(query)} autoCapitalize="none"/><Button compact label={searching?t('검색 중…'):t('여행자 검색')} onPress={()=>void search(query)} disabled={searching}/></View>
       <Text style={s.friendHint}>{t("닉네임이나 유저 ID로 여행자를 찾을 수 있어요.")}</Text>
       <View style={s.actions}><Button compact label={t("전체 여행자 보기")} onPress={()=>{setQuery('');void search('');}} disabled={searching} secondary/><Button compact label={t("여행자 목록 새로고침")} onPress={()=>void search(lastQuery,offset)} disabled={searching} secondary/></View>
       <Text accessibilityRole="header" style={s.friendSectionTitle}>{lastQuery.trim()?t('검색 결과'):t('전체 여행자')}</Text>

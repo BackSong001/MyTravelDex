@@ -60,7 +60,7 @@ function MapReader({api,record,author,identity,color,expanded,expand,onDetail}:{
      tabIndex:-1,style:{touchAction:'pan-y'},
      onPointerDown:(e:React.PointerEvent)=>begin(e.nativeEvent.clientX,e.nativeEvent.clientY),
      onPointerUp:(e:React.PointerEvent)=>finish(e.nativeEvent.clientX,e.nativeEvent.clientY),
-     onPointerCancel:()=>{start.current=null;swiped.current=true;},
+     onPointerCancel:()=>{start.current=null;},
     } as any:{
      onTouchStart:(e:any)=>begin(e.nativeEvent.pageX,e.nativeEvent.pageY),
      onTouchEnd:(e:any)=>{const point=e.nativeEvent.changedTouches?.[0]??e.nativeEvent;finish(point.pageX,point.pageY);},

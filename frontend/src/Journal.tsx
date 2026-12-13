@@ -105,7 +105,7 @@ export function JournalNav({tab,onTab,onMapFocus,anchors}: {tab:JournalTab;onTab
  }
  return <View accessibilityRole="tablist" accessibilityLabel={t("주요 탐색")}
   {...(Platform.OS==='web'&&{'aria-orientation':'horizontal' as const,onKeyDown:moveFocus})}
-  style={{width:'100%',paddingBottom:Math.max(4,insets.bottom),borderTopWidth:1,borderColor:c.line,backgroundColor:c.paper}}>
+  style={[{width:'100%',paddingBottom:Math.max(4,insets.bottom),borderTopWidth:1,borderColor:c.line,backgroundColor:c.paper},Platform.OS==='web'&&({paddingBottom:'max(4px, env(safe-area-inset-bottom))'} as any)]}>
   <View style={{width:'100%',maxWidth:640,alignSelf:'center',flexDirection:'row',justifyContent:'space-evenly'}}>
    {tabIcons.map(id=><Pressable key={id} ref={node=>{if(anchors)anchors[id]=node;}} accessibilityRole="tab" accessibilityLabel={t(tabLabels[id])} accessibilityState={{selected:tab===id}} aria-selected={tab===id}
     {...(Platform.OS==='web'&&{tabIndex:id===entry?0:-1,onBlur:()=>setFocused(null)})} onFocus={()=>{if(Platform.OS==='web')setFocused(id);if(id==='map')onMapFocus?.();}} onPress={()=>onTab(id)}

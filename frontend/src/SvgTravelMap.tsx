@@ -765,9 +765,12 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
    if(frame)cancelAnimationFrame(frame);
    flush();stopAnimation();gesture.current=null;setPressedPhoto(null);
   };
+  const blockSafariGesture=(event:Event)=>{event.preventDefault();};
   canvas.addEventListener('wheel',wheel,{passive:false});
+  canvas.addEventListener('gesturestart',blockSafariGesture,{passive:false});
+  canvas.addEventListener('gesturechange',blockSafariGesture,{passive:false});
   document.addEventListener('visibilitychange',suspend);
-  return ()=>{canvas.removeEventListener('wheel',wheel);document.removeEventListener('visibilitychange',suspend);cancel();cancelWheel.current=undefined;};
+  return ()=>{canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('gesturestart',blockSafariGesture);canvas.removeEventListener('gesturechange',blockSafariGesture);document.removeEventListener('visibilitychange',suspend);cancel();cancelWheel.current=undefined;};
  },[]);
  const activeName=island?homeIslands.find(f=>f.properties.code===island)?.properties.name:selected==='other'?t('해외·지역 미배정'):selected?districts.find(d=>d.properties.code===selected)?.properties.name:province?regions.find(r=>r.properties.code===province)?.properties.name:t('대한민국');
  useEffect(()=>{

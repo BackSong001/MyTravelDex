@@ -1,6 +1,6 @@
 import {t} from './translate';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {Animated, Easing, Pressable, ScrollView, StyleSheet, View} from 'react-native';
+import {Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import Svg, {Circle, G, Path} from 'react-native-svg';
 import {useReducedMotion} from './Feedback';
 import Text from './FontText';
@@ -79,10 +79,19 @@ export default function TravelMascot({compact=false,owner,api}:{compact?:boolean
     photo.setValue(0);
     hop.setValue(0);
     const breathing = Animated.loop(Animated.timing(idle,{
-      toValue:1, duration:5400, easing:Easing.linear, isInteraction:false, useNativeDriver:true,
+      toValue:1, duration:5400, easing:Easing.linear, isInteraction:false, useNativeDriver:Platform.OS!=='web',
     }));
-    if (!reduced && (!compact||open)) breathing.start();
-    return () => {breathing.stop(); playing.current?.stop();};
+    const shouldRun = () => !reduced && (!compact||open) && (Platform.OS!=='web'||typeof document==='undefined'||!document.hidden);
+    if (shouldRun()) breathing.start();
+    const onVisibility = () => {
+      if (shouldRun()) breathing.start();
+      else breathing.stop();
+    };
+    if (Platform.OS==='web'&&typeof document!=='undefined') document.addEventListener('visibilitychange',onVisibility);
+    return () => {
+      if (Platform.OS==='web'&&typeof document!=='undefined') document.removeEventListener('visibilitychange',onVisibility);
+      breathing.stop(); playing.current?.stop();
+    };
   },[reduced,idle,wave,photo,hop,compact,open]);
 
   function play(trick:Trick) {

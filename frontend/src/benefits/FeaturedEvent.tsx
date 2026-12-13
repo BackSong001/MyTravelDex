@@ -45,7 +45,7 @@ export function FeaturedEvent({events,memory,now,seen,active,visible,failed,onMa
    drag.setValue(Math.sign(dx)*Math.min(Math.abs(dx),cardWidth/3));
   }
  }
- function cancel(){if(start.current){start.current=null;swiped.current=true;drag.setValue(0);}}
+ function cancel(){if(start.current){start.current=null;drag.setValue(0);}}
  function up(x:number,y:number){
   const from=start.current;start.current=null;drag.setValue(0);if(!from)return;
   const dx=x-from.x,dy=y-from.y;

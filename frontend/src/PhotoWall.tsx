@@ -20,6 +20,7 @@ function containedRect(bounds:Rect,ratio:number):Rect{
  return {x:bounds.x+(bounds.width-width)/2,y:bounds.y+(bounds.height-height)/2,width,height};
 }
 export const nativeBackdrop=Platform.OS==='android'&&Number(Platform.Version)>=31;
+const isIosWebKit=Platform.OS==='web'&&typeof navigator!=='undefined'&&(/iP(?:hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
 export type PrintSource=Rect&{id:string;uri:string;ratio:number};
 export type Print={id:string;record:any;index:number;count:number};
 type PhotoRow={id:string;travel_record_id:string};
@@ -345,7 +346,7 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
    if(targetEl&&(targetEl.tagName==='INPUT'||targetEl.tagName==='TEXTAREA'||targetEl.isContentEditable))return;
    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1);}
   }}:{})}>
-   <View testID="photo-scrim" style={[StyleSheet.absoluteFill,{backgroundColor:'rgba(30,30,27,0.44)'},Platform.OS==='web'&&({backdropFilter:'blur(6px)',WebkitBackdropFilter:'blur(6px)'} as any)]}>
+   <View testID="photo-scrim" style={[StyleSheet.absoluteFill,{backgroundColor:isIosWebKit?'rgba(30,30,27,0.56)':'rgba(30,30,27,0.44)'},Platform.OS==='web'&&!isIosWebKit&&({backdropFilter:'blur(6px)',WebkitBackdropFilter:'blur(6px)'} as any)]}>
     <Pressable accessible={false} focusable={false} aria-hidden accessibilityElementsHidden onPress={mapOpen?()=>closeMap():close} style={StyleSheet.absoluteFill}/>
    </View>
    {mapOpen&&<PhotoLocationMap key={JSON.stringify([api.url,api.viewerId,current.id])} api={api} recordId={record.id} ownerId={record.owner_id} photoId={current.id} accessLost={accessLost} onClose={()=>closeMap()} onPhoto={()=>closeMap(true)}/>}
@@ -387,7 +388,7 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
            flip();
           },
          })}
-         style={{height:photoHeight,opacity:turn,transform:[{perspective:900},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:['65deg','0deg']})}]}}>
+         style={[{height:photoHeight,opacity:turn,backfaceVisibility:'hidden',transform:[{perspective:900},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:['65deg','0deg']})}]},Platform.OS==='web'&&({WebkitBackfaceVisibility:'hidden'} as any)]}>
          <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{flex:1}} contentContainerStyle={{flexGrow:1,padding:width<360?12:18,gap:10}}>
           <Text pointerEvents="none" accessibilityRole="header" style={{fontFamily:bookType,fontSize:24,lineHeight:32,fontWeight:'700',color:ink}}>{title}</Text>
           {!!record.content&&<ReviewText key={record.id} value={record.content} onInteract={markInnerAction}/>}
@@ -397,8 +398,9 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
           {actions&&<View onTouchStart={markInnerAction} {...(Platform.OS==='web'?{onClickCapture:markInnerAction} as any:{})}>{actions(record)}</View>}
          </ScrollView>
         </Animated.View>:<View style={{height:photoHeight,position:'relative'}}>
-         <Animated.View style={{
+         <Animated.View style={[{
           height:photoHeight,
+          backfaceVisibility:'hidden',
           opacity:direction.current?turn.interpolate({inputRange:[0,1],outputRange:[0.84,1]}):turn,
           transform:[
            {perspective:900},
@@ -407,7 +409,7 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
            {rotateZ:turn.interpolate({inputRange:[0,1],outputRange:[`${direction.current*2.4}deg`,'0deg']})},
            {rotateY:turn.interpolate({inputRange:[0,1],outputRange:[direction.current?'0deg':'-65deg','0deg']})},
           ],
-         }}>
+         },Platform.OS==='web'&&({WebkitBackfaceVisibility:'hidden'} as any)]}>
           <SocialPhoto key={current.id} api={api} id={current.id} variant={photoVariant} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={StyleSheet.absoluteFill}
            frame={image=><Pressable accessible={false} focusable={false} onPress={()=>handleFrontPress(record)} {...(Platform.OS==='web'&&onDoubleTap?{onDoubleClick:(e:any)=>{e.preventDefault();handleDoubleTap(record);}} as any:{})} style={{flex:1}}>{image}</Pressable>}/>
          </Animated.View>

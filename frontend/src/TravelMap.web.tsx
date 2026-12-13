@@ -12,7 +12,10 @@ export function preloadMap(){
  void import('./webAtlas').catch(()=>{});
 }
 
+const isIosWebKit=typeof navigator!=='undefined'&&(/iP(?:hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
+
 export function prepareMapOnIdle(){
+ if(isIosWebKit)return;
  const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
  if(connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType??''))return;
  let active=true,cancel:(()=>void)|undefined;
@@ -23,7 +26,7 @@ export function prepareMapOnIdle(){
    const id=window.requestIdleCallback(job);
    cancel=()=>window.cancelIdleCallback(id);
   }else{
-   const id=window.setTimeout(job,0);
+   const id=window.setTimeout(job,1200);
    cancel=()=>window.clearTimeout(id);
   }
  }
