@@ -143,9 +143,10 @@ type Props={
   reduced:boolean;
   attractions:readonly DrawAttractionPin[];
   onSelectAttraction?:(place:Attraction)=>void;
+  onNationalReady?:()=>void;
 };
 
-export default function DestinationDrawMap({active,result,running,reduced,attractions,onSelectAttraction}:Props){
+export default function DestinationDrawMap({active,result,running,reduced,attractions,onSelectAttraction,onNationalReady}:Props){
   useEffect(()=>{ensureDrawKeyframes();},[]);
   const canLoadTiles=!web||(typeof window!=='undefined'&&/^https?:$/.test(window.location.protocol));
   const [size,setSize]=useState({width:360,height:320});
@@ -156,6 +157,8 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
   const [pullVignette,setPullVignette]=useState(0);
 
   const hostRef=useRef<View>(null);
+  const onNationalReadyRef=useRef(onNationalReady);
+  onNationalReadyRef.current=onNationalReady;
   const motionCamera=useRef<((camera:TileCamera,afterPaint:()=>void)=>void)|null>(null);
   const animFrame=useRef<number|null>(null);
   const animVersion=useRef(0);
@@ -351,6 +354,7 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
       setMoving(false);
       setPullVignette(0);
       if(result)setBurstKey(k=>k+1);
+      else onNationalReadyRef.current?.();
       return;
     }
     const scaleRatio=goal.scale()/start.scale();
@@ -360,6 +364,7 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
       setMoving(false);
       setPullVignette(0);
       if(result)setBurstKey(k=>k+1);
+      else onNationalReadyRef.current?.();
       return;
     }
     const version=animVersion.current;
@@ -369,13 +374,14 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
       homeMap:true,
       retargeting:false,
     });
+    const duration=result?trajectory.duration:Math.min(680,Math.round(trajectory.duration*0.58));
     const intermediate=geoMercator().translate(midpoint);
     const begun=performance.now();
     setMoving(true);
     const step=()=>{
       if(version!==animVersion.current)return;
       const elapsed=performance.now()-begun;
-      const progress=Math.min(1,elapsed/trajectory.duration);
+      const progress=Math.min(1,elapsed/duration);
       if(progress>=1){
         liveProjection.current=goal;
         setProjection(()=>goal);
@@ -383,6 +389,7 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
         setPullVignette(0);
         animFrame.current=null;
         if(result)setBurstKey(k=>k+1);
+        else onNationalReadyRef.current?.();
         return;
       }
       const {center,scale,pullIntensity}=trajectory.sample(progress);

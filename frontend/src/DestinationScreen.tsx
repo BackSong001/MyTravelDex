@@ -23,17 +23,19 @@ export default function DestinationDraw({owner,visited,stamps,failed,onDrawStart
   const [running,setRunning]=useState(false);
   const [selectedAttraction,setSelectedAttraction]=useState<Attraction|null>(null);
   const pendingWinner=useRef<Destination|undefined>(undefined);
+  const awaitingReset=useRef(false);
   const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),locked=useRef(false);
   const candidates=useMemo(()=>eligibleDestinations(mode,area,owner?visited:null),[mode,area,owner,visited]);
 
   useLayoutEffect(()=>{
-    pendingWinner.current=undefined;setActive(undefined);setResult(undefined);setRunning(false);setSelectedAttraction(null);locked.current=false;
+    pendingWinner.current=undefined;awaitingReset.current=false;setActive(undefined);setResult(undefined);setRunning(false);setSelectedAttraction(null);locked.current=false;
     return ()=>{clearTimeout(timer.current);locked.current=false;};
   },[owner,candidates]);
 
   useLayoutEffect(()=>{
     const winner=pendingWinner.current;
     if(reduced&&winner){
+      awaitingReset.current=false;
       clearTimeout(timer.current);
       finish(winner);
     }
@@ -41,16 +43,11 @@ export default function DestinationDraw({owner,visited,stamps,failed,onDrawStart
 
   function finish(winner:Destination){
     pendingWinner.current=undefined;
+    awaitingReset.current=false;
     setActive(winner);setResult(winner);setRunning(false);locked.current=false;
   }
 
-  function draw(){
-    if(locked.current)return;
-    const winner=pickDestination(candidates);
-    if(!winner)return;
-    locked.current=true;pendingWinner.current=winner;onDrawStart?.();setResult(undefined);setSelectedAttraction(null);
-    if(reduced||candidates.length===1){finish(winner);return;}
-    setRunning(true);
+  function startRoulette(winner:Destination){
     let previous:Destination|undefined;
     const step=(index:number)=>{
       if(index===drawDelays.length){finish(winner);return;}
@@ -59,6 +56,30 @@ export default function DestinationDraw({owner,visited,stamps,failed,onDrawStart
       timer.current=setTimeout(()=>step(index+1),drawDelays[index]);
     };
     step(0);
+  }
+
+  function handleNationalReady(){
+    if(!awaitingReset.current)return;
+    const winner=pendingWinner.current;
+    awaitingReset.current=false;
+    if(!winner)return;
+    // 전국 화면으로 복귀가 완료된 뒤 한 박자(80ms) 숨을 고르고 자연스럽게 재추첨 스캔을 시작한다.
+    timer.current=setTimeout(()=>startRoulette(winner),80);
+  }
+
+  function draw(){
+    if(locked.current)return;
+    const winner=pickDestination(candidates);
+    if(!winner)return;
+    const wasZoomed=!!result;
+    locked.current=true;pendingWinner.current=winner;onDrawStart?.();setResult(undefined);setActive(undefined);setSelectedAttraction(null);
+    if(reduced||candidates.length===1){finish(winner);return;}
+    setRunning(true);
+    if(wasZoomed){
+      awaitingReset.current=true;
+      return;
+    }
+    startRoulette(winner);
   }
 
   const places=useMemo(()=>getDestinationAttractions(result),[result]);
@@ -90,6 +111,7 @@ export default function DestinationDraw({owner,visited,stamps,failed,onDrawStart
       reduced={reduced}
       attractions={attractionPins}
       onSelectAttraction={place=>setSelectedAttraction(place)}
+      onNationalReady={handleNationalReady}
     />
   </View>;
 
