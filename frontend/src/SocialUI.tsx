@@ -10,6 +10,7 @@ import Pressable from './Feedback';
 import Avatar from './Avatar';
 import {JournalIcon} from './Journal';
 import {temporaryReadFailure,type TravelApi} from './api';
+import {isPhotoLoaded,markPhotoLoaded} from './photoPrefetch';
 import TravelPhotoImage from './TravelPhotoImage';
 const makeSocialStyles=(c:ThemeColors)=>StyleSheet.create({
  title:{fontSize:22,lineHeight:28,letterSpacing:-.6,fontWeight:'700',color:c.ink},heading:{fontSize:18,lineHeight:24,letterSpacing:-.4,fontWeight:'700',color:c.ink},text:{fontSize:15,lineHeight:24,color:c.ink},muted:{fontSize:13,lineHeight:21,color:c.muted},
@@ -75,7 +76,17 @@ export function SocialAvatar(props:SocialAvatarProps){
  return <SignedAvatar key={JSON.stringify([props.api.url,props.api.viewerId,props.author?.id,props.author?.avatar_id])} {...props}/>;
 }
 function SignedAvatar({author,api,size=40}:SocialAvatarProps){
- const [url,setUrl]=useState<string|null>(null);useEffect(()=>{let live=true;if(author?.avatar_id)void api.request('/functions/v1/profile-avatar-url','POST',{owner_id:author.id}).then(r=>{if(live)setUrl(new URL(r.signed_url,api.url).href);}).catch(e=>{if(live&&!temporaryReadFailure(e))setUrl(null);});return()=>{live=false;};},[api,author?.id,author?.avatar_id]);
+ const initial=author?.avatar_id&&author?.id?api.peekAvatarUrl(author.id,author.avatar_id)??null:null;
+ const [url,setUrl]=useState<string|null>(initial);
+ useEffect(()=>{
+  let live=true;
+  if(author?.avatar_id&&author?.id){
+   const cached=api.peekAvatarUrl(author.id,author.avatar_id);
+   if(cached){setUrl(cached);return;}
+   void api.avatarUrl(author.id,author.avatar_id).then(value=>{if(live)setUrl(value);}).catch(e=>{if(live&&!temporaryReadFailure(e))setUrl(null);});
+  }
+  return()=>{live=false;};
+ },[api,author?.id,author?.avatar_id]);
  return <Avatar identity={author?.avatar_id} url={author?.avatar_id?url:author?.avatar_url} size={size}/>;
 }
 type SocialPhotoProps={id?:string;api:TravelApi;style:any;label:string;blurRadius?:number;onReady?:(uri:string,width:number,height:number)=>void;initialUri?:string;variant?:'thumbnail'|'original';fit?:'contain'|'cover';frame?:(image:React.ReactNode)=>React.ReactNode};
@@ -84,22 +95,39 @@ export function SocialPhoto(props:SocialPhotoProps){
 }
 function SignedPhoto({id,api,style,label,frame,fit='cover',onReady,initialUri,variant='thumbnail',blurRadius=0}:SocialPhotoProps){
  const socialStyles=useSocialStyles(),c=useThemeColors();
- const [source,setSource]=useState({url:initialUri??'',retry:0}),[loaded,setLoaded]=useState(false),[error,setError]=useState(false),[attempt,setAttempt]=useState(0);
+ const cachedUrl=id?api.peekPhotoUrl(id,variant):undefined;
+ const fallbackPreview=initialUri||(id&&variant==='original'?api.peekPhotoUrl(id,'thumbnail'):undefined);
+ const startUrl=cachedUrl||(variant==='thumbnail'?initialUri:undefined)||'';
+ const [source,setSource]=useState(()=>({url:startUrl,retry:0}));
+ const [loaded,setLoaded]=useState(()=>isPhotoLoaded(startUrl)||isPhotoLoaded(fallbackPreview));
+ const [error,setError]=useState(false),[attempt,setAttempt]=useState(0);
  const first=useRef(true);
  useEffect(()=>{
   let live=true;
   setError(false);
+  if(attempt>0&&id)api.invalidatePhotoUrl(id,variant);
+  const hit=attempt===0&&id?api.peekPhotoUrl(id,variant):undefined;
   const useInitial=first.current&&initialUri&&variant==='thumbnail';
   first.current=false;
-  if(id&&!useInitial)void api.photoUrl(id,variant).then(value=>{if(live)setSource({url:value,retry:attempt});}).catch(e=>{
+  if(hit){
+   setSource(prev=>prev.url===hit&&prev.retry===attempt?prev:{url:hit,retry:attempt});
+   if(isPhotoLoaded(hit))setLoaded(true);
+   return()=>{live=false;};
+  }
+  if(id&&!useInitial)void api.photoUrl(id,variant).then(value=>{
+   if(!live)return;
+   setSource({url:value,retry:attempt});
+   if(isPhotoLoaded(value))setLoaded(true);
+  }).catch(e=>{
    if(!live)return;
    if(!temporaryReadFailure(e)){setSource({url:'',retry:0});setLoaded(false);}
    setError(true);
   });
   return ()=>{live=false;};
  },[id,api,attempt,initialUri,variant]);
- const image=source.url?<TravelPhotoImage uri={source.url} retry={source.retry} preview={initialUri} label={label} fit={fit} blur={blurRadius}
-  onLoad={(src,w,h)=>{setLoaded(true);if(w&&h)onReady?.(src,w,h);}} onError={()=>setError(true)}/>:null;
+ const image=source.url?<TravelPhotoImage uri={source.url} retry={source.retry} preview={fallbackPreview} label={label} fit={fit} blur={blurRadius}
+  onLoad={(src,w,h)=>{markPhotoLoaded(src);setLoaded(true);if(w&&h)onReady?.(src,w,h);}}
+  onError={()=>{if(id)api.invalidatePhotoUrl(id,variant);setError(true);}}/>:null;
  return <View pointerEvents="box-none" style={[{backgroundColor:fit==='contain'?c.paper:c.warm,justifyContent:'center',alignItems:'center'},style]}>
   {image&&<View pointerEvents={frame?'auto':'none'} style={StyleSheet.absoluteFill}>{frame?frame(image):image}</View>}
   {error?<><View pointerEvents="none"><Text style={socialStyles.muted}>{onReady?t('사진 정보 보기'):t('사진을 불러오지 못했어요.')}</Text></View>

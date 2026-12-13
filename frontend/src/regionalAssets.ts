@@ -56,7 +56,3 @@ export async function resolveLocationRows(rows:any[]){
  }
  return rows;
 }
-export async function destinationGeometry(province:string,ids:Set<string>){
- const data=await read<Authority>('authority-'+province);
- return data.districts.filter(f=>ids.has(f.properties.code)).map(f=>f.geometry);
-}

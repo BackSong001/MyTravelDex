@@ -12,6 +12,38 @@ function responseCount(response:Response) {
   if(!range||!Number.isSafeInteger(Number(range[1])))throw new ApiError('INCOMPLETE_RESPONSE',502,'목록의 개수를 확인하지 못했습니다. 다시 시도해 주세요.');
   return Number(range[1]);
 }
+const URL_CACHE_TTL_MS = 240_000;
+const PHOTO_CACHE_LIMIT = 400;
+const AVATAR_CACHE_LIMIT = 200;
+
+type CachedUrl = { url: string; expiresAt: number };
+const sharedPhotoCache = new Map<string, CachedUrl>();
+const sharedPhotoInflight = new Map<string, Promise<string>>();
+const sharedAvatarCache = new Map<string, CachedUrl>();
+const sharedAvatarInflight = new Map<string, Promise<string>>();
+
+function lruGet(cache: Map<string, CachedUrl>, key: string): string | undefined {
+  const entry = cache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() >= entry.expiresAt) {
+    cache.delete(key);
+    return undefined;
+  }
+  cache.delete(key);
+  cache.set(key, entry);
+  return entry.url;
+}
+
+function lruSet(cache: Map<string, CachedUrl>, key: string, url: string, limit: number) {
+  cache.delete(key);
+  cache.set(key, { url, expiresAt: Date.now() + URL_CACHE_TTL_MS });
+  while (cache.size > limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+    else break;
+  }
+}
+
 export class TravelApi {
   token: string | null = null;
   constructor(public url: string, private key: string, readonly viewerId?:string) {}
@@ -103,19 +135,82 @@ export class TravelApi {
     return this.rpc('social_set_follow',{target_id:targetId,enabled});
   }
   rpc(name: string, body: unknown) { return this.request(`/rest/v1/rpc/${name}`, 'POST', body); }
+  private sessionScope(token = this.token) {
+    return `${this.url}\0${this.viewerId ?? ''}\0${token ? token.slice(-16) : ''}`;
+  }
+  private photoCacheKey(id: string, variant: string, token = this.token) {
+    return `${this.sessionScope(token)}\0${variant}\0${id}`;
+  }
+  peekPhotoUrl(id: string, variant = 'thumbnail'): string | undefined {
+    return lruGet(sharedPhotoCache, this.photoCacheKey(id, variant));
+  }
+  invalidatePhotoUrl(id: string, variant = 'thumbnail') {
+    const key = this.photoCacheKey(id, variant);
+    sharedPhotoCache.delete(key);
+    sharedPhotoInflight.delete(key);
+  }
+  private avatarCacheKey(ownerId: string, avatarId: string, token = this.token) {
+    return `${this.sessionScope(token)}\0${ownerId}\0${avatarId}`;
+  }
+  peekAvatarUrl(ownerId: string, avatarId: string): string | undefined {
+    return lruGet(sharedAvatarCache, this.avatarCacheKey(ownerId, avatarId));
+  }
+  async avatarUrl(ownerId: string, avatarId: string): Promise<string> {
+    const token = this.token;
+    const key = this.avatarCacheKey(ownerId, avatarId, token);
+    const cached = lruGet(sharedAvatarCache, key);
+    if (cached) return cached;
+    const inflight = sharedAvatarInflight.get(key);
+    if (inflight) return inflight;
+    const work = this.request('/functions/v1/profile-avatar-url', 'POST', { owner_id: ownerId })
+      .then(r => {
+        const href = new URL(r.signed_url, this.url).href;
+        if (this.token === token) lruSet(sharedAvatarCache, key, href, AVATAR_CACHE_LIMIT);
+        return href;
+      })
+      .finally(() => {
+        if (sharedAvatarInflight.get(key) === work) sharedAvatarInflight.delete(key);
+      });
+    sharedAvatarInflight.set(key, work);
+    return work;
+  }
   private thumbnailBatch: {token:string|null; reads:{id:string;resolve:(url:string)=>void;reject:(error:unknown)=>void}[]} | null=null;
   async photoUrl(id: string, variant = 'thumbnail'):Promise<string> {
+    const token = this.token;
+    const key = this.photoCacheKey(id, variant, token);
+    const cached = lruGet(sharedPhotoCache, key);
+    if (cached) return cached;
+    const inflight = sharedPhotoInflight.get(key);
+    if (inflight) return inflight;
     if(variant!=='thumbnail'){
-      const data=await this.request('/functions/v1/photo-url','POST',{photo_id:id,variant});
-      return new URL(data.signed_url,this.url).href;
+      const work = this.request('/functions/v1/photo-url','POST',{photo_id:id,variant})
+        .then(data => {
+          const href = new URL(data.signed_url, this.url).href;
+          if (this.token === token) lruSet(sharedPhotoCache, key, href, PHOTO_CACHE_LIMIT);
+          return href;
+        })
+        .finally(() => {
+          if (sharedPhotoInflight.get(key) === work) sharedPhotoInflight.delete(key);
+        });
+      sharedPhotoInflight.set(key, work);
+      return work;
     }
     let batch=this.thumbnailBatch;
-    if(!batch||batch.token!==this.token||batch.reads.length>=20){
-      batch={token:this.token,reads:[]};this.thumbnailBatch=batch;
+    if(!batch||batch.token!==token||batch.reads.length>=20){
+      batch={token,reads:[]};this.thumbnailBatch=batch;
       const pending=batch;
       setTimeout(()=>void this.resolveThumbnails(pending),0);
     }
-    return new Promise((resolve,reject)=>batch.reads.push({id,resolve,reject}));
+    const work = new Promise<string>((resolve,reject)=>batch.reads.push({id,resolve,reject}))
+      .then(href => {
+        if (this.token === token) lruSet(sharedPhotoCache, key, href, PHOTO_CACHE_LIMIT);
+        return href;
+      })
+      .finally(() => {
+        if (sharedPhotoInflight.get(key) === work) sharedPhotoInflight.delete(key);
+      });
+    sharedPhotoInflight.set(key, work);
+    return work;
   }
   private async resolveThumbnails(batch:NonNullable<TravelApi['thumbnailBatch']>){
     if(this.thumbnailBatch===batch)this.thumbnailBatch=null;

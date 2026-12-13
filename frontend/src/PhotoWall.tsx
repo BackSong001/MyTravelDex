@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} fro
 import {Animated,Easing,Image,KeyboardAvoidingView,Modal,PanResponder,Platform,ScrollView,StyleSheet,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {temporaryReadFailure,type TravelApi} from './api';
+import {prefetchRecordPhotos} from './photoPrefetch';
 import Text from './FontText';
 import PhotoLocationMap from './PhotoLocationMap';
 import Pressable,{useReducedMotion} from './Feedback';
@@ -309,6 +310,11 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
    .start(({finished})=>{if(finished)done();});
  }
  usePrintBackdrop(!!current);
+ const photoVariant:'original'|'thumbnail'=current&&api.viewerId&&api.viewerId===current.record.owner_id?'original':'thumbnail';
+ useEffect(()=>{
+  if(!current||family.length<=1)return;
+  prefetchRecordPhotos(api,family,index,photoVariant);
+ },[api,current?.id,index,family.length,photoVariant]);
  if(!current)return null;
  const record=current.record,title=record.title||t('제목 없는 여행'),back=position.back;
  const albumPlace=region||printPlace(record.locations);
@@ -321,6 +327,16 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
  const flying=!!source&&!reduced&&animating;
  const multi=family.length>1;
  const metaLine=[albumPlace,record.start_date].filter(Boolean).join(' · ');
+ const authorIdentity=<>
+  <SocialAvatar api={api} author={resolvedAuthor} size={32}/>
+  <View style={{flex:1,minWidth:0}}>
+   <View style={{flexDirection:'row',alignItems:'center',gap:5}}>
+    {bylineColor&&<View style={{width:9,height:9,borderRadius:5,backgroundColor:bylineColor}}/>}
+    <Text numberOfLines={1} style={{fontWeight:'700',fontSize:14,color:c.ink,flexShrink:1}}>{uploaderName}</Text>
+   </View>
+   {!!metaLine&&<Text numberOfLines={1} style={{fontSize:12,color:c.muted}}>{metaLine}</Text>}
+  </View>
+ </>;
 
  return <Modal visible transparent animationType="none" onShow={()=>{if(Platform.OS==='web')document.getElementById('print-info-action')?.focus({preventScroll:true});}} onRequestClose={mapOpen?()=>closeMap():close}>
   <SafeAreaView testID="photo-reader" style={{flex:1,alignItems:'center',justifyContent:'center'}} {...(Platform.OS==='web'?{onKeyDown:(e:any)=>{
@@ -336,25 +352,7 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
    <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{width:panelWidth,maxHeight:'96%',justifyContent:'center'}}>
     <View testID="enlarged-print" style={{width:'100%',maxHeight:'100%',opacity:flying?0:1,backgroundColor:c.sheet,borderWidth:1,borderColor:c.line,borderRadius:8,boxShadow:'0px 14px 40px rgba(31,24,17,0.24)',overflow:'hidden'}}>
      <View testID="print-author-bar" style={{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:12,paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:c.line}}>
-      {onAuthorPress?<Pressable accessibilityRole="button" accessibilityLabel={msg`${uploaderName} 프로필`} onPress={()=>onAuthorPress(record)} style={{flexDirection:'row',alignItems:'center',gap:8,flex:1,minWidth:0}}>
-       <SocialAvatar api={api} author={resolvedAuthor} size={32}/>
-       <View style={{flex:1,minWidth:0}}>
-        <View style={{flexDirection:'row',alignItems:'center',gap:5}}>
-         {bylineColor&&<View style={{width:9,height:9,borderRadius:5,backgroundColor:bylineColor}}/>}
-         <Text numberOfLines={1} style={{fontWeight:'700',fontSize:14,color:c.ink,flexShrink:1}}>{uploaderName}</Text>
-        </View>
-        {!!metaLine&&<Text numberOfLines={1} style={{fontSize:12,color:c.muted}}>{metaLine}</Text>}
-       </View>
-      </Pressable>:<View style={{flexDirection:'row',alignItems:'center',gap:8,flex:1,minWidth:0}}>
-       <SocialAvatar api={api} author={resolvedAuthor} size={32}/>
-       <View style={{flex:1,minWidth:0}}>
-        <View style={{flexDirection:'row',alignItems:'center',gap:5}}>
-         {bylineColor&&<View style={{width:9,height:9,borderRadius:5,backgroundColor:bylineColor}}/>}
-         <Text numberOfLines={1} style={{fontWeight:'700',fontSize:14,color:c.ink,flexShrink:1}}>{uploaderName}</Text>
-        </View>
-        {!!metaLine&&<Text numberOfLines={1} style={{fontSize:12,color:c.muted}}>{metaLine}</Text>}
-       </View>
-      </View>}
+      {onAuthorPress?<Pressable accessibilityRole="button" accessibilityLabel={msg`${uploaderName} 프로필`} onPress={()=>onAuthorPress(record)} style={{flexDirection:'row',alignItems:'center',gap:8,flex:1,minWidth:0}}>{authorIdentity}</Pressable>:<View style={{flexDirection:'row',alignItems:'center',gap:8,flex:1,minWidth:0}}>{authorIdentity}</View>}
       {headerAction?.(record)}
       {!headerAction&&back&&quickActions?.(record)}
       <Text accessibilityLiveRegion="polite" style={{color:c.muted,fontSize:13,fontWeight:'600'}}>{index+1} / {family.length}</Text>
@@ -369,18 +367,6 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
        <View ref={stage} collapsable={false} onLayout={measureStage} testID="print-surface" {...swipe.panHandlers} {...(Platform.OS==='web'?{onWheel:(e:any)=>{if(Math.abs(e.deltaX)>35&&Math.abs(e.deltaX)>Math.abs(e.deltaY)&&Date.now()-wheelAt.current>250){wheelAt.current=Date.now();move(e.deltaX>0?1:-1);}}}:{})}
         style={{height:photoHeight,justifyContent:'center',backgroundColor:c.paper,borderWidth:1,borderColor:c.line,borderRadius:3,overflow:'hidden',...(Platform.OS==='web'?{touchAction:'pan-y' as const}:{})}}>
         {back?<Animated.View role="group" accessibilityLabel={t('사진 정보')}
-         onTouchStart={e=>{const t0=e.nativeEvent.touches?.[0];if(t0)backDown.current={x:t0.pageX,y:t0.pageY};}}
-         onTouchEnd={e=>{
-          const start=backDown.current;backDown.current=null;
-          const t0=e.nativeEvent.changedTouches?.[0];
-          if(start&&t0&&Math.hypot(t0.pageX-start.x,t0.pageY-start.y)>10)return;
-          if(Date.now()-innerActionAt.current<120)return;
-          if(Platform.OS==='web'){
-           const targetEl=e.target as unknown as HTMLElement|null;
-           if(targetEl&&targetEl.closest?.('button,[role="button"],a,input,textarea'))return;
-          }
-          flip();
-         }}
          {...(Platform.OS==='web'?{
           onPointerDown:(e:any)=>{backDown.current={x:e.clientX,y:e.clientY};},
           onClick:(e:any)=>{
@@ -391,7 +377,16 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
            if(targetEl&&targetEl.closest?.('button,[role="button"],a,input,textarea'))return;
            flip();
           },
-         } as any:{})}
+         } as any:{
+          onTouchStart:(e:any)=>{const t0=e.nativeEvent.touches?.[0];if(t0)backDown.current={x:t0.pageX,y:t0.pageY};},
+          onTouchEnd:(e:any)=>{
+           const start=backDown.current;backDown.current=null;
+           const t0=e.nativeEvent.changedTouches?.[0];
+           if(start&&t0&&Math.hypot(t0.pageX-start.x,t0.pageY-start.y)>10)return;
+           if(Date.now()-innerActionAt.current<120)return;
+           flip();
+          },
+         })}
          style={{height:photoHeight,opacity:turn,transform:[{perspective:900},{rotateY:turn.interpolate({inputRange:[0,1],outputRange:['65deg','0deg']})}]}}>
          <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{flex:1}} contentContainerStyle={{flexGrow:1,padding:width<360?12:18,gap:10}}>
           <Text pointerEvents="none" accessibilityRole="header" style={{fontFamily:bookType,fontSize:24,lineHeight:32,fontWeight:'700',color:ink}}>{title}</Text>
@@ -413,7 +408,7 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
            {rotateY:turn.interpolate({inputRange:[0,1],outputRange:[direction.current?'0deg':'-65deg','0deg']})},
           ],
          }}>
-          <SocialPhoto key={current.id} api={api} id={current.id} variant={api.viewerId&&api.viewerId===record.owner_id?'original':'thumbnail'} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={StyleSheet.absoluteFill}
+          <SocialPhoto key={current.id} api={api} id={current.id} variant={photoVariant} fit="contain" initialUri={source?.id===current.id?source.uri:undefined} label={msg`${title} 사진 ${index+1}`} style={StyleSheet.absoluteFill}
            frame={image=><Pressable accessible={false} focusable={false} onPress={()=>handleFrontPress(record)} {...(Platform.OS==='web'&&onDoubleTap?{onDoubleClick:(e:any)=>{e.preventDefault();handleDoubleTap(record);}} as any:{})} style={{flex:1}}>{image}</Pressable>}/>
          </Animated.View>
          {outgoing&&!reduced&&<Animated.View pointerEvents="none" style={{
@@ -425,7 +420,7 @@ export function PrintReader({canViewMap=false,author,onAuthorPress,headerAction,
            {rotateZ:turn.interpolate({inputRange:[0,1],outputRange:['0deg',`${-outgoing.delta*6}deg`]})},
           ],
          }}>
-          <SocialPhoto key={'out:'+outgoing.id} api={api} id={outgoing.id} variant={api.viewerId&&api.viewerId===record.owner_id?'original':'thumbnail'} fit="contain" label="" style={StyleSheet.absoluteFill}/>
+          <SocialPhoto key={'out:'+outgoing.id} api={api} id={outgoing.id} variant={photoVariant} fit="contain" label="" style={StyleSheet.absoluteFill}/>
          </Animated.View>}
          {heartVisible&&<Animated.View pointerEvents="none" testID="polaroid-like-burst" style={{...StyleSheet.absoluteFillObject,alignItems:'center',justifyContent:'center',opacity:heartOpacity,transform:[{scale:heartScale}]}}>
           <View style={{width:86,height:86,borderRadius:43,backgroundColor:'rgba(255,255,255,0.86)',alignItems:'center',justifyContent:'center'}}>

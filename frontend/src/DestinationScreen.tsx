@@ -11,9 +11,9 @@ import {provinceLabels} from './provinces';
 import {isDestinationVisited,areas,districts,drawDelays,eligibleDestinations,pickDestination,type Destination,type DrawMode} from './destinationDraw';
 import type {Attraction} from './rankAttractions';
 
-type Props={owner?:string;visited:ReadonlySet<string>|null;stamps:readonly string[]|null;failed?:boolean;onRegion:(district:Destination)=>void;onAlbum?:(id:string)=>void;onDrawStart?:()=>void};
+type Props={owner?:string;visited:ReadonlySet<string>|null;stamps:readonly string[]|null;failed?:boolean;onRegion?:(district:Destination)=>void;onAlbum?:(id:string)=>void;onDrawStart?:()=>void};
 
-export default function DestinationDraw({owner,visited,stamps,failed,onRegion,onAlbum,onDrawStart}:Props){
+export default function DestinationDraw({owner,visited,stamps,failed,onDrawStart}:Props){
   const c=useThemeColors(),reduced=useReducedMotion(),{height,width,fontScale}=useWindowDimensions();
   const wide=width>=900&&fontScale<1.5;
   const [mode,setMode]=useState<DrawMode>('nation'),[area,setArea]=useState('수도권');
