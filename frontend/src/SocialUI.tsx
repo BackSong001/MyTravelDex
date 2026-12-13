@@ -125,9 +125,10 @@ function SignedPhoto({id,api,style,label,frame,fit='cover',onReady,initialUri,va
   });
   return ()=>{live=false;};
  },[id,api,attempt,initialUri,variant]);
- const image=source.url?<TravelPhotoImage uri={source.url} retry={source.retry} preview={fallbackPreview} label={label} fit={fit} blur={blurRadius}
+ const activeUrl=source.url||fallbackPreview||'';
+ const image=activeUrl?<TravelPhotoImage uri={activeUrl} retry={source.retry} preview={fallbackPreview} label={label} fit={fit} blur={blurRadius}
   onLoad={(src,w,h)=>{markPhotoLoaded(src);setLoaded(true);if(w&&h)onReady?.(src,w,h);}}
-  onError={()=>{if(id)api.invalidatePhotoUrl(id,variant);setError(true);}}/>:null;
+  onError={()=>{if(source.url){if(id)api.invalidatePhotoUrl(id,variant);setError(true);}}}/>:null;
  return <View pointerEvents="box-none" style={[{backgroundColor:fit==='contain'?c.paper:c.warm,justifyContent:'center',alignItems:'center'},style]}>
   {image&&<View pointerEvents={frame?'auto':'none'} style={StyleSheet.absoluteFill}>{frame?frame(image):image}</View>}
   {error?<><View pointerEvents="none"><Text style={socialStyles.muted}>{onReady?t('사진 정보 보기'):t('사진을 불러오지 못했어요.')}</Text></View>

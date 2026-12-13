@@ -1,8 +1,6 @@
 import {gwangjuDistrictCodes} from './destinationUnits';
 
-// Figma 개별 원본과 SHA256은 assets/ui/manifest.json에서 추적한다.
 export const uiAssets = {
- backpack: require('../assets/ui/backpack-v1.png'),
  defaultAvatar: require('../assets/ui/avatar-bear-v1.png'),
  stamps: {
   'KR-11': require('../assets/ui/seoul-gyeongbokgung-stamp.png'),
@@ -65,12 +63,5 @@ export const uiAssets = {
   '48170': require('../assets/ui/stamp-previews/jinju-otter-stamp.png'),
   '48220': require('../assets/ui/stamp-previews/tongyeong-oyster-stamp.png'),
   '48310': require('../assets/ui/stamp-previews/geoje-pebble-stamp.png'),
- },
- navigation: {
-  home: require('../assets/ui/nav-home-v1.png'),
-  album: require('../assets/ui/nav-journal-v1.png'),
-  plus: require('../assets/ui/nav-add-v1.png'),
-  friends: require('../assets/ui/nav-friends-v1.png'),
-  account: require('../assets/ui/nav-my-v1.png'),
  },
 };

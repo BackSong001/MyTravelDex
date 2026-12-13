@@ -1,5 +1,4 @@
 import {gunzipSync,strFromU8} from 'fflate';
-import type {Polygon,MultiPolygon} from 'geojson';
 import {mapAssetBytes} from './mapAssetBytes';
 import catalog from './data/maps/light/assets.json';
 import {containsRegion,recordRegion,type Region,REGION_DATE} from './regions';
@@ -16,20 +15,6 @@ async function read<T>(key:string):Promise<T>{
   if(cache.size>5)cache.delete(cache.keys().next().value!);
  }
  return work as Promise<T>;
-}
-export function visibleLabelCells(west:number,south:number,east:number,north:number){
- const keys:string[]=[];
- for(let x=Math.max(248,Math.floor(west*2));x<=Math.min(264,Math.floor(east*2));x++){
-  for(let y=Math.max(66,Math.floor(south*2));y<=Math.min(78,Math.floor(north*2));y++){
-   const key=`labels-${x}-${y}`;
-   if(key in catalog.files)keys.push(key);
-  }
- }
- return keys.join(',');
-}
-export async function labelGeometry(cells:string):Promise<MultiPolygon>{
- const shapes=await Promise.all(cells.split(',').filter(Boolean).map(key=>read<Polygon|MultiPolygon>(key)));
- return {type:'MultiPolygon',coordinates:shapes.flatMap(g=>g.type==='Polygon'?[g.coordinates]:g.coordinates)};
 }
 export async function exactLocation(latitude:number,longitude:number){
  const point=[longitude,latitude];

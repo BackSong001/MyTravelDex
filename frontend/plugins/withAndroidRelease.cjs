@@ -7,6 +7,7 @@ const PROGUARD_BLOCK = `# @generated begin traveldex-android-release
 -keep class expo.modules.** { *; }
 -keep class expo.modules.photochooser.** { *; }
 -keep class expo.modules.voicepcm.** { *; }
+-keep class expo.modules.inappupdate.** { *; }
 # @generated end traveldex-android-release`;
 
 function setProp(props, key, value) {

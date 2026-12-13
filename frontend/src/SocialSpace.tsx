@@ -3,7 +3,7 @@ import {useBenefitVisibility} from './benefits/BenefitCard';
 import {useBenefits} from './benefits/useBenefits';
 import {openVenues,type VenueEvent} from './benefits/catalog';
 import {OutfitBadge} from './MascotArt';
-import {PrintReader,PrintTile,nativeBackdrop,usePrints,usePrintLayout,type PrintSource,type PrintPosition} from './PhotoWall';
+import {PrintReader,PrintTile,usePrints,usePrintLayout,type PrintSource,type PrintPosition} from './PhotoWall';
 import {bookType,PaperSkeleton} from './AlbumPage';
 import {preferences} from './preferences';
 import {useThemeColors} from './ThemeContext';
@@ -74,7 +74,7 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
  const likeTrigger=useRef<(()=>void)|null>(null);
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
  const feedBackMeta=(record:any)=>record.created_at?<Text pointerEvents="none" style={{fontSize:13,color:colors.muted}}>{t('작성')}  {feedTimestamp(record.created_at,now,preferences().language)}</Text>:null;
- return <View style={{flex:1,width:'100%',maxWidth:maxWidth+2*margin,alignSelf:'center',backgroundColor:colors.paper,filter:nativeBackdrop&&position&&!overlay?'blur(5px)':undefined}}>
+ return <View style={{flex:1,width:'100%',maxWidth:maxWidth+2*margin,alignSelf:'center',backgroundColor:colors.paper}}>
   <View style={{paddingHorizontal:16,paddingTop:8}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
     <BrandMark/><Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontSize:21,color:colors.ink}}>{t('사진 피드')}</Text>
@@ -102,7 +102,7 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
    if(remaining<=1&&page.cursor&&!page.loading&&!page.error)void page.load(true);
   }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=>item==='featured'?<FeaturedEvent key={seed} events={events} memory={props.eventPage} now={benefits.now} seen={seenBenefits} active={!position&&!overlay} visible={nativeBenefits.visible.includes('benefit:featured')} failed={benefits.failed} onMap={props.onEventMap}/>:<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-evenly',gap,marginBottom:gap+18}}>
    {item.map(cell=><View key={cell.photo.id} style={{width:cell.width}}><PrintTile photo={cell.photo} api={props.api} feed
-    ratio={cell.ratio} padding={padding} noteRatio={noteRatio} lifted={position?.origin===cell.photo.id} blurred={Platform.OS!=='web'&&!!position} onOpen={showPrint}/></View>)}
+    ratio={cell.ratio} padding={padding} noteRatio={noteRatio} lifted={position?.origin===cell.photo.id} onOpen={showPrint}/></View>)}
   </View>} ListFooterComponent={<>{mode==='public'&&benefits.failed&&<Notice message={t('지역 혜택을 불러오지 못했어요.')} retry={benefits.retry}/ >}{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic emptyLabel={mode==='public'?t('아직 공개된 여행 사진이 없어요.'):undefined}/></>}/>
   {position&&<PrintReader canViewMap source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
    onAuthorPress={r=>setOverlay({kind:'profile',id:r.owner_id})}

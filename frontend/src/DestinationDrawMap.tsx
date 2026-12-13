@@ -396,7 +396,7 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
       const nextP=intermediate.center(center).scale(scale);
       liveProjection.current=nextP;
       setPullVignette(pullIntensity);
-      if(web&&motionCamera.current){
+      if(motionCamera.current){
         motionCamera.current({center,zoom:scaleToZoom(scale)},()=>{});
       }else{
         setProjection(()=>geoMercator().center(center).scale(scale).translate(midpoint));

@@ -6,7 +6,7 @@ import {BrandMark,JournalIcon} from './Journal';
 import {journalRegion,type JournalOrder} from './journalRecords';
 import {setPreference,usePreferences} from './preferences';
 import {bookType,printPlace} from './AlbumPage';
-import {PrintReader,PrintTile,usePrintLayout,nativeBackdrop,usePrintBackdrop,type Print,type PrintSource} from './PhotoWall';
+import {PrintReader,PrintTile,usePrintLayout,usePrintBackdrop,type Print,type PrintSource} from './PhotoWall';
 import {Action,IconAction} from './SocialUI';
 import {useThemeColors} from './ThemeContext';
 import {msg,t} from './translate';
@@ -103,11 +103,11 @@ export default function PhotoBook({api,photos,owner,authors,provinces=[],activeR
       {tiles&&r.visibility==='private'&&<View accessible accessibilityLabel={t('비공개')}><JournalIcon name="lock" size={13} color={c.muted}/></View>}
      </View></View>}
     selected={selecting&&isOwner?selected.has(r.id):undefined} onSelect={()=>toggle([r.id])}
-    onHold={isOwner?()=>toggle([r.id]):undefined} disabled={working||!!pending||(selecting&&!isOwner)} blurred={Platform.OS!=='web'&&!!reader}
+    onHold={isOwner?()=>toggle([r.id]):undefined} disabled={working||!!pending||(selecting&&!isOwner)}
     onOpen={(p,img)=>{source.current=img;onPosition({...position,reader:p});}}/>
   </View>;
  }
- return <View style={{width:'100%',gap:12,filter:nativeBackdrop&&(reader||pending)?'blur(5px)':undefined}}>
+ return <View style={{width:'100%',gap:12}}>
   {selecting?<View style={[{gap:4,paddingVertical:4,backgroundColor:c.paper,borderBottomWidth:1,borderColor:c.line},Platform.OS==='web'&&({position:'sticky',top:0,zIndex:2} as any)]}>
    <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
     <View style={{flex:1,minWidth:0}}>

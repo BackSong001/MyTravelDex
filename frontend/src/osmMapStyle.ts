@@ -101,14 +101,17 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       {id:'ocean', type:'background', paint:{'background-color':sea,'background-opacity':transparentOcean?0:1}},
       // world-land와 province-overview에 maxzoom을 두지 않아 z=8.0 돌파 시 최초 버킷 생성 공백(바다 깜빡임)을 원천 차단한다.
       {id:'world-land',...foreignLand},
-      // 선택 지역 배경색(#D1DBEA)을 province-overview / domestic-land 자체가 단일 패스로 직접 칠해 z=8 경계 2중 깜빡임을 원천 차단한다.
+      // 웹은 feature-state로 즉시 강조하고, 네이티브(!webState)는 province-overview/domestic-land paint를 영구 고정하고
+      // 정적 불투명 selected-fill/selected-detail-fill 필터만 갱신해 색상 버퍼 재업로드에 의한 1프레임 검은색(#000000) 깜빡임을 원천 차단한다.
       {id:'province-overview', source:'world', type:'fill', filter:provinceOnly, paint:{'fill-color':landFillColor,'fill-outline-color':border}},
+      ...(!webState?[{id:'selected-fill', source:'world', type:'fill' as const, filter:off, paint:{'fill-color':'#D1DBEA'}}]:[]),
       // selected-line도 maxzoom 없이 불투명 tile-sea/domestic-land 아래에 유지해 최초 z=8 .pbf 워커 디코딩 중에도 테두리가 0으로 꺼지지 않게 한다.
       {id:'selected-line', source:'world', filter:webState?provinceOnly:off, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:webState?{'line-color':'#2563EB','line-width':2,'line-opacity':selectedOpacity(1)}:{'line-color':'#2563EB','line-width':2}},
       // 수신된 타일만 전국용 해안선을 불투명하게 덮는다. 반투명 바다를 육지 위에 깔지 않아 인접 지역 파란 물듦을 원천 차단한다.
       {id:'tile-sea',...high,'source-layer':'surface',type:'fill',paint:{'fill-color':sea,'fill-antialias':false}},
       {id:'world-detail-land',...foreignLand,minzoom:detailZoom},
       {id:'domestic-land', ...high, type:'fill', 'source-layer':'province', paint:{'fill-color':landFillColor}},
+      ...(!webState?[{id:'selected-detail-fill', ...high, type:'fill' as const, 'source-layer':'province', filter:off, paint:{'fill-color':'#D1DBEA'}}]:[]),
       {id:'parks', ...high, minzoom:10, type:'fill', 'source-layer':'detail', filter:['==','kind','park'], paint:{'fill-color':'#C9DDB6'}},
       riverLine('river',9,'in',2),
       riverLine('tributaries',13,'!in',1.25),

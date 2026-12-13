@@ -92,6 +92,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const [rangeDraft,setRangeDraft]=useState<{start:string;end:string}|null>(null);
  const [completedId,setCompletedId]=useState<string|null>(null);
  const albumOpened=useRef(false),homeEntered=useRef(false),mapEntered=useRef(false);
+ const [mapMounted,setMapMounted]=useState(false);
  const [book,setBook]=useState<ArchivePosition|null>(null);
  const {albumLayout}=usePreferences();
  const [chosenOrder,setJournalOrder]=useState<JournalOrder>(),[journalQuery,setJournalQuery]=useState('');
@@ -122,10 +123,13 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  const detailSheet=screen==='detail'&&!!detailUnderlay;
  const surface=detailSheet?detailUnderlay!:screen;
  const mapHome=surface==='list'&&tab==='map';
+ useEffect(()=>{if(Platform.OS!=='web'&&mapHome)setMapMounted(true);},[mapHome]);
  const warmFromStart=authReady&&((screen==='list'&&tab==='home')||screen==='login')&&(!pathname||['/','/home','/login'].includes(pathname));
  useEffect(()=>{if(warmFromStart)return prepareMapOnIdle();},[warmFromStart]);
  const mapOwnerIds=mapHome?Object.keys(mapFriends).sort().join(','):'';
  const mapRows=useMemo(()=>rows.filter(r=>r.status==='complete'&&(r.owner_id===session?.user.id||mapFriends[r.owner_id]&&r.visibility==='public')),[rows,session?.user.id,mapFriends]);
+ const warmMapRows=useRef<any[]>([]),warmMapCovers=useRef<Record<string,string>>({});
+ if(mapHome||!mapMounted){warmMapRows.current=mapRows;warmMapCovers.current=covers;}
  const [socialRevision,setSocialRevision]=useState(0),[socialSupported,setSocialSupported]=useState<boolean|null>(null),[capabilityError,setCapabilityError]=useState(''),[capabilityAttempt,setCapabilityAttempt]=useState(0);
  const feedSeed=useRef('');
  const eventPage=useRef<import('../src/benefits/FeaturedEvent').EventPage|null>(null);
@@ -294,7 +298,7 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
   const owner=next?.user?.id??null,changed=owner!==authOwner.current;
   setAuthReady(true);authOwner.current=owner;api.token=next?.access_token??null;setSession(next);
   if(!changed)return;
-  lastCoverUrls.current.clear();loadedList.current=null;setExtraErrors({covers:false,authors:false});setBook(null);setJournalQuery('');setGuide(null);setPendingGuideOwner(null);setHomeShown(false);homeEntered.current=false;mapEntered.current=false;
+  lastCoverUrls.current.clear();loadedList.current=null;setExtraErrors({covers:false,authors:false});setBook(null);setJournalQuery('');setGuide(null);setPendingGuideOwner(null);setHomeShown(false);homeEntered.current=false;mapEntered.current=false;setMapMounted(false);warmMapRows.current=[];warmMapCovers.current={};
   setVoiceMode(null);albumScroll.current=0;sessionEpoch.current++;operationVersion.current++;busyRef.current=false;detailRead.current=false;setBusy(false);visibilityBusyRef.current.clear();setVisibilityBusy(new Set());setVisibilityErrors({});
   // 이전 사용자의 진행 중 응답은 개인 상태를 다시 채울 수 없다.
   navigationVersion.current++;listRequest.current++;setCompletedId(null);selectedRef.current=null;screenRef.current=next?'list':'login';
@@ -747,10 +751,8 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  </ScrollView>;
  const nav=showNav&&<JournalNav anchors={guideAnchors.current} onMapFocus={preloadMap} tab={screen==='account'?'account':tab} onTab={next=>next==='album'?ownJournal():navigate(next)}/>;
  const bootResolving=!authReady||!routeResolved;
- return <SafeAreaView testID="app-shell" edges={['top','left','right']} style={s.safe}>
- {(Platform.OS==='web'||archivePage)&&settings}
- {surface!=='create'&&!mapHome&&!feedScreen&&!socialMy&&!archivePage&&<View style={[s.top,{maxWidth:720,paddingVertical:0,minHeight:52,paddingHorizontal:16},screen==='login'&&{justifyContent:'flex-end'}]}>{screen!=='login'&&<View style={{flexDirection:'row',alignItems:'center',gap:8}}><BrandMark/><Text accessibilityRole="header" style={s.brand}>{sectionTitle}</Text></View>}{tools}</View>}
- {screen==='list'&&tab==='feed'&&error&&<Notice message={error}/ >}{feedScreen?<SocialFeed key={`feed:${session?.user.id??'guest'}`} {...socialProps} snapshot={feedSnapshot} seed={feedSeed} eventPage={eventPage} onEventMap={({id,venue})=>{navigate('map');setDestination({kind:'event',eventId:id,latitude:venue.latitude,longitude:venue.longitude,label:venue.name});}} onStamps={!session?openStamps:undefined}/>:mapHome?<ScreenEntrance skip={mapEntered.current} onShown={()=>{mapEntered.current=true;}} waitForMinimum={false} key="map" label={t("지도 준비 중")}>{onReady=><View style={[{flex:1},Platform.OS==='web'&&{width:'100%',maxWidth:homeMapWidth,alignSelf:'center'}]}>{Platform.OS!=='web'&&settings}<PhotoMapView key={session?.user.id??'guest'} api={socialApi} onReset={()=>setDestination(undefined)} ownerColors={mapOwnerIds?mapFriends:undefined} focus={destination} onDraw={()=>setDrawRequest(n=>n+1)} onCanvasReady={onReady} fullScreen homeMap={mapHome} navigation={mapNavigation} navigationOwner={session?.user.id??'guest'} records={mapRows} covers={covers} authors={authors} onSelect={record=>{readDetail(record,'map');}} onRegion={(id,_name,district)=>{setDistrictFilter(district??'');setProvinceFilter(id);navigate('album');}}/>{mapHome&&<>
+ const nativeKeepMap=Platform.OS!=='web'&&(mapMounted||mapHome);
+ const mapStage=<ScreenEntrance skip={mapEntered.current} onShown={()=>{mapEntered.current=true;}} waitForMinimum={false} key="map" label={t("지도 준비 중")}>{onReady=><View style={[{flex:1},Platform.OS==='web'&&{width:'100%',maxWidth:homeMapWidth,alignSelf:'center'}]}>{Platform.OS!=='web'&&settings}<PhotoMapView key={session?.user.id??'guest'} api={socialApi} onReset={()=>setDestination(undefined)} ownerColors={mapOwnerIds?mapFriends:undefined} focus={destination} onDraw={()=>setDrawRequest(n=>n+1)} onCanvasReady={onReady} fullScreen homeMap={Platform.OS==='web'?mapHome:true} navigation={mapNavigation} navigationOwner={session?.user.id??'guest'} records={Platform.OS==='web'?mapRows:warmMapRows.current} covers={Platform.OS==='web'?covers:warmMapCovers.current} authors={authors} onSelect={record=>{readDetail(record,'map');}} onRegion={(id,_name,district)=>{setDistrictFilter(district??'');setProvinceFilter(id);navigate('album');}}/>{mapHome&&<>
  {destination&&destination.kind!=='event'&&!session&&<View style={{position:'absolute',left:12,bottom:58,right:70,maxWidth:330,zIndex:1,backgroundColor:c.sheet,borderColor:c.line,borderWidth:1,borderRadius:16,padding:12}}>
   <Text accessibilityRole="header" style={{color:c.ink,fontSize:18,fontWeight:'700'}}>{destination.label}</Text>
   {button(t('공개 여행 사진 보기'),()=>navigate('feed'))}
@@ -761,7 +763,11 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
  <Pressable accessibilityRole="button" accessibilityLabel={t('나의 지도 선택')} onPress={()=>{setMapFriends({});setFriendOwner('');setScope('mine');setScopeOpen(false);}} style={{justifyContent:'center'}}><Text>{t('내 여행만 보기')}</Text></Pressable>
  {scopeOpen&&session&&<Friends mapOnly mapColors={mapFriends} session={session} onMapAvailable={available=>setMapFriends(current=>
   Object.keys(current).some(id=>!available.includes(id))?Object.fromEntries(Object.entries(current).filter(([id])=>available.includes(id))):current)} onMap={id=>{setDestination(undefined);setFriendOwner('');setScope('mine');setMapFriends(colors=>toggleMapFriend(colors,id,preferredColors.current[id]));}} onColor={(id,color)=>{preferredColors.current[id]=color;setMapFriends(colors=>recolorFriend(colors,id,color));}}/>}</ScrollView></TravelSheet>}
- </>}</View>}</ScreenEntrance>:surface==='list'&&tab==='home'?<ScreenEntrance skip={homeEntered.current} waitForMinimum={false} onShown={()=>{homeEntered.current=true;setHomeShown(true);}} key="home" label={t("홈 준비 중")}>{renderScroll}</ScreenEntrance>:renderScroll()}{mapHome&&(busy||loading)&&<ActivityIndicator accessibilityLabel={t("처리 중")} style={{position:'absolute',top:90,alignSelf:'center'}}/>}{mapHome&&!!saved&&<View pointerEvents="none" style={[s.error,{position:'absolute',bottom:120,left:16,right:16}]}><Text accessibilityRole="alert" style={{color:c.ink}}>{saved}</Text></View>}{mapHome&&!!(error||listError)&&<View accessibilityRole="alert" style={[s.error,{position:'absolute',bottom:92,left:16,right:16}]}>
+ </>}</View>}</ScreenEntrance>;
+ return <SafeAreaView testID="app-shell" edges={['top','left','right']} style={s.safe}>
+ {(Platform.OS==='web'||archivePage)&&settings}
+ {surface!=='create'&&!mapHome&&!feedScreen&&!socialMy&&!archivePage&&<View style={[s.top,{maxWidth:720,paddingVertical:0,minHeight:52,paddingHorizontal:16},screen==='login'&&{justifyContent:'flex-end'}]}>{screen!=='login'&&<View style={{flexDirection:'row',alignItems:'center',gap:8}}><BrandMark/><Text accessibilityRole="header" style={s.brand}>{sectionTitle}</Text></View>}{tools}</View>}
+ {screen==='list'&&tab==='feed'&&error&&<Notice message={error}/ >}<View style={{flex:1,minHeight:0}}>{feedScreen?<SocialFeed key={`feed:${session?.user.id??'guest'}`} {...socialProps} snapshot={feedSnapshot} seed={feedSeed} eventPage={eventPage} onEventMap={({id,venue})=>{navigate('map');setDestination({kind:'event',eventId:id,latitude:venue.latitude,longitude:venue.longitude,label:venue.name});}} onStamps={!session?openStamps:undefined}/>:Platform.OS==='web'&&mapHome?mapStage:!mapHome?(surface==='list'&&tab==='home'?<ScreenEntrance skip={homeEntered.current} waitForMinimum={false} onShown={()=>{homeEntered.current=true;setHomeShown(true);}} key="home" label={t("홈 준비 중")}>{renderScroll}</ScreenEntrance>:renderScroll()):null}{nativeKeepMap&&<View pointerEvents={mapHome?'auto':'none'} accessibilityElementsHidden={!mapHome} importantForAccessibility={mapHome?'auto':'no-hide-descendants'} style={[StyleSheet.absoluteFill,{zIndex:mapHome?2:-1,opacity:mapHome?1:0}]}>{mapStage}</View>}</View>{mapHome&&(busy||loading)&&<ActivityIndicator accessibilityLabel={t("처리 중")} style={{position:'absolute',top:90,alignSelf:'center'}}/>}{mapHome&&!!saved&&<View pointerEvents="none" style={[s.error,{position:'absolute',bottom:120,left:16,right:16}]}><Text accessibilityRole="alert" style={{color:c.ink}}>{saved}</Text></View>}{mapHome&&!!(error||listError)&&<View accessibilityRole="alert" style={[s.error,{position:'absolute',bottom:92,left:16,right:16}]}>
  {!!error&&<><Text style={{color:c.error}}>{error}</Text><Pressable accessibilityRole="button" onPress={()=>setError('')} style={{padding:12}}><Text style={{color:c.ink}}>{t("안내 닫기")}</Text></Pressable></>}
  {!!listError&&<><Text style={{color:c.error}}>{listError}</Text>{button(t('목록 다시 불러오기'),()=>perform(()=>load()),true)}</>}
  </View>}{nav}{detailSheet&&selected&&<TravelSheet title={t('여행 상세')} onClose={returnFromDetail} maxWidth={680}>
