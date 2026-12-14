@@ -29,7 +29,7 @@ test('짧은 로그인 화면에서 보라색 여행 배낭과 지도 진입 버
  await expect(page.getByRole('heading',{name:'설정',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
  await explore.click();
- await expect(page.getByRole('button',{name:'대한민국',exact:true})).toBeVisible();
+ await expect(page.getByTestId('map-region-name')).toHaveText('대한민국');
 });
 test('TC-WEB-OAUTH-001: installed SDK persists PKCE, exchanges at the same origin and restores the session on reload',async({page})=>{
  async function expectSignedIn() {

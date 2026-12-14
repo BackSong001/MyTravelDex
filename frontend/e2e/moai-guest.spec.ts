@@ -31,7 +31,7 @@ test('비로그인 첫 도감은 지연된 화면 다운로드와 개인 조회 
  await page.route(/\/StampCatalog-[^/]+\.js$/,async route=>{await chunk.pending;await route.continue();});
  try{
   await enterAsGuest(page);
-  await page.getByRole('button',{name:'대한민국',exact:true}).click();
+  await page.getByRole('button',{name:'지도 홈',exact:true}).click();
   await page.getByRole('button',{name:'여행지 랜덤 뽑기',exact:true}).click();
   const gangwon=page.getByRole('radio',{name:'강원권',exact:true});
   await expect(gangwon).toHaveCount(0);

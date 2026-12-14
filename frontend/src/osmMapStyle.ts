@@ -3,6 +3,7 @@ import type {FeatureCollection} from 'geojson';
 import {worldLand,osmProvinces} from './osmAtlas';
 import {districts} from './regionOutlines';
 import {oceanBathymetry,seaNames} from './oceanDecor';
+import {japanRegions,japanRegionLabels} from './japanRegions';
 import version from './data/maps/osm-version.json';
 import neighborhoodVersion from './data/maps/osm-neighborhood-version.json';
 import {boundaryTileRoot} from './boundaryTileRoot';
@@ -13,6 +14,7 @@ const border = '#A3AEAE';
 const detailZoom = 8;
 export const neighborhoodZoom = 10;
 export const streetZoom = 12;
+export const alwaysVisibleSymbols = new Set(['sea-names', 'japan-region-names', 'japan-city-names']);
 const inlandWater = '#B7D9E8';
 // 광역 화면에서 이어서 보여줄 본류의 OSM 표기명.
 const mainRivers = ['한강', '북한강', '남한강', '낙동강', '금강', '영산강', '섬진강', '남강'];
@@ -107,6 +109,8 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       'district-labels': {type:'geojson', data: districtLabelAtlas, maxzoom:neighborhoodZoom},
       'ocean-depth': {type:'geojson', data: oceanBathymetry, tolerance:.25, maxzoom:10},
       'sea-names': {type:'geojson', data: seaNames},
+      'japan-regions': {type:'geojson', data: japanRegions, tolerance:.25},
+      'japan-labels': {type:'geojson', data: japanRegionLabels},
       regions: {type:'vector', tiles:[boundaryTileRoot()+version+'/{z}/{x}/{y}.pbf'], minzoom:8, maxzoom:11, bounds:[124,33,132,39], promoteId:{province:'code'}},
       neighborhood:{type:'vector',tiles:[boundaryTileRoot()+neighborhoodVersion+'/{z}/{x}/{y}.pbf'],minzoom:neighborhoodZoom,maxzoom:12,bounds:[124,33,132,39]},
     },
@@ -148,6 +152,8 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
       {id:'railways', ...neighborhood, minzoom:10.5, type:'line', filter:['==','kind','rail'],
         paint:{'line-color':'#ABA9A7','line-width':1.4,'line-dasharray':[3,2]}},
       {id:'province-boundaries', ...high, 'source-layer':'province', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':border,'line-width':.85}},
+      // 일본 9개 대권역 경계선(세부 타일 없음, world-detail-land 위에 배치해 후쿠오카 z>=8 구간에서도 가려지지 않음).
+      {id:'japan-region-boundaries', source:'japan-regions', minzoom:3.5, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':border,'line-width':.85}},
       // 시·도 선택 직후(z=7.0~10.2)에도 시군구 경계·지명을 바로 확인할 수 있도록 로컬 시군구 GeoJSON을 표시하고, z=10에서 OSM 상세 타일로 자연스럽게 교차 페이드한다.
       {id:'district-overview-boundaries', source:'districts', minzoom:7.0, maxzoom:10.3, type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#AAB5B4','line-width':.85,'line-opacity':['interpolate',['linear'],['zoom'],7.0,0,7.35,.85,9.9,.85,10.2,0] as any}},
       {id:'district-boundaries', ...high, minzoom:8, 'source-layer':'district-line', type:'line', layout:{'line-join':'round','line-cap':'round'}, paint:{'line-color':'#AAB5B4','line-width':.9,'line-opacity':detailLineFade as any}},
@@ -167,6 +173,14 @@ export function osmMapStyle(transparentOcean=false): StyleSpecification {
         filter:['<=',['get','minzoom'],['zoom']],
         layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],5,12,8,14],'text-letter-spacing':0.15,'text-padding':6},
         paint:{'text-color':'#4B6D82','text-halo-color':'#C7E4F3','text-halo-width':1.4,'text-opacity':['interpolate',['linear'],['zoom'],4.5,0.75,6,0.92,10.5,0.85,11.5,0]}},
+      {id:'japan-region-names', type:'symbol', source:'japan-labels', minzoom:4.0,
+        filter:['==','tier','major'],
+        layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],4.5,12.5,8,15],'text-padding':8},
+        paint:{'text-color':'#505E66','text-halo-color':paper,'text-halo-width':1.5}},
+      {id:'japan-city-names', type:'symbol', source:'japan-labels', minzoom:6.5,
+        filter:['==','tier','city'],
+        layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],6.5,11,10,13],'text-padding':8},
+        paint:{'text-color':'#64748B','text-halo-color':paper,'text-halo-width':1.4}},
       {...name('major-places','detail',8.5),filter:['==','kind','place']},
       {id:'district-overview-names', type:'symbol', source:'district-labels', minzoom:7.0, maxzoom:10.3,
         layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],7.0,11,9.8,13],'text-padding':6},

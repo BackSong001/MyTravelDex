@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {alwaysVisibleSymbols} from './osmMapStyle';
 import {Image,StyleSheet,View} from 'react-native';
 import type {CameraRef} from '@maplibre/maplibre-react-native';
 import Text from './FontText';
@@ -90,7 +91,7 @@ const NativeAnnotationPin=React.memo(function NativeAnnotationPin({item}:{item:N
 function serializeStyle(raw:TileSurfaceProps['style']){
  const cached=styleJsonCache.get(raw);
  if(cached)return cached;
- const json=JSON.stringify({...raw,layers:raw.layers.map(l=>l.type==='symbol'&&l.id!=='sea-names'?{...l,layout:{...l.layout,visibility:'none'}}:l)});
+ const json=JSON.stringify({...raw,layers:raw.layers.map(l=>l.type==='symbol'&&!alwaysVisibleSymbols.has(l.id)?{...l,layout:{...l.layout,visibility:'none'}}:l)});
  styleJsonCache.set(raw,json);
  return json;
 }
@@ -125,7 +126,7 @@ export default React.memo(function TileSurface(p:TileSurfaceProps){
  const pendingCam=useRef<TileCamera|null>(null),camRaf=useRef<number|null>(null),readyFallback=useRef<ReturnType<typeof setTimeout>|null>(null);
  const initial=useRef(p.camera).current;
  const style=useMemo(()=>serializeStyle(p.style),[p.style]);
- const symbolIds=useMemo(()=>p.style.layers.filter(l=>l.type==='symbol'&&l.id!=='sea-names').map(l=>l.id),[p.style]);
+ const symbolIds=useMemo(()=>p.style.layers.filter(l=>l.type==='symbol'&&!alwaysVisibleSymbols.has(l.id)).map(l=>l.id),[p.style]);
  const applyCamera=useCallback((next:TileCamera)=>{
   if(!ready.current||sameCamera(lastCamera.current,next))return;
   lastCamera.current=next;

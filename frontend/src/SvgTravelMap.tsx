@@ -17,6 +17,7 @@ import {districts,regions,regionAt,recordRegion,regionPath,projectedBounds,fitPr
 import {homeMainlands,homeIslands,homeArea,homeAreaAt} from './homeMapAreas';
 import {mapRecords,type TravelMapProps,type MapNavigation} from './provinces';
 import {osmProvinces} from './osmAtlas';
+import {japanRegionAt,japanHeaderLabel} from './japanRegions';
 import {osmMapStyle,osmFilters,streetZoom} from './osmMapStyle';
 export {osmMapStyle};
 import MapAttribution from './MapAttribution';
@@ -385,7 +386,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const point=layoutP(coordinate);
   return point&&point[0]>=0&&point[1]>=0&&point[0]<=size.width&&point[1]<=size.height;
  });
- const countryRecords=useMemo(()=>eastAsiaOverview?latestRecords(entries):[],[eastAsiaOverview,entries]);
+ const countryRecords=useMemo(()=>eastAsiaOverview?latestRecords(indexed.filter(x=>!!x.region).map(x=>x.record)):[],[eastAsiaOverview,indexed]);
  // 많이 줌아웃(eastAsiaOverview)하면 이벤트 사진도 전국 1개로 합쳐 일반 여행 사진 맨 앞에 표기한다.
  const eventPins=useMemo(()=>{
   if(eastAsiaOverview&&eventMap.on&&eventMap.groups.length){
@@ -411,28 +412,31 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   });
  },[homeMap,onPhotoOpen,focusedPhoto,eastAsiaOverview,layoutNational,onCoordinate,fullScreen,indexed]);
  const photoPoints=useMemo(()=>{
-  if(!measured||onCoordinate||!fullScreen||eastAsiaOverview)return [];
-  return indexed.filter(x=>homeMap&&!!onPhotoOpen||focusedPhoto||!x.region||!layoutNational).map(({record,region,island})=>{
-   const [x,y]=base([Number(record.locations.longitude),Number(record.locations.latitude)])!;
-   return {...record,mapArea:island?.properties.code??region?.properties.parentCode??'world',mapProvince:region?.properties.parentCode,mapIsland:island?.properties.code,x,y};
+  if(!measured||onCoordinate||!fullScreen)return [];
+  return indexed.filter(x=>eastAsiaOverview?!x.region:(homeMap&&!!onPhotoOpen||focusedPhoto||!x.region||!layoutNational)).map(({record,region,island})=>{
+   const lat=Number(record.locations.latitude),lng=Number(record.locations.longitude);
+   const [x,y]=base([lng,lat])!;
+   const jpArea=!region?japanRegionAt(lat,lng)?.properties.code:undefined;
+   return {...record,mapArea:island?.properties.code??region?.properties.parentCode??jpArea??'world',mapProvince:region?.properties.parentCode,mapIsland:island?.properties.code,x,y};
   });
  },[indexed,base,measured,onCoordinate,fullScreen,eastAsiaOverview,homeMap,onPhotoOpen,focusedPhoto,layoutNational]);
  // 평행 이동은 핀 사이 거리를 바꾸지 않는다. 같은 배율에서는 군집을 그대로 옮긴다.
  const coordinateGroups=useMemo(()=>clusterPhotos(photoPoints,photoClusterDistance/layoutRatio,r=>ownerColors?r.mapArea+':'+r.owner_id:r.mapArea),[photoPoints,layoutRatio,ownerColors]);
  const targetPhotoGroups=useMemo<{x:number;y:number;records:any[];provinceCode?:string;islandCode?:string|null;country?:boolean}[]>(()=>{
   if(!measured||onCoordinate||!fullScreen)return [];
-  if(countryRecords.length){
+  const points=coordinateGroups.map(g=>({...g,x:g.x*layoutRatio+layoutX,y:g.y*layoutRatio+layoutY}));
+  if(eastAsiaOverview){
+   if(!countryRecords.length)return points;
    const [x,y]=layoutP(base.invert!([size.width/2,size.height/2])!)!;
-   const hasMergedEvents=eastAsiaOverview&&eventMap.on&&eventMap.groups.length>0;
-   return [{country:true,x:hasMergedEvents?x-4:x,y:hasMergedEvents?y-3:y,records:countryRecords}];
+   const hasMergedEvents=eventMap.on&&eventMap.groups.length>0;
+   return [{country:true,x:hasMergedEvents?x-4:x,y:hasMergedEvents?y-3:y,records:countryRecords},...points];
   }
   const overview=overviewGroups.flatMap(({anchor,...group})=>{
    const point=layoutP(anchor as [number,number]);
    return point?[{...group,x:point[0],y:point[1]}]:[];
   });
-  const points=coordinateGroups.map(g=>({...g,x:g.x*layoutRatio+layoutX,y:g.y*layoutRatio+layoutY}));
   return [...overview,...points];
- },[countryRecords,overviewGroups,coordinateGroups,layoutRatio,layoutX,layoutY,layoutP,base,size,onCoordinate,fullScreen,measured]);
+ },[countryRecords,eastAsiaOverview,eventMap.on,eventMap.groups.length,overviewGroups,coordinateGroups,layoutRatio,layoutX,layoutY,layoutP,base,size,onCoordinate,fullScreen,measured]);
  const inFrame=(pin:{x:number;y:number})=>pin.x>=0&&pin.y>=0&&pin.x<=size.width&&pin.y<=size.height;
  // 이동 중에는 화면 밖 주변 핀도 DOM에 유지해 비행·드래그 시 사진이 사라졌다가 도착 후 뿅 나타나는 현상을 없앤다.
  const inRenderFrame=(pin:{x:number;y:number})=>moving
@@ -673,6 +677,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   const at=next(anchor)!;next.translate([next.translate()[0]+to[0]-at[0],next.translate()[1]+to[1]-at[1]]);saveCamera(next,Math.abs(next.scale()-g.latest.scale())>1e-6,true);g.latest=current.current.p;
  };
  const country=()=>{previousDestination.current=false;onHome?.();pauseAnimation();gesture.current=null;setPressedPhoto(null);setFinder(false);setSummary([]);const start=live.current.camera;setMovingState(true);change({...emptyNavigation(),camera:start});fly(base,{clearCamera:true});regionList.current?.scrollTo({x:0,y:0,animated:false});};
+ const overseasNeedsZoom=(group:typeof photoGroups[number])=>homeMap&&!focusedPhoto&&!group.country&&!group.provinceCode&&!group.records[0]?.mapProvince&&mapZoom<streetZoom-0.5;
  const photoToCenter=(group:typeof photoGroups[number])=>homeMap&&!focusedPhoto&&!group.provinceCode&&group.records.length===1?group.records[0]:undefined;
  const regionForPin=(group:typeof photoGroups[number]):string|undefined=>{
   if(focusedPhoto||group.country)return;
@@ -727,6 +732,16 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   }
   const target=clusterTarget(group);
   if(target){change({tapZoomCount:tapZoomCount()+1});setSummary([]);fly(target);return;}
+  if(overseasNeedsZoom(group)){
+   const record=group.records[0];
+   const center:Point=[Number(record.locations.longitude),Number(record.locations.latitude)];
+   const previousScale=current.current.p.scale(),scale=Math.max(previousScale,zoomToScale(streetZoom));
+   change({province:null,island:null,selected:null,recordOffset:0,
+    detail:true,fitScale:scale,labelRevealed:true,tapZoomCount:scale>previousScale?Math.min(maxTapZooms,tapZoomCount()+1):tapZoomCount()});
+   setSummary([]);
+   fly(geoMercator().center(center).scale(scale).translate([size.width/2,size.height/2]));
+   return;
+  }
   const record=photoToCenter(group);
   if(record){
    const center:Point=[Number(record.locations.longitude),Number(record.locations.latitude)];
@@ -987,7 +1002,13 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   document.addEventListener('visibilitychange',suspend);
   return ()=>{canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('gesturestart',blockSafariGesture);canvas.removeEventListener('gesturechange',blockSafariGesture);document.removeEventListener('visibilitychange',suspend);cancel();cancelWheel.current=undefined;};
  },[]);
- const activeName=island?homeIslands.find(f=>f.properties.code===island)?.properties.name:selected==='other'?t('해외·지역 미배정'):selected?districts.find(d=>d.properties.code===selected)?.properties.name:province?regions.find(r=>r.properties.code===province)?.properties.name:t('대한민국');
+ const japanName=japanHeaderLabel(tileCamera.center[1],tileCamera.center[0],tileCamera.zoom,t);
+ const activeName=japanName
+  ??(island?homeIslands.find(f=>f.properties.code===island)?.properties.name
+  :selected==='other'?t('해외·지역 미배정')
+  :selected?districts.find(d=>d.properties.code===selected)?.properties.name
+  :province?regions.find(r=>r.properties.code===province)?.properties.name
+  :t('대한민국'));
  useEffect(()=>{
   if(reduced)return;
   labelPopAnim.stopAnimation();
@@ -997,7 +1018,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const button=(label:string,action:()=>void,active=false,display=label)=><Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={action} style={{minWidth:48,minHeight:48,padding:10,borderRadius:10,justifyContent:'center',backgroundColor:active?c.primary:c.surface,borderWidth:1,borderColor:c.line}}><Text style={{color:active?c.onPrimary:c.ink,fontSize:13,textAlign:'center'}}>{display}</Text></Pressable>;
  const mapControls=useMemo(()=>{
   const reset=()=>handlers.current.country();
-  const labelStyle={flex:1,opacity:labelPopAnim.interpolate({inputRange:[0,1],outputRange:[0.62,1]}),transform:[{scale:labelPopAnim.interpolate({inputRange:[0,1],outputRange:[0.94,1]})}]};
+  const labelStyle={opacity:labelPopAnim.interpolate({inputRange:[0,1],outputRange:[0.62,1]}),transform:[{scale:labelPopAnim.interpolate({inputRange:[0,1],outputRange:[0.94,1]})}]};
   if(lockedCenter){
    return <>
     <View style={{position:'absolute',bottom:3,left:4,right:66,alignItems:'flex-start',zIndex:1}}><MapAttribution/></View>
@@ -1013,7 +1034,11 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
   }
   return <>
    <View style={{position:'absolute',bottom:3,left:4,right:66,alignItems:'flex-start',zIndex:1}}><MapAttribution/></View>
-   <View pointerEvents="box-none" style={{position:'absolute',zIndex:1,top:homeMap?68:10,left:10,right:66,flexDirection:'row',alignItems:'center',gap:8}}>{button(t('대한민국'),reset)}<Animated.View style={labelStyle}><Text testID="map-region-name" numberOfLines={2} style={{color:c.map.mapLabel,fontSize:13}}>{activeName}</Text></Animated.View></View>
+   <View pointerEvents="box-none" style={{position:'absolute',zIndex:1,top:homeMap?68:10,left:10,right:66,flexDirection:'row',alignItems:'center'}}>
+    <Animated.View style={[labelStyle,{alignSelf:'flex-start',backgroundColor:c.surface,borderWidth:1,borderColor:c.line,borderRadius:12,paddingHorizontal:12,paddingVertical:6}]}>
+     <Text testID="map-region-name" numberOfLines={1} style={{color:c.ink,fontSize:13,fontWeight:'600'}}>{activeName}</Text>
+    </Animated.View>
+   </View>
    <View style={{position:'absolute',zIndex:2,right:10,bottom:10}}>
     <Pressable accessibilityRole="button" accessibilityLabel={t('지도 홈')} onPress={reset} style={{width:48,height:48,borderRadius:24,alignItems:'center',justifyContent:'center',backgroundColor:c.surface,borderWidth:1,borderColor:c.line}}>
      <JournalIcon name="home" size={22} color={c.ink}/>
@@ -1029,7 +1054,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
  const panel=finder&&<>
     <View style={{flexDirection:'row',alignItems:'center',gap:6,padding:6}}>{button(t('지도 확대'),()=>zoom(1.5),false,'＋')}{button(t('지도 축소'),()=>zoom(1/1.5),false,'−')}<Text style={{flex:1,color:c.muted,fontSize:11}}>{onCoordinate?t('지도를 눌러 위치 선택'):t('지역이나 사진을 선택하세요')}</Text></View>
     {!onCoordinate&&<>
-     <ScrollView horizontal style={{height:56,flexGrow:0,flexShrink:0}}>{photoGroups.map(g=><React.Fragment key={g.records[0].id}>{button(g.country?msg`전체 여행 · ${g.records.length}개 · 대한민국 전국 보기`:msg`${g.records[0].title||t('여행')} · ${g.records.length}개 ${regionForPin(g)||clusterTarget(g)?t('지역 확대'):onPhotoOpen&&g.records.length===1?t('사진 보기'):t('요약')}`,()=>activatePhoto(g))}</React.Fragment>)}</ScrollView>
+     <ScrollView horizontal style={{height:56,flexGrow:0,flexShrink:0}}>{photoGroups.map(g=><React.Fragment key={g.records[0].id}>{button(g.country?msg`전체 여행 · ${g.records.length}개 · 대한민국 전국 보기`:msg`${g.records[0].title||t('여행')} · ${g.records.length}개 ${regionForPin(g)||clusterTarget(g)||overseasNeedsZoom(g)?t('지역 확대'):onPhotoOpen&&g.records.length===1?t('사진 보기'):t('요약')}`,()=>activatePhoto(g))}</React.Fragment>)}</ScrollView>
      {eventPins.map(({group})=><React.Fragment key={group.records[0].id}>{button(eventPinName(group),()=>{setFinder(false);pinEvents(group,eventMap);})}</React.Fragment>)}
      <View style={{gap:6,padding:6}}>{regionItems}</View>
      <View style={{minHeight:50,paddingHorizontal:6}}>{onRegion&&<Pressable accessibilityRole="button" accessibilityLabel={t("선택한 지역 도감에서 보기")} disabled={!province&&selected!=='other'} onPress={()=>{setFinder(false);if(selected==='other')onRegion('',t('해외·지역 미배정'),'other');else if(province)onRegion(legacyCodes[province],activeName??'',selected??undefined);}}><Text style={{color:province?c.ink:c.muted}}>{t("선택한 지역 도감에서 보기")}</Text></Pressable>}</View>
@@ -1049,7 +1074,7 @@ export default function TravelMap({onCanvasReady,records,covers={},authors={},ow
      const record=g.records[0],active=g.records.some(r=>r.id===selectedRecordId||summary.includes(r.id));
      const color=ownerColors?.[record.owner_id]??(active?c.focus:c.ink);
      return <PinGroup key={record.id} ref={((el:SVGGElement|null)=>{if(el)pinNodesRef.current.set(record.id,el);else pinNodesRef.current.delete(record.id);}) as any} pointerEvents="none" opacity={g.opacity}
-      {...(onPhotoOpen?{id:'map-pin-'+record.id,role:'button',tabIndex:0,'aria-label':(record.title||t('여행'))+' · '+g.records.length+' · '+(g.country?t('대한민국 전국 보기'):regionForPin(g)?t('지역 확대'):g.records.length===1?t('사진 보기'):t('사진 묶음')),onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();activatePhoto(g);}}} as any:{})} data-testid={'map-photo-'+record.id}
+      {...(onPhotoOpen?{id:'map-pin-'+record.id,role:'button',tabIndex:0,'aria-label':(record.title||t('여행'))+' · '+g.records.length+' · '+(g.country?t('대한민국 전국 보기'):regionForPin(g)||overseasNeedsZoom(g)?t('지역 확대'):g.records.length===1?t('사진 보기'):t('사진 묶음')),onKeyDown:(e:React.KeyboardEvent)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();activatePhoto(g);}}} as any:{})} data-testid={'map-photo-'+record.id}
       transform={`translate(${g.x},${g.y})${pressedPhoto===record.id&&!reduced?' scale(1.04)':''}`}>
       <PhotoPrint id={record.id} count={g.records.length} source={covers[record.id]} color={color} thick={active||!!ownerColors?.[record.owner_id]} land={c.map.landDefault}/>
      </PinGroup>;

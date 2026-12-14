@@ -58,13 +58,14 @@ async function requestFeatures(url: URL, request: typeof fetch, retry = true): P
   return data.features;
 }
 
-export async function photonLocation(body: unknown, request: typeof fetch = fetch, baseUrl?: string) {
-  if (!body || typeof body !== 'object') throw Error('VALIDATION_ERROR');
-  const input = body as Input;
-  const search = typeof input.query === 'string';
-  const keys = search ? ['query'] : ['latitude', 'longitude'];
-  if (Object.keys(input).some(k => !keys.includes(k))) throw Error('VALIDATION_ERROR');
+export type PhotonPlace = ReturnType<typeof place>;
+export type PhotonCandidate = PhotonPlace & {
+  place_type: string | null;
+  osm_key: string | null;
+  osm_value: string | null;
+};
 
+function photonUrl(baseUrl: string | undefined, path: string) {
   let url: URL;
   try {
     url = new URL(baseUrl || 'https://photon.komoot.io');
@@ -72,7 +73,43 @@ export async function photonLocation(body: unknown, request: typeof fetch = fetc
     throw Error('PHOTON_CONFIGURATION');
   }
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw Error('PHOTON_CONFIGURATION');
-  url.pathname = url.pathname.replace(/\/+$/, '') + (search ? '/api/' : '/reverse/');
+  url.pathname = url.pathname.replace(/\/+$/, '') + path;
+  return url;
+}
+
+export async function photonSearchCandidates(
+  query: string,
+  request: typeof fetch = fetch,
+  baseUrl?: string,
+  limit = 5,
+  osmTags: string[] = ['!place:postcode'],
+): Promise<PhotonCandidate[]> {
+  if (!query.trim() || query.length > 200) throw Error('VALIDATION_ERROR');
+  const url = photonUrl(baseUrl, '/api/');
+  url.searchParams.set('q', query.trim());
+  for (const tag of osmTags) url.searchParams.append('osm_tag', tag);
+  url.searchParams.set('limit', String(limit));
+  const features = await requestFeatures(url, request);
+  const rows = features.slice(0, limit).map(feature => {
+    const p = feature?.properties ?? {};
+    return {
+      ...place(feature),
+      place_type: text(p.type),
+      osm_key: text(p.osm_key),
+      osm_value: text(p.osm_value),
+    };
+  });
+  return rows.filter((row, i) => rows.findIndex(other => other.id === row.id) === i);
+}
+
+export async function photonLocation(body: unknown, request: typeof fetch = fetch, baseUrl?: string) {
+  if (!body || typeof body !== 'object') throw Error('VALIDATION_ERROR');
+  const input = body as Input;
+  const search = typeof input.query === 'string';
+  const keys = search ? ['query'] : ['latitude', 'longitude'];
+  if (Object.keys(input).some(k => !keys.includes(k))) throw Error('VALIDATION_ERROR');
+
+  const url = photonUrl(baseUrl, search ? '/api/' : '/reverse/');
   if (search) {
     if (!input.query!.trim() || input.query!.length > 200) throw Error('VALIDATION_ERROR');
     url.searchParams.set('q', input.query!.trim());

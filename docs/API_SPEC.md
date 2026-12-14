@@ -16,7 +16,7 @@
 
 ## 수동 위치 지도 핀 확정 (2026-12-05)
 
-`POST /functions/v1/kakao-place-search` (FR-LOCATION-PIN-01). 로그인 bearer 필수. 요청 `{query}`(공백 제외 1~200자, 다른 키 금지). 응답 200은 최대 5개 배열 `[{id, name, address, latitude, longitude, provider: "kakao"|"photon", camera_only: true}]`이며 헤더 `Cache-Control: no-store`다. 결과는 지도 이동 전용으로 저장 요청 본문에 포함하지 않는다. 미인증 401, 잘못된 입력 400, 공급자 제한 429, 키 미설정 503, 그 외 외부 실패 502이며 502·503의 선택적 `reason`은 `KAKAO_CONFIGURATION|KAKAO_HTTP_nnn|KAKAO_NETWORK|KAKAO_INVALID_JSON` 또는 기존 Photon 분류만 담는다. 확정 위치는 기존 `photon-location` `{latitude,longitude}` 역조회와 `locations` 삽입·`edit_journal_record` 계약을 그대로 사용한다.
+`POST /functions/v1/kakao-place-search` (FR-LOCATION-PIN-01). 로그인 bearer 필수. 요청 `{query}`(공백 제외 1~200자, 다른 키 금지). 응답 200은 최대 5개 배열 `[{id, name, address, latitude, longitude, provider: "kakao"|"photon", camera_only: true}]`이며 헤더 `Cache-Control: no-store`다. 자체 `PHOTON_BASE_URL` 설정 시 한국 지명 충돌이 없는 해외 주요 지명·공항(정확·행정접미사 일치) 최대 2건을 카카오 결과 상단에 병합하고, 카카오 결과가 없으면 Photon 결과 최대 5건을 반환한다. 결과는 지도 이동 전용으로 저장 요청 본문에 포함하지 않는다. 미인증 401, 잘못된 입력 400, 공급자 제한 429, 키 미설정 503, 그 외 외부 실패 502이며 502·503의 선택적 `reason`은 `KAKAO_CONFIGURATION|KAKAO_HTTP_nnn|KAKAO_NETWORK|KAKAO_INVALID_JSON` 또는 기존 Photon 분류만 담는다. 확정 위치는 기존 `photon-location` `{latitude,longitude}` 역조회와 `locations` 삽입·`edit_journal_record` 계약을 그대로 사용한다.
 
 ## 실시간 비공개 음성 기록
 

@@ -18,7 +18,7 @@ TC-ANDROID-RELEASE-01. `expo prebuild --platform android --no-install` 후 `Andr
 
 ## 수동 위치 지도 핀 확정 (2026-12-05)
 
-TC-LOCATION-PIN-01. 백엔드(Vitest): `kakao-place-search` 키워드→주소→Photon 보조 순서, 인증 없음 401·잘못된 입력 400·키 미설정 503·공급자 429/5xx, `Cache-Control: no-store`, 결과에 `camera_only` 표시를 검사한다. 웹(Playwright): 자연어 검색→결과 선택 시 지도 이동 후 OSM 역조회 완료와 함께 확정 활성→필요 시 지도 끌기·탭으로 중심 좌표 미세 조정→제목 비움 시 기본값, 입력 시 사용자 제목 저장→확정 객체에 카카오 이름·주소·ID가 없고 `source='manual'`·지도 중심 좌표만 있는지, 홈 지도 검색은 저장 없이 이동하는지를 검사한다. 사진 EXIF·기존 위치는 바로 확정 가능해야 한다.
+TC-LOCATION-PIN-01. 백엔드(Vitest): `kakao-place-search` 키워드→주소→Photon 보조 순서, 자체 `PHOTON_BASE_URL` 병렬 조회 시 해외 주요 지명·공항(정확·행정접미사 일치) 최대 2건 상단 병합·한국 지명 우선·비지명/부분 문자열 차단·Photon 장애 격리, 인증 없음 401·잘못된 입력 400·키 미설정 503·공급자 429/5xx, `Cache-Control: no-store`, 결과에 `camera_only` 표시를 검사한다. 지도 단위 테스트(`japan-map.test.ts`): 일본 9개 대권역 경계 유효성, `japanRegionAt`/`isInJapan` 한·일 경계 판정, `osmMapStyle`의 `japan-region-boundaries`·`japan-region-names` 레이어 배치와 `대한민국`→`일본`/`일본 · <권역명>` 라벨 포맷을 검사한다. 웹(Playwright): 자연어 검색→결과 선택 시 지도 이동 후 OSM 역조회 완료와 함께 확정 활성→필요 시 지도 끌기·탭으로 중심 좌표 미세 조정→제목 비움 시 기본값, 입력 시 사용자 제목 저장→확정 객체에 카카오 이름·주소·ID가 없고 `source='manual'`·지도 중심 좌표만 있는지, 홈 지도 검색은 저장 없이 이동하는지를 검사한다. 사진 EXIF·기존 위치는 바로 확정 가능해야 한다.
 
 ## 실시간 비공개 음성 기록
 

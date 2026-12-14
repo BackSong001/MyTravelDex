@@ -18,7 +18,7 @@ test('TC-SVG-MAP-001 actual app country, regional records, resize and no old the
   await expect.poll(()=>page.getByTestId('svg-map-canvas').evaluate(n=>n.getBoundingClientRect().height)).toBeGreaterThanOrEqual(100);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 
-  for(const name of ['지도 확대','지도 축소','대한민국','기록 만들기'])await expect(page.getByRole('button',{name,exact:true})).toBeInViewport();
+  for(const name of ['지도 확대','지도 축소','지도 홈','기록 만들기'])await expect(page.getByRole('button',{name,exact:true})).toBeInViewport();
   await page.screenshot({path:`/tmp/photo-map-native/web-${width}.png`});
  }
  await page.getByTestId('svg-map-canvas').focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'서울특별시 · 2개',exact:true}).click();

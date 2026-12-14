@@ -60,6 +60,8 @@ Mercator scale1000/translate0의128색상층을2048² PNG에구운고정asset이
 
 고정 버전에서 위 세 GeoJSON을 내려받은 폴더를 인자로 주어 Shapely 2.2 환경에서 `python scripts/build-world-overview.py <folder>`로 재생성한다. 해안·국경에는 0.002도 단순화 매개변수를 사용하고 인접 국가를 함께 처리해 공유선을 보존한다. 내부 경계는 국가별 연결 뒤 0.002도 허용오차로 간소화하고 표시용 육지와 교차한 선만 줌 5부터 표시한다. 지명은 화면당 최대 8개다.
 
+`japan-regions.json`은 위 동일 Natural Earth v5.1.2 `ne_10m_admin_1_states_provinces.geojson`(public domain)에서 일본(JPN) 47개 도도부현을 9개 여행 대권역(삿포로·센다이·도쿄·나고야·오사카·히로시마·시코쿠·후쿠오카·오키나와)으로 병합·단순화(0.006도, 소수점 3자리)한 표시·권역 판정용 경량 GeoJSON이다. `scripts/build-japan-regions.py`로 재생성한다.
+
 ## 2026-11-19 공식 전국 원본 대조
 
 브이월드 NA21 11월9일 전국 SIG와 후속 변동본을 확보했다. 코드16시도/256시군구는 현재 앱과 일치하지만 도형 오류3건·감사용 유효화 후 겹침519쌍·행안부 대비 명칭17개 불일치로 채택하지 않았다. 최초 감사 당시에는 2026-10-01 SGIS 가공 경계를 유지했다. 이후 보정 및 현재 적용 정보는 문서 상단을 따른다. 전체 감사 근거는 docs/ADMIN_REGIONS_2026.md와 docs/admin-boundary-comparison-20261109.json에 있다. 감사용 GeoJSON은 앱 번들 외부에 보존하며 운영 데이터가 아니다.

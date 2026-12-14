@@ -1,10 +1,10 @@
 import {test,expect} from '@playwright/test';
 import {destinations} from '../src/destinationDraw';
 test('TC-DISCOVERY-001: guest destination draw uses real region candidates and the drawer fits at 320px',async({page})=>{
- await page.setViewportSize({width:320,height:700});await page.goto('/');await page.getByRole('button',{name:'대한민국 지도 둘러보기',exact:true}).click();await page.getByRole('button',{name:'대한민국',exact:true}).click();const entry=page.getByRole('button',{name:'여행지 랜덤 뽑기',exact:true});
+ await page.setViewportSize({width:320,height:700});await page.goto('/');await page.getByRole('button',{name:'대한민국 지도 둘러보기',exact:true}).click();await page.getByRole('button',{name:'지도 홈',exact:true}).click();const entry=page.getByRole('button',{name:'여행지 랜덤 뽑기',exact:true});
  await expect(entry).toHaveText('');
  const rect=await entry.boundingBox();expect(rect!.width).toBeGreaterThanOrEqual(48);expect(rect!.height).toBeGreaterThanOrEqual(48);
- for(const control of ['대한민국','지도 홈']){
+ for(const control of ['지도 홈']){
   const other=await page.getByRole('button',{name:control,exact:true}).boundingBox();
   expect(other!.y+other!.height).toBeLessThanOrEqual(rect!.y);
  }

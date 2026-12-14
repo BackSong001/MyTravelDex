@@ -184,7 +184,7 @@ test('TC-PHOTO-MAP-001: exported guest map shows country and zoom without reques
  await expect(page.locator('[data-testid^="map-label-"]')).toHaveCount(0);
  await page.setViewportSize({width:320,height:568});await expect(page.getByTestId('svg-map-canvas')).toBeVisible();
  await expect(page.getByRole('button',{name:'지역 찾기',exact:true})).toHaveCount(0);
- for(const reset of ['지도 홈','대한민국']){
+ for(const reset of ['지도 홈']){
   await page.getByTestId('svg-map-canvas').focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'서울특별시 · 0개',exact:true}).click();await expect(page.locator('[data-testid^="map-district-"]')).toHaveCount(0);await expect(page.getByTestId('map-selection')).toHaveAttribute('stroke','#2563EB');
   await page.getByRole('button',{name:reset,exact:true}).click();await expect(page.getByTestId('map-region-name')).toHaveText('대한민국');await expect(page.getByTestId('map-selection')).toHaveCount(0);
  }

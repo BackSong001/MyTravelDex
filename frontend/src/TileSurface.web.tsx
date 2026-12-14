@@ -1,4 +1,5 @@
 import React,{useEffect,useLayoutEffect,useRef} from 'react';
+import {alwaysVisibleSymbols} from './osmMapStyle';
 import type * as gl from 'maplibre-gl';
 import {scheduleMapRetry} from './mapRetry';
 import type {TileCamera,TileSurfaceProps} from './TileSurface.types';
@@ -61,7 +62,7 @@ export default React.memo(function TileSurface(props:TileSurfaceProps){
    if(owner.motionCamera)owner.motionCamera.current=move;
    const decorate=()=>{
     appliedFilters.current={};
-    for(const l of live.current.style.layers)if(l.type==='symbol'&&l.id!=='sea-names'&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',live.current.labelsVisible===false?'none':'visible');
+    for(const l of live.current.style.layers)if(l.type==='symbol'&&!alwaysVisibleSymbols.has(l.id)&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',live.current.labelsVisible===false?'none':'visible');
     for(const [id,f] of Object.entries(live.current.filters??{}))if(!SELECTED_LAYERS.has(id)&&instance.getLayer(id)){instance.setFilter(id,f);appliedFilters.current[id]=JSON.stringify(f);}
     syncSelection(instance,selectedProvince(live.current.filters),true);
    };
@@ -131,7 +132,7 @@ export default React.memo(function TileSurface(props:TileSurfaceProps){
    if(map.current===instance&&activeStyle.current===props.style)instance.setStyle(atlasStyle(props.style,live.current.labelsVisible));
   });
  },[props.style]);
- useEffect(()=>{const instance=map.current;if(instance)for(const l of props.style.layers)if(l.type==='symbol'&&l.id!=='sea-names'&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',props.labelsVisible===false?'none':'visible');},[props.labelsVisible]);
+ useEffect(()=>{const instance=map.current;if(instance)for(const l of props.style.layers)if(l.type==='symbol'&&!alwaysVisibleSymbols.has(l.id)&&instance.getLayer(l.id))instance.setLayoutProperty(l.id,'visibility',props.labelsVisible===false?'none':'visible');},[props.labelsVisible]);
  useLayoutEffect(()=>{
   const m=map.current;if(!m)return;
   for(const [id,f] of Object.entries(props.filters??{})){

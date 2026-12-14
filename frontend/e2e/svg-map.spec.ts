@@ -22,7 +22,7 @@ test('TC-ADMIN-PERF-001 mobile viewport remains interactive with 4x CPU throttli
  await expect(page.getByTestId('map-region-11')).toBeVisible({timeout:20000});
  const readyMs=Date.now()-start,zoom=Date.now();
  await page.getByTestId('svg-map-canvas').press('+');
- await page.getByRole('button',{name:'대한민국',exact:true}).click();
+ await page.getByRole('button',{name:'지도 홈',exact:true}).click();
  await expect(page.getByTestId('map-region-11')).toBeVisible();
  const zoomAndHomeMs=Date.now()-zoom;
  await cdp.send('HeapProfiler.collectGarbage');
@@ -86,7 +86,7 @@ test('TC-SVG-MAP-001 keyboard, resizing, zoom and correction use SVG coordinates
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
  await page.getByTestId('svg-map-canvas').press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).focus();await page.keyboard.press('Enter');await expect(page.getByTestId('map-region-name')).toHaveText('서울특별시');
- await page.getByRole('button',{name:'대한민국',exact:true}).click();
+ await page.getByRole('button',{name:'지도 홈',exact:true}).click();
  await page.evaluate(()=>(window as any).update({records:[],correction:true,focus:{latitude:37.5665,longitude:126.978}}));
  const box=(await page.getByTestId('svg-map-canvas').boundingBox())!;
  await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
@@ -155,7 +155,7 @@ test('TC-DRAW-006 icon stays clear of map content and controls on short screens'
  await expect(icon).toBeVisible();
  const rect=(await icon.boundingBox())!,canvas=(await page.getByTestId('svg-map-canvas').boundingBox())!;
  expect(rect.y).toBeGreaterThanOrEqual(0);
- for(const name of ['대한민국','지도 홈']){
+ for(const name of ['지도 홈']){
   const other=(await page.getByRole('button',{name,exact:true}).boundingBox())!;
   expect(rect.x>=other.x+other.width||rect.x+rect.width<=other.x||rect.y>=other.y+other.height||rect.y+rect.height<=other.y,name).toBe(true);
  }

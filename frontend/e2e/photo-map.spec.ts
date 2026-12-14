@@ -28,7 +28,7 @@ test('TC-PHOTO-MAP-001 country photo opens current summary and region zoom keeps
  await chooseSeoul(page);
  await expect(page.getByTestId('map-selection')).toHaveAttribute('d',outline!);
  await expect.poll(()=>page.locator('path[data-testid^="map-district-"]').count()).toBe(0);
- await page.getByRole('button',{name:'대한민국',exact:true}).click();
+ await page.getByRole('button',{name:'지도 홈',exact:true}).click();
  await expect(page.getByTestId('map-region-name')).toHaveText('대한민국');
 });
 test('TC-PHOTO-MAP-001 refreshed payload removes deleted records from an open summary',async({page})=>{
@@ -94,7 +94,7 @@ test('TC-SVG-MAP-001 keyboard, resizing, zoom and correction use SVG coordinates
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
  await tools(page);await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).focus();await page.keyboard.press('Enter');await expect(page.getByTestId('map-region-name')).toHaveText('서울특별시');
- await page.getByRole('button',{name:'대한민국',exact:true}).click();
+ await page.getByRole('button',{name:'지도 홈',exact:true}).click();
  await page.evaluate(()=>(window as any).update({records:[],correction:true,focus:{latitude:37.5665,longitude:126.978}}));
  const box=(await page.getByTestId('svg-map-canvas').boundingBox())!;
  await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
@@ -165,7 +165,7 @@ test('TC-MAP-HOME-002 home uses the canvas, fixed labels, regional zoom limit an
  for(const label of await page.locator('[data-testid^="map-label-"]').all())await expect(label).toHaveCSS('font-size','12px');
  b=(await photo.boundingBox())!;await page.mouse.click(b.x+b.width/2,b.y+b.height/2);
  await expect(page.getByTestId('photo-summary-list')).toBeVisible();await page.keyboard.press('Escape');
- await page.getByRole('button',{name:'대한민국',exact:true}).click();
+ await page.getByRole('button',{name:'지도 홈',exact:true}).click();
  await page.getByTestId('svg-map-canvas').focus();await page.keyboard.press('Enter');
  await page.getByRole('button',{name:'서울 기록 · 1개 지역 확대',exact:true}).focus();await page.keyboard.press('Enter');
  await expect(page.getByTestId('map-region-name')).toHaveText('서울특별시');await expect(page.getByTestId('photo-summary-list')).toHaveCount(0);
@@ -196,7 +196,7 @@ test('TC-MAP-HOME-002 resize, wheel and pan share the home camera limits',async(
  await page.emulateMedia({reducedMotion:'reduce'});await page.evaluate(()=>(window as any).update({homeMap:true}));
  for(const [width,height] of [[320,568],[844,390],[1440,900]]){
   await page.setViewportSize({width,height});await page.locator('#root').evaluate((n,h)=>{(n as HTMLElement).style.height=(h-24)+'px';},height);
-  await page.getByRole('button',{name:'대한민국',exact:true}).click();
+  await page.getByRole('button',{name:'지도 홈',exact:true}).click();
   const host=page.getByTestId('svg-map-canvas');await expect.poll(()=>host.evaluate(n=>n.clientWidth)).toBe(width);
   const box=(await host.boundingBox())!,fit=await page.evaluate(()=>(window as any).countryScale());
   const unit=geoMercator().scale(1),nw=unit([72,55])!,se=unit([155,14])!;
@@ -226,7 +226,7 @@ test('TC-MAP-HOME-003 selected province has a blue overlay and both country cont
  for(const name of ['지도 확대','지도 축소'])await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0);
  const home=page.getByRole('button',{name:'지도 홈',exact:true});await expect(home).toHaveText('홈');
  const homeBox=(await home.boundingBox())!;expect(homeBox.width).toBeGreaterThanOrEqual(48);expect(homeBox.height).toBeGreaterThanOrEqual(48);
- for(const name of ['지도 홈','대한민국']){
+ for(const name of ['지도 홈']){
   const photo=await page.getByTestId('map-photo-one').boundingBox();await page.mouse.click(photo!.x+photo!.width/2,photo!.y+photo!.height/2);
   await expect.poll(selectedCodes).toEqual(['11']);
   const paint=await page.evaluate(()=>{const r=(window as any).renderer;return [r.getPaintProperty('selected-detail-fill','fill-color'),r.getPaintProperty('selected-detail-fill','fill-opacity'),r.getPaintProperty('selected-detail-line','line-color')];});
@@ -282,7 +282,7 @@ test('TC-MAP-SIMPLE-001 Gyeonggi has no district outlines at any zoom and caps l
 
 test('TC-MAP-HOME-004 both country controls animate and interrupted return never resets a new camera',async({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});await page.evaluate(()=>(window as any).update({homeMap:true}));const canvas=page.getByTestId('svg-map-canvas');
- for(const control of ['지도 홈','대한민국']){
+ for(const control of ['지도 홈']){
   await canvas.focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:'서울특별시 · 1개',exact:true}).click();await expect.poll(()=>page.evaluate(()=>Math.abs(((window as any).navigation.current.camera?.scale??0)-(window as any).regionScale('11')))).toBeLessThan(.01);
   const samples=await page.evaluate(control=>new Promise<any[]>(resolve=>{const rows:any[]=[];const start=performance.now();(document.querySelector('[aria-label="'+control+'"]') as HTMLElement).click();const frame=()=>{const v=(window as any).navigation.current;rows.push({time:performance.now()-start,camera:v.camera,province:v.province});if(performance.now()-start<900)requestAnimationFrame(frame);else resolve(rows);};requestAnimationFrame(frame);}),control);
   expect(samples.some(x=>x.time<300&&x.camera!==null)).toBe(true);expect(new Set(samples.filter(x=>x.camera).map(x=>x.camera.scale)).size).toBeGreaterThan(2);expect(samples.every(x=>x.province===null)).toBe(true);expect(samples.at(-1).camera).toBeNull();

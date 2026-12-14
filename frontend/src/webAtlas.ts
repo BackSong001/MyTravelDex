@@ -1,4 +1,5 @@
 import * as gl from 'maplibre-gl';
+import {alwaysVisibleSymbols} from './osmMapStyle';
 import type {TileCamera,TileSurfaceProps} from './TileSurface.types';
 import version from './data/maps/osm-version.json';
 import {boundaryTileRoot} from './boundaryTileRoot';
@@ -31,7 +32,7 @@ type Atlas={map:gl.Map;worldReceived:boolean};
 let parked:Atlas|null=null,primaryMaps=0;
 
 export function atlasStyle(style:gl.StyleSpecification,labels:boolean|undefined){
- return {...style,layers:style.layers.map(layer=>layer.type==='symbol'&&layer.id!=='sea-names'?{...layer,layout:{...layer.layout,visibility:labels===false?'none' as const:'visible' as const}}:layer)};
+ return {...style,layers:style.layers.map(layer=>layer.type==='symbol'&&!alwaysVisibleSymbols.has(layer.id)?{...layer,layout:{...layer.layout,visibility:labels===false?'none' as const:'visible' as const}}:layer)};
 }
 
 function create(host:HTMLElement|null,style:gl.StyleSpecification,camera:TileCamera):Atlas{
@@ -103,7 +104,7 @@ export function detachAtlas(atlas:Atlas,props:TileSurfaceProps,healthy:boolean){
  if(map.getSource('regions'))map.removeFeatureState({source:'regions',sourceLayer:'province'});
  for(const layer of props.style.layers){
   if(!map.getLayer(layer.id))continue;
-  if(layer.type==='symbol'&&layer.id!=='sea-names')map.setLayoutProperty(layer.id,'visibility','none');
+  if(layer.type==='symbol'&&!alwaysVisibleSymbols.has(layer.id))map.setLayoutProperty(layer.id,'visibility','none');
   else if(!layer.id.startsWith('selected-')&&props.filters?.[layer.id]&&'filter' in layer)map.setFilter(layer.id,layer.filter);
  }
  map.jumpTo(country);

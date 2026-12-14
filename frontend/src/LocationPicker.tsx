@@ -184,7 +184,7 @@ export default function LocationPicker({api: client, searchScope, initialPlace, 
     {results.map(place => <Pressable key={place.id} accessibilityRole="button" accessibilityLabel={[...new Set([place.name,place.address].filter(Boolean))].join(' ')} accessibilityState={{selected: selectedId === place.id}} onPress={() => selectHint(place)} style={[s.result, selectedId === place.id && s.activeTab]}>
       <Text style={s.resultName}>{place.name}</Text>{!!place.address && place.address !== place.name && <Text style={s.description}>{place.address}</Text>}
     </Pressable>)}
-    {searchScope!=='regions' && results.length > 0 && <Text style={s.description}>{t(results.some(r=>r.provider==='kakao')?'검색 제공: Kakao · 지도 이동에만 사용':'검색 제공: © OpenStreetMap')}</Text>}
+    {searchScope!=='regions' && results.length > 0 && <Text style={s.description}>{t(results.some(r=>r.provider==='kakao')&&results.some(r=>r.provider==='photon')?'검색 제공: Kakao · © OpenStreetMap · 지도 이동에만 사용':results.some(r=>r.provider==='kakao')?'검색 제공: Kakao · 지도 이동에만 사용':'검색 제공: © OpenStreetMap')}</Text>}
   </>;
   if(searchScope)return <View style={s.floatingSearch}>
     {searchBar}
