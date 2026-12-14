@@ -103,15 +103,17 @@ export function JournalNav({tab,onTab,onMapFocus,anchors}: {tab:JournalTab;onTab
   }
   event.preventDefault();tabs[next].focus();
  }
- return <View accessibilityRole="tablist" accessibilityLabel={t("주요 탐색")}
+ return <View ref={node=>{if(anchors)anchors.nav=node;}} collapsable={false} accessibilityRole="tablist" accessibilityLabel={t("주요 탐색")}
   {...(Platform.OS==='web'&&{'aria-orientation':'horizontal' as const,onKeyDown:moveFocus})}
   style={[{width:'100%',paddingBottom:Math.max(4,insets.bottom),borderTopWidth:1,borderColor:c.line,backgroundColor:c.paper},Platform.OS==='web'&&({paddingBottom:'max(4px, env(safe-area-inset-bottom))'} as any)]}>
   <View style={{width:'100%',maxWidth:640,alignSelf:'center',flexDirection:'row',justifyContent:'space-evenly'}}>
-   {tabIcons.map(id=><Pressable key={id} ref={node=>{if(anchors)anchors[id]=node;}} accessibilityRole="tab" accessibilityLabel={t(tabLabels[id])} accessibilityState={{selected:tab===id}} aria-selected={tab===id}
+   {tabIcons.map(id=><Pressable key={id} accessibilityRole="tab" accessibilityLabel={t(tabLabels[id])} accessibilityState={{selected:tab===id}} aria-selected={tab===id}
     {...(Platform.OS==='web'&&{tabIndex:id===entry?0:-1,onBlur:()=>setFocused(null)})} onFocus={()=>{if(Platform.OS==='web')setFocused(id);if(id==='map')onMapFocus?.();}} onPress={()=>onTab(id)}
-    style={{flex:1,minHeight:62,flexDirection:'column',alignItems:'center',justifyContent:'center',paddingVertical:5,gap:2,borderRadius:10,backgroundColor:c.paper}}>
-     <Image source={iconAssets[iconTheme][id]} accessible={false} resizeMode="contain" style={{width:30,height:30}}/>
-     <Text style={{fontSize:12,color:tab===id?c.focus:c.ink,textAlign:'center',maxWidth:'100%',fontWeight:tab===id?'700':'400'}}>{t(tabLabels[id])}</Text>
+    style={{flex:1,minHeight:62,flexDirection:'column',alignItems:'center',justifyContent:'center',paddingVertical:5,borderRadius:10,backgroundColor:c.paper}}>
+     <View ref={node=>{if(anchors)anchors[id]=node;}} collapsable={false} style={{alignItems:'center',justifyContent:'center',paddingHorizontal:12,paddingVertical:4,gap:2}}>
+      <Image source={iconAssets[iconTheme][id]} accessible={false} resizeMode="contain" style={{width:30,height:30}}/>
+      <Text style={{fontSize:12,color:tab===id?c.focus:c.ink,textAlign:'center',maxWidth:'100%',fontWeight:tab===id?'700':'400'}}>{t(tabLabels[id])}</Text>
+     </View>
      {tab===id&&<View testID="nav-selection" style={{position:'absolute',top:0,width:22,height:2.5,borderRadius:2,backgroundColor:c.focus}}/>}
    </Pressable>)}
   </View>

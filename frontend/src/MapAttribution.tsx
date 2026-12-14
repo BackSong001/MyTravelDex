@@ -5,7 +5,6 @@ import Pressable from './Feedback';
 import notices from './data/maps/map-notices.json';
 import Text from './FontText';
 import {Linking,Platform,View} from 'react-native';
-import {MAP_ATTRIBUTION,MAP_SOURCE_URL} from './mapDataVersion';
 
 export default function MapAttribution(){
  const c=useThemeColors();
@@ -29,15 +28,14 @@ export function ProfileMapCredits({compact=false}:{compact?:boolean}={}){
   {(!compact||expanded)&&<>{!compact&&<Text accessibilityRole="header" style={{fontSize:14,fontWeight:'600',color:c.ink}}>{t("지도·위치 정보 출처")}</Text>}
   <Pressable accessibilityRole="button" accessibilityLabel={t("지도 오픈소스 고지")}  accessibilityState={{expanded:showNotices}} {...(Platform.OS==='web'?{'aria-expanded':showNotices}:{})} onPress={()=>setShowNotices(v=>!v)} style={{minHeight:48,justifyContent:'center'}}><Text style={{color:c.ink}}>{t("지도 오픈소스 고지")} {showNotices?t('접기'):t('보기')}</Text></Pressable>
   {showNotices&&<Text testID="map-license-notices" selectable style={{color:c.ink,fontSize:12,lineHeight:18}}>{notices.text}</Text>}
-  <SourceLink label={MAP_ATTRIBUTION} url={MAP_SOURCE_URL}/>
-  <Text style={{color:c.muted,fontSize:12}}>{t("경계가 겹치는 위치는 방문 지역을 자동 지정하지 않습니다.")}</Text>
-  <SourceLink label={t("이전 스탬프 경계 · SGIS · vuski · 2026-04-01")} url="https://github.com/vuski/admdongkor"/>
-  <SourceLink label={t("이전 스탬프 경계 라이선스 · CC BY 4.0")} url="https://creativecommons.org/licenses/by/4.0/"/>
-  <SourceLink label={t("현재 지도 · OpenStreetMap")} url="https://www.openstreetmap.org/copyright"/>
+  <SourceLink label={t("지도 데이터 · OpenStreetMap")} url="https://www.openstreetmap.org/copyright"/>
   <SourceLink label={t("세계 경계 · Natural Earth")} url="https://www.naturalearthdata.com/"/>
-  <SourceLink label={t("장소 검색 · Photon")} url="https://photon.komoot.io/"/>
+  <SourceLink label={t("지도 엔진 · MapLibre")} url="https://maplibre.org/"/>
+  <SourceLink label={t("주소 역조회 · Photon")} url="https://photon.komoot.io/"/>
+  <SourceLink label={t("장소 검색 · Kakao Local")} url="https://developers.kakao.com/"/>
   <SourceLink label={t("지도 글꼴 · Noto Sans")} url="https://notofonts.github.io/"/>
-  <SourceLink label={t("이전 저장 장소 · Geoapify")} url="https://www.geoapify.com/"/>
+  <SourceLink label={t("관광지 정보 · 한국관광공사 TourAPI")} url="https://api.visitkorea.or.kr/"/>
+  <Text style={{color:c.muted,fontSize:12}}>{t("경계가 겹치는 위치는 방문 지역을 자동 지정하지 않습니다.")}</Text>
   </>}
  </View>;
 }

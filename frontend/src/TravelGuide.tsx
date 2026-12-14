@@ -1,6 +1,6 @@
 import {t} from './translate';
 import React,{useEffect,useRef,useState} from 'react';
-import {Image,Modal,Platform,ScrollView,StyleSheet,useWindowDimensions,View} from 'react-native';
+import {Image,Platform,ScrollView,StyleSheet,useWindowDimensions,View} from 'react-native';
 import Svg,{Path,Rect} from 'react-native-svg';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Action} from './SocialUI';
@@ -31,7 +31,7 @@ const stepScreens=[
 const WRITE_BTN={left:330/390,top:552/780,width:50/390,height:50/780};
 
 type Anchor={measureInWindow:(callback:(x:number,y:number,w:number,h:number)=>void)=>void};
-export type GuideAnchors=Partial<Record<JournalTab|'write',Anchor|null>>;
+export type GuideAnchors=Partial<Record<JournalTab|'write'|'nav',Anchor|null>>;
 type Box={x:number;y:number;w:number;h:number};
 
 function measureNode(node:Anchor|View|null|undefined,cb:(box:Box)=>void){
@@ -93,7 +93,7 @@ export function TravelGuide({step,anchors,companion,next,back,close}:{step:numbe
    measureNode(overlayRef.current,ov=>{
     if(!active)return;
     setOverlay(old=>old.x===ov.x&&old.y===ov.y&&old.w===ov.w&&old.h===ov.h?old:ov);
-    const navAnchor=anchors.home??anchors[tab];
+    const navAnchor=anchors.nav??anchors.home??anchors[tab];
     measureNode(navAnchor,nb=>{
      if(!active)return;
      const top=Math.max(0,nb.y-ov.y);
@@ -114,7 +114,7 @@ export function TravelGuide({step,anchors,companion,next,back,close}:{step:numbe
 
  const w=overlay.w||size.width,h=overlay.h||size.height;
  const previewHeight=navTop??Math.max(0,h-(68+insets.bottom));
- const pad=step===2?6:2;
+ const pad=step===2?6:4;
  const sx=spot?Math.max(2,spot.x-pad):0;
  const sy=spot?Math.max(2,spot.y-pad):0;
  const sr=spot?Math.min(w-2,spot.x+spot.w+pad):0;
@@ -124,20 +124,19 @@ export function TravelGuide({step,anchors,companion,next,back,close}:{step:numbe
  const rx=step===2?Math.min(sw,sh)/2:14;
  const hole=spot&&sw>0&&sh>0?roundedHolePath(sx,sy,sw,sh,rx):'';
 
- return <Modal transparent visible statusBarTranslucent animationType="none" onRequestClose={close}>
-  <View ref={overlayRef} collapsable={false} accessibilityViewIsModal
-   onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0&&height>0)setOverlay(old=>old.w===width&&old.h===height?old:{...old,w:width,h:height});}}
-   style={{flex:1,justifyContent:spot&&spot.y+spot.h/2<h/2?'flex-end':'flex-start',padding:16,paddingTop:insets.top+18,paddingBottom:insets.bottom+18}}>
-   <GuidePreview step={step} topInset={insets.top} height={previewHeight} viewportWidth={w} writeRef={writePreviewRef}/>
-   <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
-    <Path fillRule="evenodd" fill="#121817" fillOpacity={.68} d={`M0 0H${w}V${h}H0Z ${hole}`}/>
-    {spot&&sw>0&&sh>0&&<Rect testID="guide-spotlight-ring" x={sx} y={sy} width={sw} height={sh} rx={rx} fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeOpacity={.92}/>}
-   </Svg>
-   <ScrollView style={{maxHeight:'72%',flexGrow:0,backgroundColor:c.sheet,borderRadius:18,width:'100%',maxWidth:460,alignSelf:'center',zIndex:2}} contentContainerStyle={{padding:18,gap:12}}>
-    <View style={{flexDirection:'row',gap:12,alignItems:'center'}}><CompanionPortrait kind={companion}/><Text accessibilityRole="header" accessibilityLiveRegion="polite" style={{color:c.ink,fontWeight:'700',fontSize:20,flex:1}}>{t(title)}</Text><Text style={{color:c.muted,fontWeight:'600'}}>{step+1}/{guideSteps.length}</Text></View>
-    <Text style={{color:c.ink,fontSize:16,lineHeight:24}}>{t(body)}</Text>
-    <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Action label={t("건너뛰기")} onPress={close}/>{step>0&&<Action label={t("이전")} onPress={back}/>}<Action primary label={step===guideSteps.length-1?t('완료'):t('다음')} onPress={next}/></View>
-   </ScrollView>
-  </View>
- </Modal>;
+ // 별도 Android Modal Window 대신 메인 루트 동일 윈도우 오버레이로 렌더링해 웹·모바일 모두 measureInWindow 좌표 어긋남을 원천 제거한다.
+ return <View testID="travel-guide-overlay" ref={overlayRef} collapsable={false} accessibilityViewIsModal
+  onLayout={e=>{const {width,height}=e.nativeEvent.layout;if(width>0&&height>0)setOverlay(old=>old.w===width&&old.h===height?old:{...old,w:width,h:height});}}
+  style={[StyleSheet.absoluteFillObject,{zIndex:100,elevation:100,justifyContent:spot&&spot.y+spot.h/2<h/2?'flex-end':'flex-start',padding:16,paddingTop:Math.max(18,insets.top+14),paddingBottom:insets.bottom+18}]}>
+  <GuidePreview step={step} topInset={0} height={previewHeight} viewportWidth={w} writeRef={writePreviewRef}/>
+  <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
+   <Path fillRule="evenodd" fill="#121817" fillOpacity={.68} d={`M0 0H${w}V${h}H0Z ${hole}`}/>
+   {spot&&sw>0&&sh>0&&<Rect testID="guide-spotlight-ring" x={sx} y={sy} width={sw} height={sh} rx={rx} fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeOpacity={.92}/>}
+  </Svg>
+  <ScrollView style={{maxHeight:'72%',flexGrow:0,backgroundColor:c.sheet,borderRadius:18,width:'100%',maxWidth:460,alignSelf:'center',zIndex:2}} contentContainerStyle={{padding:18,gap:12}}>
+   <View style={{flexDirection:'row',gap:12,alignItems:'center'}}><CompanionPortrait kind={companion}/><Text accessibilityRole="header" accessibilityLiveRegion="polite" style={{color:c.ink,fontWeight:'700',fontSize:20,flex:1}}>{t(title)}</Text><Text style={{color:c.muted,fontWeight:'600'}}>{step+1}/{guideSteps.length}</Text></View>
+   <Text style={{color:c.ink,fontSize:16,lineHeight:24}}>{t(body)}</Text>
+   <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><Action label={t("건너뛰기")} onPress={close}/>{step>0&&<Action label={t("이전")} onPress={back}/>}<Action primary label={step===guideSteps.length-1?t('완료'):t('다음')} onPress={next}/></View>
+  </ScrollView>
+ </View>;
 }

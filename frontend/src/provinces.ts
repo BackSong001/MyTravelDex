@@ -90,6 +90,10 @@ export type TravelMapProps = {
   onCoordinate?: (latitude: number, longitude: number) => void;
   /** 중앙 고정 핀 모드: 사용자가 끌기·핀치·휠·탭을 마친 뒤의 지도 중심을 전달한다. */
   onCenterChange?: (latitude: number, longitude: number) => void;
+  /** 위치 고정 모드: 중심 이동 없이 확대/축소만 허용한다. */
+  lockedCenter?: boolean;
+  /** 증가 시 전국 홈 지도로 초기화한다. */
+  resetSeq?: number;
   expanded?: boolean;
   fullScreen?: boolean;
 };

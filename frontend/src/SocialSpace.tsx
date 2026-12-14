@@ -20,6 +20,7 @@ import PhotoCrop,{imageSize} from './PhotoCrop';
 import {BrandMark,JournalIcon} from './Journal';
 import Pressable from './Feedback';
 import {TravelApi} from './api';
+import {matchesTravelQuery} from './travelSearch';
 import {Action,IconAction,Notice,PageTail,ReadingAction,RecordShare,SocialAvatar,SocialModal,SocialPhoto,failure,useSocialStyles,useSocialPage,type PageSnapshot} from './SocialUI';
 type Props={googlePhoto?:string|null;api:TravelApi;owner?:string;disabled?:boolean;revision:number;onChanged:(discardFeed?:boolean)=>void;onLogin:()=>void;onOpen:(record:any)=>void};
 export type Overlay={kind:'comments'|'profile'|'report'|'search'|'notifications'|'people';id?:string;record?:any;target?:'record'|'comment'|'profile';people?:string};
@@ -27,8 +28,74 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
  const colors=useThemeColors();
 
  const [mode,setMode]=useState(props.snapshot.current?.key?.includes('social_saved')?'saved':props.snapshot.current?.key?.includes('following')?'following':'public'),[overlay,setOverlay]=useState<Overlay|null>(null);
+ const [searchInput,setSearchInput]=useState(''),[searchQuery,setSearchQuery]=useState('');
+ const [searchPool,setSearchPool]=useState<{key:string;items:any[]}|null>(null);
+ const [searchLoading,setSearchLoading]=useState(false),[searchError,setSearchError]=useState('');
  const [seed,setSeed]=useState(()=>props.seed.current||(props.seed.current=Crypto.randomUUID()));
  const page=useSocialPage(props.api,mode==='saved'?'social_saved':'social_ranked_feed',mode==='saved'?{}:{mode,seed},props.revision,props.snapshot);
+ useEffect(()=>{
+  const timer=setTimeout(()=>setSearchQuery(searchInput.trim()),200);
+  return()=>clearTimeout(timer);
+ },[searchInput]);
+ const pageItemsRef=useRef(page.items);
+ pageItemsRef.current=page.items;
+ const searchKey=`${props.api.url}|${props.owner??'guest'}|${mode}|${props.revision}`;
+ useEffect(()=>{
+  if(!searchQuery){setSearchLoading(false);return;}
+  if(searchPool?.key===searchKey)return;
+  let live=true;
+  setSearchLoading(true);setSearchError('');
+  async function loadSearchPool(){
+   const baseSelect='id,owner_id,title,content,start_date,end_date,created_at,visibility,locations(latitude,longitude,country_code,country_name,region_name,city_name,place_name,address)';
+   const loadedItems=pageItemsRef.current;
+   const loadedById=new Map(loadedItems.map(item=>[item.id,item]));
+   let rows:any[]=[];
+   if(mode==='saved'){
+    const ids=loadedItems.map(item=>item.id);
+    if(ids.length){
+     for(let i=0;i<ids.length&&live;i+=40){
+      const batch=await props.api.request(`/rest/v1/travel_records?id=in.(${ids.slice(i,i+40).join(',')})&select=${baseSelect}`);
+      if(Array.isArray(batch))rows.push(...batch);
+     }
+    }
+   }else if(mode==='following'){
+    if(props.owner){
+     const follows=await props.api.request(`/rest/v1/follows?follower_id=eq.${props.owner}&select=followee_id`);
+     const ids=Array.isArray(follows)?follows.map((f:any)=>f.followee_id).filter(Boolean):[];
+     for(let i=0;i<ids.length&&live;i+=40){
+      const batch=await props.api.request(`/rest/v1/travel_records?status=eq.complete&visibility=eq.public&owner_id=in.(${ids.slice(i,i+40).join(',')})&select=${baseSelect}&order=created_at.desc,id.desc&limit=200`);
+      if(Array.isArray(batch))rows.push(...batch);
+     }
+    }
+   }else{
+    const batch=await props.api.request(`/rest/v1/travel_records?status=eq.complete&visibility=eq.public&select=${baseSelect}&order=created_at.desc,id.desc&limit=250`);
+    if(Array.isArray(batch))rows=batch;
+   }
+   if(!live)return;
+   const ownerIds=Array.from(new Set(rows.map(r=>r.owner_id).filter(id=>id&&!loadedById.get(rows.find(x=>x.owner_id===id)?.id)?.author)));
+   const authorMap=new Map<string,any>();
+   for(const item of loadedItems)if(item.owner_id&&item.author)authorMap.set(item.owner_id,item.author);
+   const missingOwners=ownerIds.filter(id=>!authorMap.has(id));
+   for(let i=0;i<missingOwners.length&&live;i+=40){
+    const profiles=await props.api.request(`/rest/v1/public_profiles?id=in.(${missingOwners.slice(i,i+40).join(',')})&select=id,display_name,avatar_url`);
+    if(Array.isArray(profiles))for(const p of profiles)authorMap.set(p.id,p);
+   }
+   if(!live)return;
+   const merged=rows.map(r=>{
+    const prev=loadedById.get(r.id);
+    return {...(prev??{}),...r,author:prev?.author??authorMap.get(r.owner_id)??null};
+   });
+   setSearchPool({key:searchKey,items:merged});
+  }
+  void loadSearchPool().catch(e=>{if(live)setSearchError(failure(e));}).finally(()=>{if(live)setSearchLoading(false);});
+  return()=>{live=false;};
+ },[searchQuery,searchKey,searchPool?.key,mode,props.api,props.owner]);
+ const searching=searchQuery.length>0;
+ const activeItems=useMemo(()=>{
+  if(!searching)return page.items;
+  const source=searchPool?.key===searchKey?searchPool.items:page.items;
+  return source.filter(item=>matchesTravelQuery(item,searchQuery));
+ },[searching,searchPool,searchKey,page.items,searchQuery]);
  const scrollY=useRef(0),pull=useRef<{x:number;y:number}|null>(null);
  const restoreOffset=useRef(props.snapshot.current?.offset??0);
  function cancelRestore(){restoreOffset.current=0;}
@@ -63,30 +130,39 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
  }
  const source=useRef<PrintSource|undefined>(undefined);
  const [position,setPosition]=useState<PrintPosition|null>(()=>props.snapshot.current?.print??null);
- const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,page.items);
+ const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,activeItems);
  const covers=useMemo(()=>prints.filter(photo=>photo.index===0),[prints]);
  const {rows,gap,padding,noteRatio,measure,maxWidth}=usePrintLayout(covers,'feed');
  const benefits=useBenefits(mode==='public'),seenBenefits=useRef(new Set<string>()).current;
  const nativeBenefits=useBenefitVisibility();
- const events=useMemo(()=>mode==='public'?openVenues(benefits.items??[],benefits.now):[],[benefits.items,benefits.now,mode]);
+ const events=useMemo(()=>!searching&&mode==='public'?openVenues(benefits.items??[],benefits.now):[],[searching,benefits.items,benefits.now,mode]);
  const feedRows=useMemo(()=>events.length?['featured' as const,...rows]:rows,[rows,events.length]);
  const {width:screenWidth}=useWindowDimensions(),margin=screenWidth<=340?16:18;
  const likeTrigger=useRef<(()=>void)|null>(null);
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
  const feedBackMeta=(record:any)=>record.created_at?<Text pointerEvents="none" style={{fontSize:13,color:colors.muted}}>{t('작성')}  {feedTimestamp(record.created_at,now,preferences().language)}</Text>:null;
  return <View style={{flex:1,width:'100%',maxWidth:maxWidth+2*margin,alignSelf:'center',backgroundColor:colors.paper}}>
-  <View style={{paddingHorizontal:16,paddingTop:8}}>
+  <View style={{paddingHorizontal:16,paddingTop:8,gap:6}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
     <BrandMark/><Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontSize:21,color:colors.ink}}>{t('사진 피드')}</Text>
-    <IconAction icon="search" label={t('여행자 찾기')} onPress={()=>props.owner?setOverlay({kind:'search'}):props.onLogin()}/><IconAction icon="bell" label={t('알림')} onPress={()=>props.owner?setOverlay({kind:'notifications'}):props.onLogin()}/>
+    <IconAction icon="bell" label={t('알림')} onPress={()=>props.owner?setOverlay({kind:'notifications'}):props.onLogin()}/>
    </View>
-   <View style={{flexDirection:'row',flexWrap:'wrap',columnGap:12,marginBottom:10}}>
+   <View style={{flexDirection:'row',flexWrap:'wrap',columnGap:12}}>
     {([['public',t('발견')],['following',t('팔로잉')],['saved',t('저장됨')]] as const).map(([value,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:mode===value}}
      onPress={()=>{if(value!=='public'&&!props.owner){props.onLogin();return;}cancelRestore();showPrint(null);props.snapshot.current=null;setMode(value);}}
      style={{justifyContent:'center',paddingHorizontal:6,borderBottomWidth:3,borderColor:mode===value?colors.focus:'transparent'}}>
      <Text style={{fontSize:15,color:colors.ink,fontWeight:mode===value?'700':'400'}}>{label}</Text>
     </Pressable>)}
    </View>
+   <View testID="feed-search-bar" style={{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:12,minHeight:44,marginBottom:4,borderRadius:12,borderWidth:1,borderColor:colors.line,backgroundColor:colors.surface}}>
+    <JournalIcon name="search" size={18} color={colors.muted}/>
+    <TextInput accessibilityLabel={t('피드 검색')} value={searchInput} onChangeText={setSearchInput} placeholder={t('위치, 날짜, 여행제목, 여행평 검색')} placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={()=>setSearchQuery(searchInput.trim())} style={{flex:1,minWidth:0,minHeight:40,color:colors.ink,fontSize:15}}/>
+    {!!searchInput&&<IconAction icon="close" label={t('검색어 지우기')} onPress={()=>{setSearchInput('');setSearchQuery('');}}/>}
+   </View>
+   {searching&&<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingBottom:4}}>
+    <Text style={{fontSize:13,color:colors.muted}}>{searchLoading?t('검색 중…'):msg`검색 결과 ${activeItems.length}개`}</Text>
+    {!!searchError&&<Text style={{fontSize:12,color:colors.error}}>{searchError}</Text>}
+   </View>}
   </View>
   {props.onStamps&&<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:12,gap:8,backgroundColor:colors.warm}}>
    <Text style={{flexShrink:1,color:colors.ink,fontSize:16,fontWeight:'600'}}>{t("공개 여행 사진")}</Text>
@@ -103,7 +179,7 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
   }} scrollEventThrottle={100} keyboardShouldPersistTaps="handled" refreshing={page.refreshing} onRefresh={refresh} renderItem={({item})=>item==='featured'?<FeaturedEvent key={seed} events={events} memory={props.eventPage} now={benefits.now} seen={seenBenefits} active={!position&&!overlay} visible={nativeBenefits.visible.includes('benefit:featured')} failed={benefits.failed} onMap={props.onEventMap}/>:<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-evenly',gap,marginBottom:gap+18}}>
    {item.map(cell=><View key={cell.photo.id} style={{width:cell.width}}><PrintTile photo={cell.photo} api={props.api} feed
     ratio={cell.ratio} padding={padding} noteRatio={noteRatio} lifted={position?.origin===cell.photo.id} onOpen={showPrint}/></View>)}
-  </View>} ListFooterComponent={<>{mode==='public'&&benefits.failed&&<Notice message={t('지역 혜택을 불러오지 못했어요.')} retry={benefits.retry}/ >}{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}<PageTail page={page} automatic emptyLabel={mode==='public'?t('아직 공개된 여행 사진이 없어요.'):undefined}/></>}/>
+  </View>} ListFooterComponent={<>{!searching&&mode==='public'&&benefits.failed&&<Notice message={t('지역 혜택을 불러오지 못했어요.')} retry={benefits.retry}/ >}{!!photoError&&<Notice message={photoError} retry={retryPhotos}/>}{searching?(!searchLoading&&!activeItems.length&&<Text style={{textAlign:'center',paddingVertical:32,color:colors.muted}}>{t('검색 결과가 없어요.')}</Text>):<PageTail page={page} automatic emptyLabel={mode==='public'?t('아직 공개된 여행 사진이 없어요.'):undefined}/>}</>}/>
   {position&&<PrintReader canViewMap source={source.current} api={props.api} isPublic onUnavailable={()=>{showPrint(null);props.onChanged(true);}} prints={prints} position={position} onChange={showPrint} onDetail={props.onOpen} disabled={props.disabled}
    onAuthorPress={r=>setOverlay({kind:'profile',id:r.owner_id})}
    headerAction={r=><FollowAction key={r.id} {...props} record={r}/>}
@@ -388,7 +464,7 @@ export function SocialProfile(props:Props&{target:string;publicPreview?:boolean;
    <Action label={t("프로필 저장")} primary disabled={busy||uploadPending||!name.trim()} onPress={save}/>
    <Action label={t("편집 취소")} disabled={busy} onPress={()=>{editProfile(false);setAvatar(null);setAvatarMode('keep');discardPhoto();setUploadPending(false);}}/>
  </View>}</View>
- {!preview&&<><View style={[s.row,{borderTopWidth:1,borderColor:colors.line,paddingTop:12}]}><JournalIcon name="grid" size={17}/><Text accessibilityRole="header" style={[s.text,{fontWeight:'600'}]}>{own?t('최근 여행'):t('공개 여행일기')}</Text></View><View style={[s.grid,{gap:0}]}>{page.items.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.title||t('여행 기록')} ${r.start_date}`} accessibilityHint={r.visibility==='private'?t('나만 보는 기록'):undefined} disabled={props.disabled||props.publicPreview} onPress={()=>props.onOpen(r)} style={{width:'50%',padding:4,gap:4}}><View style={{width:'100%',aspectRatio:1.35}}><SocialPhoto api={props.api} id={r.cover_photo_id} label={r.title||t('여행 사진')} style={{width:'100%',height:'100%'}}/>{r.visibility==='private'&&<View style={{position:'absolute',bottom:4,right:4,backgroundColor:colors.sheet,padding:3,borderRadius:4}}><JournalIcon name="lock" size={12}/></View>}</View><Text numberOfLines={2} style={{fontSize:14,color:colors.ink,marginBottom:6}}>{r.title||t('여행 기록')}</Text></Pressable>)}</View>{own&&props.onCreate&&!page.items.length&&!page.loading&&!page.error?<View style={{alignItems:'center',paddingVertical:32,gap:14}}><JournalIcon name="album" size={32}/><Text style={s.heading}>{t("첫 여행 사진을 남겨보세요")}</Text><Action primary label={t("여행 기록 만들기")} onPress={props.onCreate}/></View>:<PageTail page={page}/>}</>}
+ {!preview&&<><View style={[s.row,{borderTopWidth:1,borderColor:colors.line,paddingTop:12}]}><JournalIcon name="grid" size={17}/><Text accessibilityRole="header" style={[s.text,{fontWeight:'600'}]}>{own?t('최근 여행'):t('공개 여행일기')}</Text></View><View testID="profile-photo-grid" style={[s.grid,{gap:0}]}>{page.items.map(r=><Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.title||t('여행 기록')} ${r.start_date}`} accessibilityHint={r.visibility==='private'?t('나만 보는 기록'):undefined} disabled={props.disabled||props.publicPreview} onPress={()=>props.onOpen(r)} style={{width:'33.3333%',padding:1}}><View style={{width:'100%',aspectRatio:1,overflow:'hidden',backgroundColor:colors.warm}}><SocialPhoto api={props.api} id={r.cover_photo_id} fit="cover" label={r.title||t('여행 사진')} style={{width:'100%',height:'100%'}}/>{r.visibility==='private'&&<View style={{position:'absolute',bottom:4,right:4,backgroundColor:colors.sheet,padding:3,borderRadius:4}}><JournalIcon name="lock" size={12}/></View>}</View></Pressable>)}</View>{own&&props.onCreate&&!page.items.length&&!page.loading&&!page.error?<View style={{alignItems:'center',paddingVertical:32,gap:14}}><JournalIcon name="album" size={32}/><Text style={s.heading}>{t("첫 여행 사진을 남겨보세요")}</Text><Action primary label={t("여행 기록 만들기")} onPress={props.onCreate}/></View>:<PageTail page={page}/>}</>}
  </>}{props.children}</View>;
 }
 export function SocialAccount(props:Props&{editingProfile?:boolean;onEditing?:(value:boolean)=>void;headerActions?:React.ReactNode;onCreate?:()=>void;children?:React.ReactNode;snapshot?:React.MutableRefObject<PageSnapshot|null>;onSummaryReady?:()=>void}){

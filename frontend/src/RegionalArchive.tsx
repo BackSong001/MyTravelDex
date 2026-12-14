@@ -31,7 +31,7 @@ type Props=ArchiveActions&{
  filtered:string;onClearFilter:()=>void;onMine?:()=>void;
  onStamps:()=>void;onCreate:()=>void;onSettings:()=>void;
 };
-type Panel='regions'|'search'|'sort'|'months'|'tools';
+type Panel='regions'|'sort'|'months'|'tools';
 type ToolRef=React.ElementRef<typeof Pressable>;
 function Tool({icon,label,caption=label,onPress,expanded,buttonRef}:{icon:string;label:string;caption?:string;onPress:()=>void;expanded?:boolean;buttonRef?:React.Ref<ToolRef>}){
  return <Pressable ref={buttonRef} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
@@ -78,15 +78,21 @@ export default function RegionalArchive(props:Props){
 
  const filtered=!!(query||region||props.filtered||position?.month);
  const header=()=>{
-  return <View style={{width:'100%',flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:4,borderBottomWidth:1,borderColor:c.line}}>
-   <BrandMark/>
-   <Text accessibilityRole="header" style={{flex:1,minWidth:84,fontSize:21,fontWeight:'700'}}>{t('여행도감')}</Text>
-   <Tool icon="down" label={t('지역 필터')} caption={region||props.filtered||t('전체 지역')} expanded={panel==='regions'} buttonRef={el=>{triggers.current.regions=el;}} onPress={()=>openPanel('regions')}/>
-   <Tool icon="more" label={t('도감 도구')} caption="" expanded={panel==='tools'} buttonRef={el=>{triggers.current.tools=el;}} onPress={()=>openPanel('tools')}/>
+  return <View style={{width:'100%',gap:8,paddingBottom:8,borderBottomWidth:1,borderColor:c.line}}>
+   <View style={{width:'100%',flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:4}}>
+    <BrandMark/>
+    <Text accessibilityRole="header" style={{flex:1,minWidth:84,fontSize:21,fontWeight:'700'}}>{t('여행도감')}</Text>
+    <Tool icon="down" label={t('지역 필터')} caption={region||props.filtered||t('전체 지역')} expanded={panel==='regions'} buttonRef={el=>{triggers.current.regions=el;}} onPress={()=>openPanel('regions')}/>
+    <Tool icon="more" label={t('도감 도구')} caption="" expanded={panel==='tools'} buttonRef={el=>{triggers.current.tools=el;}} onPress={()=>openPanel('tools')}/>
+   </View>
+   <View style={{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:12,minHeight:44,borderRadius:12,borderWidth:1,borderColor:c.line,backgroundColor:c.surface}}>
+    <JournalIcon name="search" size={18} color={c.muted}/>
+    <TextInput accessibilityLabel={t('여행 검색')} value={query} onChangeText={onQuery} placeholder={t('위치, 날짜, 여행제목, 여행평 검색')} placeholderTextColor={c.muted} returnKeyType="search" style={{flex:1,minWidth:0,minHeight:40,color:c.ink,fontSize:15}}/>
+    {!!query&&<IconAction icon="close" label={t('검색어 지우기')} onPress={()=>onQuery('')}/>}
+   </View>
   </View>;
  };
  const actions=(inSheet:boolean,manage?:()=>void)=><View style={{flexDirection:inSheet?'column':'row',alignItems:inSheet?'stretch':'center',flexWrap:inSheet?'nowrap':'wrap',gap:4,borderTopWidth:1,borderColor:c.line}}>
-  <Tool icon="search" label={t('여행 찾기')} buttonRef={el=>{if(!inSheet)triggers.current.search=el;}} onPress={()=>openPanel('search')}/>
   {(inSheet||!tiles)&&<Tool icon="filter" label={t('정렬')} buttonRef={el=>{if(!inSheet)triggers.current.sort=el;}} onPress={()=>openPanel('sort')}/>
   }
   <Tool icon="plus" label={t('새 여행 기록')} onPress={()=>{setPanel(null);props.onCreate();}}/>
@@ -101,7 +107,7 @@ export default function RegionalArchive(props:Props){
      <Tool icon="filter" label={t('정렬')} caption={t(props.order.startsWith('region')?'지역순':'여행일순')} expanded={panel==='sort'} buttonRef={el=>{triggers.current.sort=el;}} onPress={()=>openPanel('sort')}/>
      <Text style={{marginLeft:'auto',fontSize:13,color:c.muted}}>{msg`여행 ${items.length}개`}</Text>
     </View>}>{manage=><>
-   {panel&&<TravelSheet title={t(({regions:'지역 필터',months:'월 필터',search:'여행 찾기',sort:'정렬',tools:'도감 도구'})[panel])} onClose={closePanel} maxWidth={520}>
+   {panel&&<TravelSheet title={t(({regions:'지역 필터',months:'월 필터',sort:'정렬',tools:'도감 도구'})[panel])} onClose={closePanel} maxWidth={520}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:18,gap:10}}>
     {panel==='tools'&&<>{actions(true,manage)}<Tool icon="down" label={t('월 필터')} onPress={()=>openPanel('months')}/></>}
     {panel==='months'&&['',...months].map(value=><Pressable accessibilityRole="button" key={value} accessibilityState={{selected:value===month}} onPress={()=>{onPosition({region,month:value});closePanel();}} style={{justifyContent:'center',borderBottomWidth:1,borderColor:c.line}}>
@@ -112,10 +118,6 @@ export default function RegionalArchive(props:Props){
       <Text style={{color:region===name?c.ink:c.muted,fontWeight:region===name?'700':'400'}}>{name||t('전체 지역')}</Text>
      </Pressable>)}
     </View>}
-    {panel==='search'&&<View style={{flexDirection:'row',alignItems:'center',borderBottomWidth:1,borderColor:c.line}}>
-     <TextInput autoFocus accessibilityLabel={t('여행 검색')} value={query} onChangeText={onQuery} placeholder={t('제목, 한줄평, 지역 또는 장소 검색')} placeholderTextColor={c.muted} style={{flex:1,minWidth:0,minHeight:48,color:c.ink,fontSize:16}}/>
-     <IconAction icon="close" label={t('검색어 지우기')} onPress={()=>onQuery('')}/>
-    </View>}
     {panel==='sort'&&journalOrders.map(([id,label])=><Pressable key={id} accessibilityRole="radio" accessibilityState={{checked:props.order===id}} aria-checked={props.order===id} onPress={()=>props.onOrder(id)}
      style={{flexDirection:'row',alignItems:'center',gap:10}}><Text>{props.order===id?'●':'○'}</Text><Text>{t(label)}</Text></Pressable>)}
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:14}}>
@@ -125,7 +127,6 @@ export default function RegionalArchive(props:Props){
 
     </View>
     </ScrollView></TravelSheet>}
-   {!!query&&panel!=='search'&&<Tool icon="close" label={t('검색어 지우기')} caption={query+' ×'} onPress={()=>onQuery('')}/>}
    {!!error&&<Notice message={error} retry={retry}/>}
    {!prints.length&&!props.failed&&!error&&(loading||reading?<PaperSkeleton label={t('사진 불러오는 중')} photo/>:
     <View style={{alignItems:'center',paddingVertical:40,gap:12}}>

@@ -107,6 +107,12 @@ export default function PhotoMapView({api,onReset,...props}:TravelMapProps&{api:
  useEffect(()=>()=>{gps.current++;},[]);
  const record=opened?props.records.find(r=>r.id===opened):undefined;
  useEffect(()=>{if(opened&&!record||group.length&&!grouped.length)dismiss();},[opened,record,group.length,grouped.length]);
+ const prevResetSeq=useRef(props.resetSeq??0);
+ useEffect(()=>{
+  if(props.resetSeq==null||props.resetSeq===prevResetSeq.current)return;
+  prevResetSeq.current=props.resetSeq;
+  if(!props.focus){setGroup([]);gps.current++;setLocating(false);setLocationError('');setPointFocus(undefined);setOpened(null);expand(false);}
+ },[props.resetSeq,props.focus]);
  function reset(){setGroup([]);gps.current++;setLocating(false);setLocationError('');setPointFocus(undefined);setOpened(null);onReset();}
  async function locate(){
   const version=++gps.current;setLocating(true);setLocationError('');

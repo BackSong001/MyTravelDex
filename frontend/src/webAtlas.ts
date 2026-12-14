@@ -16,26 +16,22 @@ const NATIONAL_PREFETCH_TILES:readonly [number,number,number][]=[
  [9,436,197],[9,436,198],[9,437,197],[9,437,198],
  [9,437,200],[9,436,202],[9,438,201],[9,439,202],
 ];
-let nationalPrefetched=false;
-export function prefetchNationalTiles(){
- if(nationalPrefetched||typeof window==='undefined'||typeof fetch!=='function')return;
- if(!/^https?:$/.test(window.location.protocol))return;
- nationalPrefetched=true;
+let nationalPrefetchPromise:Promise<void>|null=null;
+export function prefetchNationalTiles():Promise<void>{
+ if(nationalPrefetchPromise)return nationalPrefetchPromise;
+ if(typeof window==='undefined'||typeof fetch!=='function'||!/^https?:$/.test(window.location.protocol))return Promise.resolve();
  const root=boundaryTileRoot()+version+'/';
- const run=()=>{
-  for(const [z,x,y] of NATIONAL_PREFETCH_TILES){
-   fetch(`${root}${z}/${x}/${y}.pbf`,{priority:'low'} as RequestInit).catch(()=>{});
-  }
- };
- if(typeof (window as any).requestIdleCallback==='function')(window as any).requestIdleCallback(run,{timeout:1200});
- else setTimeout(run,200);
+ nationalPrefetchPromise=Promise.allSettled(
+  NATIONAL_PREFETCH_TILES.map(([z,x,y])=>fetch(`${root}${z}/${x}/${y}.pbf`,{priority:'low'} as RequestInit).then(r=>r.arrayBuffer()).catch(()=>undefined))
+ ).then(()=>{});
+ return nationalPrefetchPromise;
 }
 
 type Atlas={map:gl.Map;worldReceived:boolean};
 let parked:Atlas|null=null,primaryMaps=0;
 
 export function atlasStyle(style:gl.StyleSpecification,labels:boolean|undefined){
- return {...style,layers:style.layers.map(layer=>layer.type==='symbol'?{...layer,layout:{...layer.layout,visibility:labels===false?'none' as const:'visible' as const}}:layer)};
+ return {...style,layers:style.layers.map(layer=>layer.type==='symbol'&&layer.id!=='sea-names'?{...layer,layout:{...layer.layout,visibility:labels===false?'none' as const:'visible' as const}}:layer)};
 }
 
 function create(host:HTMLElement|null,style:gl.StyleSpecification,camera:TileCamera):Atlas{
@@ -107,7 +103,7 @@ export function detachAtlas(atlas:Atlas,props:TileSurfaceProps,healthy:boolean){
  if(map.getSource('regions'))map.removeFeatureState({source:'regions',sourceLayer:'province'});
  for(const layer of props.style.layers){
   if(!map.getLayer(layer.id))continue;
-  if(layer.type==='symbol')map.setLayoutProperty(layer.id,'visibility','none');
+  if(layer.type==='symbol'&&layer.id!=='sea-names')map.setLayoutProperty(layer.id,'visibility','none');
   else if(!layer.id.startsWith('selected-')&&props.filters?.[layer.id]&&'filter' in layer)map.setFilter(layer.id,layer.filter);
  }
  map.jumpTo(country);

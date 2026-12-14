@@ -90,7 +90,7 @@ const NativeAnnotationPin=React.memo(function NativeAnnotationPin({item}:{item:N
 function serializeStyle(raw:TileSurfaceProps['style']){
  const cached=styleJsonCache.get(raw);
  if(cached)return cached;
- const json=JSON.stringify({...raw,layers:raw.layers.map(l=>l.type==='symbol'?{...l,layout:{...l.layout,visibility:'none'}}:l)});
+ const json=JSON.stringify({...raw,layers:raw.layers.map(l=>l.type==='symbol'&&l.id!=='sea-names'?{...l,layout:{...l.layout,visibility:'none'}}:l)});
  styleJsonCache.set(raw,json);
  return json;
 }
@@ -122,10 +122,10 @@ export default React.memo(function TileSurface(p:TileSurfaceProps){
  const {Map,Camera}=require('@maplibre/maplibre-react-native');
  const camera=useRef<CameraRef>(null),ready=useRef(false),announced=useRef(false),lastCamera=useRef<TileCamera|null>(null);
  const [styleReady,setStyleReady]=useState(false);
- const pendingCam=useRef<TileCamera|null>(null),camRaf=useRef<number|null>(null);
+ const pendingCam=useRef<TileCamera|null>(null),camRaf=useRef<number|null>(null),readyFallback=useRef<ReturnType<typeof setTimeout>|null>(null);
  const initial=useRef(p.camera).current;
  const style=useMemo(()=>serializeStyle(p.style),[p.style]);
- const symbolIds=useMemo(()=>p.style.layers.filter(l=>l.type==='symbol').map(l=>l.id),[p.style]);
+ const symbolIds=useMemo(()=>p.style.layers.filter(l=>l.type==='symbol'&&l.id!=='sea-names').map(l=>l.id),[p.style]);
  const applyCamera=useCallback((next:TileCamera)=>{
   if(!ready.current||sameCamera(lastCamera.current,next))return;
   lastCamera.current=next;
@@ -141,8 +141,10 @@ export default React.memo(function TileSurface(p:TileSurfaceProps){
  const markReady=useCallback(()=>{
   if(!ready.current||announced.current)return;
   announced.current=true;
+  if(readyFallback.current){clearTimeout(readyFallback.current);readyFallback.current=null;}
   p.onReady?.();
  },[p.onReady]);
+ useEffect(()=>()=>{if(readyFallback.current)clearTimeout(readyFallback.current);},[]);
  useEffect(()=>{
   const slot=p.motionCamera;
   if(!slot)return;
@@ -168,7 +170,7 @@ export default React.memo(function TileSurface(p:TileSurfaceProps){
   if(camRaf.current!==null){cancelAnimationFrame(camRaf.current);camRaf.current=null;}
   applyCamera(p.camera);
  },[p.camera,applyCamera]);
- return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:'absolute',inset:0}}><Map androidView="texture" style={{flex:1}} mapStyle={style} preferredFramesPerSecond={60} touchRotate={false} touchPitch={false} attribution={false} onDidFailLoadingMap={p.onFailure} onDidFinishRenderingFrame={markReady} onDidFinishRenderingMapFully={markReady} onDidFinishLoadingStyle={()=>{ready.current=true;lastCamera.current=null;applyCamera(p.camera);setStyleReady(true);}}>
+ return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:'absolute',inset:0}}><Map androidView="texture" style={{flex:1}} mapStyle={style} preferredFramesPerSecond={60} touchRotate={false} touchPitch={false} logo={false} attribution={false} onDidFailLoadingMap={p.onFailure} onDidFinishRenderingMapFully={markReady} onDidFinishLoadingStyle={()=>{ready.current=true;lastCamera.current=null;applyCamera(p.camera);setStyleReady(true);if(!announced.current&&!readyFallback.current)readyFallback.current=setTimeout(markReady,3200);}}>
   <Camera ref={camera} initialViewState={initial} maxZoom={18}/>
   <TileLayers filters={p.filters} labelsVisible={p.labelsVisible} symbolIds={symbolIds}/>
   {styleReady&&p.annotations?.map(item=><NativeAnnotationPin key={item.id} item={item}/>)}

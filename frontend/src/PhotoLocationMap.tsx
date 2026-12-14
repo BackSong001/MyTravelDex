@@ -52,7 +52,7 @@ export default function PhotoLocationMap({api,recordId,ownerId,photoId,onClose,o
  },[api,recordId,ownerId,photoId,attempt,accessLost]);
  return <TravelSheet testID="photo-location-map" title={pin?.focus.label||t('여행 위치')} closeLabel={t('지도 닫기')} onClose={onClose} maxWidth={680}>
   <View style={{flex:1,minHeight:0,backgroundColor:c.surface}}>
-  {pin&&<><View style={{flex:1,minHeight:100}}><TravelMap fullScreen {...pin} onPhotoOpen={onPhoto}/></View>
+  {pin&&<><View style={{flex:1,minHeight:100}}><TravelMap fullScreen lockedCenter {...pin} onPhotoOpen={onPhoto}/></View>
    <View style={{padding:12,gap:3,borderTopWidth:1,borderColor:c.line}}><Text style={{color:c.muted,fontSize:12}}>{t('대표 장소')}</Text>
     <Text style={{fontSize:18,fontWeight:'700',color:c.ink}}>{pin.focus.label}</Text>
     {!!pin.records[0].locations.address&&<Text style={{color:c.muted}}>{pin.records[0].locations.address}</Text>}

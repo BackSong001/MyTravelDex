@@ -54,17 +54,14 @@ export default function MyTrips({owner,records,covers,loaded,loading,failed,disa
   <View style={{flexDirection:'row',flexWrap:'wrap',marginTop:16,backgroundColor:c.sheet}}>
    {visible.map(record=>{
     const title=record.title||t('제목 없는 여행'),place=record.locations?.place_name||record.locations?.region_name||t('지도에 남긴 여행');
-    const dates=record.start_date===record.end_date?record.start_date:record.start_date+' ~ '+record.end_date;
     const visibility=t(record.visibility==='private'?'나만 보기':'공개 여행'),url=available[record.id];
     return <Pressable key={record.id} accessibilityRole="button" disabled={disabled||loading}
      accessibilityLabel={`${title}, ${t('내 여행')}, ${record.start_date} ~ ${record.end_date}, ${place}, ${visibility}`}
-     onPress={()=>onOpen(record)} style={({pressed})=>({width:fontScale>=1.5?'100%':width<=340?'50%':'33.33333%',padding:1,gap:4,backgroundColor:pressed?c.warm:c.sheet})}>
-     <View style={{width:'100%',aspectRatio:1,backgroundColor:c.warm,alignItems:'center',justifyContent:'center'}}>
-      {url?<Image accessible accessibilityLabel={msg`${title} 대표사진`} source={{uri:url}} onError={()=>coverFailed(record.id,url)} style={{width:'100%',height:'100%'}}/>:<JournalIcon name="album" size={30}/>}
+     onPress={()=>onOpen(record)} style={({pressed})=>({width:'33.3333%',padding:1,backgroundColor:pressed?c.warm:c.sheet})}>
+     <View style={{width:'100%',aspectRatio:1,backgroundColor:c.warm,alignItems:'center',justifyContent:'center',overflow:'hidden'}}>
+      {url?<Image accessible accessibilityLabel={msg`${title} 대표사진`} source={{uri:url}} resizeMode="cover" onError={()=>coverFailed(record.id,url)} style={{width:'100%',height:'100%'}}/>:<JournalIcon name="album" size={30}/>}
+      {record.visibility==='private'&&<View style={{position:'absolute',bottom:4,right:4,backgroundColor:c.sheet,padding:3,borderRadius:4}}><JournalIcon name="lock" size={12}/></View>}
      </View>
-     <Text numberOfLines={2} style={{fontSize:15,lineHeight:22,fontWeight:'700'}}>{title}</Text>
-     <Text style={caption}>{dates}</Text><Text numberOfLines={2} style={caption}>{place}</Text><Text style={caption}>{visibility}</Text>
-     {!!record.content&&<Text numberOfLines={1} style={caption}>{record.content}</Text>}
     </Pressable>;
    })}
   </View>
