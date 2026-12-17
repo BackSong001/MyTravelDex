@@ -13,7 +13,7 @@ import Text from './FontText';
 import Pressable from './Feedback';
 import {Action,Notice,SocialPhoto,useSocialStyles} from './SocialUI';
 import {temporaryReadFailure,type TravelApi} from './api';
-import {DASHBOARD_PHOTO_LIMIT,dashboardTileLayout,recentUploadPrints,recentUploadRecords} from './dashboardPhotos';
+import {dashboardTileLayout,recentUploadPrints,recentUploadRecords} from './dashboardPhotos';
 
 type Props={onVoice?:()=>void;onCreate:()=>void;onDraw:()=>void;onOpen:(record:any)=>void;owner?:string;records:any[];ready:boolean;error:string;refresh:number;onRetryRecords:()=>void;onJournal:()=>void;visited:string[];onStamps:()=>void;onMap:()=>void;onFeed:()=>void;api:TravelApi};
 export default function TravelDashboard(p:Props){
@@ -23,23 +23,23 @@ export default function TravelDashboard(p:Props){
  const [gridWidth,setGridWidth]=useState(0);
  const countsReady=!p.owner||p.ready;
  const countLabel=(value:number)=>countsReady?String(value):p.error?t('확인 실패'):t('확인 중');
- const [identity,setIdentity]=useState(''),[guestRecords,setGuestRecords]=useState<any[]>([]),[guestReady,setGuestReady]=useState(!!p.owner);
+ const [identity,setIdentity]=useState('');
  const [leadError,setLeadError]=useState(''),[leadAttempt,retryLead]=useState(0);
  useEffect(()=>{
+  if(!p.owner){setIdentity('');setLeadError('');return;}
   let live=true;setLeadError('');
-  if(!p.owner)setGuestReady(false);
-  const request=p.owner?p.api.request('/rest/v1/profiles?select=display_name&id=eq.'+p.owner):
-   p.api.request('/rest/v1/travel_records?select=id,owner_id,title,start_date,created_at,status,visibility&status=eq.complete&visibility=eq.public&order=created_at.desc,id.desc&limit='+DASHBOARD_PHOTO_LIMIT);
-  void request.then(rows=>{if(!live)return;if(p.owner)setIdentity(rows[0]?.display_name??'');else{setGuestRecords(Array.isArray(rows)?rows:[]);setGuestReady(true);}}).catch(e=>{if(live){if(!temporaryReadFailure(e)){setIdentity('');setGuestRecords([]);}if(!p.owner)setGuestReady(true);setLeadError(t('불러오지 못했어요. 다시 시도해 주세요.'));}});
+  void p.api.request('/rest/v1/profiles?select=display_name&id=eq.'+p.owner)
+   .then(rows=>{if(live)setIdentity(rows[0]?.display_name??'');})
+   .catch(e=>{if(live){if(!temporaryReadFailure(e))setIdentity('');setLeadError(t('불러오지 못했어요. 다시 시도해 주세요.'));}});
   return()=>{live=false;};
  },[p.api,p.owner,leadAttempt,p.refresh]);
- const recentRecords=useMemo(()=>p.owner?recentUploadRecords(p.records):recentUploadRecords(guestRecords),[p.owner,p.records,guestRecords]);
+ const recentRecords=useMemo(()=>p.owner?recentUploadRecords(p.records):[],[p.owner,p.records]);
  const recent=usePrints(p.api,recentRecords,p.owner);
  const recentPrints=useMemo(()=>recentUploadPrints(recent.prints),[recent.prints]);
  const fallbackWidth=Math.max(180,Math.min(680,width)-36);
  const {columns,gap,tileSize}=dashboardTileLayout(gridWidth||fallbackWidth,fontScale);
- const photosLoading=!recentPrints.length&&(recent.loading||(p.owner?!p.ready&&!p.error:!guestReady&&!leadError));
- const showEmptyPhotos=!photosLoading&&!recentPrints.length&&!p.error&&!leadError&&!recent.error;
+ const photosLoading=!!p.owner&&!recentPrints.length&&(recent.loading||(!p.ready&&!p.error));
+ const showEmptyPhotos=!!p.owner&&!photosLoading&&!recentPrints.length&&!p.error&&!leadError&&!recent.error;
  function link(label:string,icon:'stamps'|'destination'|'album'|'map'|'feed',onPress:()=>void,hint?:string,a11y=label){
   return <Pressable accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:54,paddingVertical:6,borderBottomWidth:1,borderColor:c.line}}>
    <Image source={iconAssets[iconTheme][icon]} accessible={false} resizeMode="contain" style={{width:28,height:28}}/>
@@ -100,7 +100,7 @@ export default function TravelDashboard(p:Props){
   {!!leadError&&<Notice message={leadError} retry={()=>retryLead(n=>n+1)}/>}
   <TravelMascot owner={p.owner} api={p.api}/>
   {summaryActions}
-  {recentSection}
+  {p.owner&&recentSection}
   {directory}
  </View>;
 }

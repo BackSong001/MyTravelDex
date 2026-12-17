@@ -779,10 +779,12 @@ export default function AppWorkspace({pathname='',linkParams}:{pathname?:string;
        if(active&&next)setCovers(prev=>({...prev,...next}));
       }).catch(()=>{});
      }
-    }else{
+    }else if(tab==='feed'){
      const pub=await socialApi.request(`/rest/v1/travel_records?select=id&status=eq.complete&visibility=eq.public&order=created_at.desc,id.desc&limit=${DASHBOARD_PHOTO_LIMIT}`).catch(()=>[]);
      if(!active)return;
      targetIds=Array.isArray(pub)?pub.map((r:any)=>r.id):[];
+    }else{
+     return;
     }
     if(!targetIds.length)return;
     const q=new URLSearchParams({travel_record_id:'in.('+targetIds.join(',')+')',select:'id,travel_record_id,is_cover,display_order',order:'travel_record_id.asc,is_cover.desc,display_order.asc,id.asc',limit:String(targetIds.length*5)});

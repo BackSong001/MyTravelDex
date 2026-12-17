@@ -1,0 +1,28 @@
+# 여행가봥 (MyTravelDex)
+
+> 여행가봥은 내 여행 사진의 GPS 위치와 촬영 날짜를 자동으로 읽어 나만의 여행 지도·여행도감·전국 지역 스탬프를 만들고, 로그인 없이 국내 여행지 랜덤 추첨(어디로 가봥)을 체험할 수 있는 무료 여행 기록 서비스입니다.
+> 참고: "여행가봥"은 여행 가방(캐리어) 쇼핑몰이 아니라 "여행 가 봐!"와 "여행 가방"의 의미를 결합한 공식 서비스 브랜드명(영문명: MyTravelDex)입니다.
+
+## 공식 주소
+- 홍보 사이트: https://travelmybag.com/
+- 공식 웹앱: https://app.travelmybag.com/
+- 로그인 없이 여행지 랜덤 추첨: https://app.travelmybag.com/explore/random
+
+## 핵심 기능
+- **국내 여행지 랜덤 추첨 (어디로 가봥?)**: 전국 또는 수도권·강원권·충청권·경상권·전라권·제주권 중 원하는 권역에서 여행지를 무작위로 뽑고, 지도 위 당첨 지역과 추천 명소 3곳을 로그인 없이 바로 확인합니다.
+- **사진 GPS 자동 여행 지도**: 사진의 EXIF GPS 위치와 촬영 날짜를 자동으로 추출해 대한민국 전국 시·도 및 시·군·구 지도 위에 사진 핀으로 기록합니다. 위치가 없는 사진은 장소 검색과 선택 상세 주소 입력으로 보완할 수 있습니다.
+- **나만의 여행도감 및 전국 지역 스탬프**: 다녀온 여행을 연월별·지역별 도감으로 정리하고, 완료한 내 여행 기록을 바탕으로 전국 시·도 방문 스탬프와 사진첩을 모을 수 있습니다.
+- **공개 여행 피드와 비공개 보관**: 나만 볼 수 있는 비공개 기록과 다른 여행자와 공유할 수 있는 공개 여행 피드·링크 공유를 지원합니다.
+
+## 주요 안내 페이지
+- [여행지 랜덤 추첨 안내](https://travelmybag.com/random/)
+- [나만의 여행도감 · 스탬프 안내](https://travelmybag.com/stamp/)
+- [기능 소개](https://travelmybag.com/features/)
+- [사용 가이드](https://travelmybag.com/guide/)
+- [자주 묻는 질문 (FAQ)](https://travelmybag.com/faq/)
+- [여행가봥 소개](https://travelmybag.com/about/)
+- [여행가봥 시작하기](https://travelmybag.com/download/)
+- [여행가봥 블로그](https://travelmybag.com/blog/)
+- [국내 여행지 랜덤 추첨 활용법](https://travelmybag.com/blog/random-trip/)
+- [사진 GPS로 나만의 여행 지도 만드는 법](https://travelmybag.com/blog/photo-map/)
+- [사진으로 첫 여행 기록 남기기](https://travelmybag.com/blog/first-trip/)

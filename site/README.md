@@ -27,10 +27,10 @@ python3 -m http.server 8090 --bind 127.0.0.1 --directory site
 
 콘텐츠 변경 후 저장소 루트에서 `python3 site/generate.py`를 실행하고 생성된 HTML과 sitemap을 함께 커밋한다. Pages 공개 디렉터리는 site/이며 빌드 명령은 필요 없다. 404.html은 누락 URL의 실제 404 응답을 유지한다.
 
-Google Search Console과 Bing Webmaster Tools에서 진행 중인 확인 상태를 확인한다. 기존 등록한 네이버 서치어드바이저를 포함하여 세 콘솔에 https://mytraveldex.pages.dev/sitemap.xml 을 제출한다. 인증 파일 이름과 본문을 유지한다. Pages Preview와 운영에서 봇 차단·챌린지가 발생하면 Cloudflare의 AI Crawl Control/WAF를 확인한다.
+Google Search Console과 Bing Webmaster Tools에서 진행 중인 확인 상태를 확인한다. 기존 등록한 네이버 서치어드바이저를 포함하여 세 콘솔에 https://travelmybag.com/sitemap.xml 을 제출한다. 인증 파일 이름과 본문을 유지한다. Pages Preview와 운영에서 봇 차단·챌린지가 발생하면 Cloudflare의 AI Crawl Control/WAF를 확인한다.
 
 GA4를 시작할 때 운영자의 웹 데이터 스트림에서 공개 G- 측정 ID를 analytics.js에 설정한다. Google Signals와 자동 외부 링크 측정은 사용하지 않고 동의 후 DebugView에서 web_app_open을 확인한다. 스토어 배포 시 검증한 링크를 추가하고 store_download_click을 따로 확인한다.
 
-홍보사이트의 `robots.txt`는 모든 크롤러에 공개 페이지 접근을 허용하고, OAI-SearchBot·Claude-SearchBot·Google-Extended의 허용 규칙도 명시한다. GPTBot과 ClaudeBot에도 기본 허용 규칙이 적용된다. 사이트맵에는 홍보 콘텐츠와 공개 약관만 포함한다. 별도 도메인의 웹앱에는 기존 noindex 정책을 적용한다.
+홍보사이트의 `robots.txt`는 모든 크롤러(Googlebot·Yeti·Bingbot·Daumoa·OAI-SearchBot·GPTBot·Claude-SearchBot·PerplexityBot·Google-Extended)에 공개 페이지 접근을 허용하고, AI 검색 인용을 위해 `llms.txt`를 제공한다. 사이트맵에는 홍보 콘텐츠와 공개 약관만 포함한다. 별도 도메인의 웹앱(`app.travelmybag.com`)에는 기존 noindex 정책을 유지하고 링크 공유용 OG/Twitter 메타를 제공한다.
 
 로컬 미리보기 실행 중 저장소 루트에서 `node scripts/test-site-home.mjs`로 표지 사진 전환, 스크롤에 따른 폰 움직임, 작은 화면, 동작 줄이기 및 JavaScript 없이 읽기를 확인한다. 다른 포트는 로컬 URL을 인자로 전달한다.
