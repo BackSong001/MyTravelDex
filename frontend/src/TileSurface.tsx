@@ -38,20 +38,42 @@ function sameAnnotation(a:NativeMapAnnotation,b:NativeMapAnnotation){
  return false;
 }
 
-const NativeAnnotationPin=React.memo(function NativeAnnotationPin({item}:{item:NativeMapAnnotation}){
+const NativeAnnotationPin=React.memo(function NativeAnnotationPin({item,revealSeq}:{item:NativeMapAnnotation;revealSeq?:number}){
  const {ViewAnnotation}=require('@maplibre/maplibre-react-native');
  const [rev,setRev]=useState(0);
  const timerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const timer2Ref=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const revealedOnce=useRef((revealSeq??0)>0);
  // Fabric + MapLibre offscreenAnnotationViewContainer(0x0) 환경에서는 refresh()가 0x0 NPE를 유발하므로,
- // 이미지 로드·속성 변경 시 래퍼 너비를 1dp 토글해 Fabric이 정상 크기로 onLayoutChange(refreshBitmap)를 안전하게 트리거하게 한다.
- const bumpLayout=useCallback(()=>{
+ // 이미지 로드·속성 변경·최초 지도 표시 시 래퍼 너비를 1dp 토글해 Fabric이 정상 크기로 onLayoutChange(refreshBitmap)를 안전하게 트리거하게 한다.
+ const bumpLayout=useCallback((withRetry=false)=>{
   if(timerRef.current)clearTimeout(timerRef.current);
+  if(timer2Ref.current){clearTimeout(timer2Ref.current);timer2Ref.current=null;}
   timerRef.current=setTimeout(()=>{
    timerRef.current=null;
    setRev(n=>n+1);
-  },32);
+  },48);
+  if(withRetry){
+   timer2Ref.current=setTimeout(()=>{
+    timer2Ref.current=null;
+    setRev(n=>n+1);
+   },200);
+  }
  },[]);
- useEffect(()=>()=>{if(timerRef.current)clearTimeout(timerRef.current);},[]);
+ useEffect(()=>{
+  const mountTimer=setTimeout(()=>setRev(n=>n+1),90);
+  return()=>{clearTimeout(mountTimer);if(timerRef.current)clearTimeout(timerRef.current);if(timer2Ref.current)clearTimeout(timer2Ref.current);};
+ },[]);
+ const prevReveal=useRef(revealSeq);
+ useEffect(()=>{
+  if(prevReveal.current!==revealSeq){
+   prevReveal.current=revealSeq;
+   if(!revealedOnce.current&&(revealSeq??0)>0){
+    revealedOnce.current=true;
+    bumpLayout(true);
+   }
+  }
+ },[revealSeq,bumpLayout]);
  const visualKey=item.kind==='photo'
   ?`${item.uri??''}|${item.count}|${item.color}|${item.thick}|${item.badgeBg}`
   :item.kind==='event'
@@ -69,13 +91,13 @@ const NativeAnnotationPin=React.memo(function NativeAnnotationPin({item}:{item:N
  return <ViewAnnotation id={item.id} lngLat={item.lngLat} anchor={anchor}>
   {item.kind==='photo'?<View collapsable={false} testID={item.testID} style={[pinStyles.pinBox,{width:60+jitter}]}>
    <View style={[pinStyles.pinFrame,{borderWidth:item.thick?2.5:1,borderColor:item.color}]}>
-    {item.uri?<Image source={{uri:item.uri}} fadeDuration={0} resizeMode="cover" onLoad={bumpLayout} style={[pinStyles.pinImage,{backgroundColor:item.land}]}/>:<View style={[pinStyles.pinImage,{backgroundColor:item.land}]}/>}
+    {item.uri?<Image source={{uri:item.uri}} fadeDuration={0} resizeMode="cover" onLoad={()=>bumpLayout(!revealedOnce.current)} style={[pinStyles.pinImage,{backgroundColor:item.land}]}/>:<View style={[pinStyles.pinImage,{backgroundColor:item.land}]}/>}
    </View>
    <View style={[pinStyles.pinTail,{borderTopColor:item.color}]}/>
    {item.count>1&&<View style={[pinStyles.pinBadge,{backgroundColor:item.badgeBg}]}><Text style={pinStyles.pinBadgeText}>{String(item.count)}</Text></View>}
   </View>:item.kind==='event'?<View collapsable={false} testID={item.testID} style={[pinStyles.pinBox,{width:60+jitter}]}>
    <View style={[pinStyles.pinFrame,{borderWidth:2.5,borderColor:'#DC2626'}]}>
-    {item.uri?<Image source={{uri:item.uri}} fadeDuration={0} resizeMode="cover" onLoad={bumpLayout} style={[pinStyles.pinImage,{backgroundColor:'#FEE2E2'}]}/>:<View style={[pinStyles.pinImage,{backgroundColor:'#FEE2E2'}]}/>}
+    {item.uri?<Image source={{uri:item.uri}} fadeDuration={0} resizeMode="cover" onLoad={()=>bumpLayout(false)} style={[pinStyles.pinImage,{backgroundColor:'#FEE2E2'}]}/>:<View style={[pinStyles.pinImage,{backgroundColor:'#FEE2E2'}]}/>}
    </View>
    <View style={[pinStyles.pinTail,{borderTopColor:'#DC2626'}]}/>
    {item.count>1&&<View style={[pinStyles.pinBadge,{backgroundColor:'#DC2626'}]}><Text style={pinStyles.pinBadgeText}>{String(item.count)}</Text></View>}
@@ -83,10 +105,12 @@ const NativeAnnotationPin=React.memo(function NativeAnnotationPin({item}:{item:N
    <Text testID={item.testID} style={[pinStyles.labelText,{fontSize:item.fontSize,lineHeight:item.lineHeight}]}>{item.text}</Text>
   </View>:<View collapsable={false} testID={item.testID} style={[pinStyles.destBox,{width:180+jitter}]}>
    <Text numberOfLines={1} style={{fontSize:14,fontWeight:'700',color:item.ink,textShadowColor:item.sheet,textShadowRadius:2}}>◎ {item.label}</Text>
-   <View style={[pinStyles.destDot,{backgroundColor:item.color}]}/>
+   <View style={{width:28,height:28,borderRadius:14,alignItems:'center',justifyContent:'center',backgroundColor:item.color==='#2563EB'?'rgba(37,99,235,0.22)':'transparent'}}>
+    <View style={[pinStyles.destDot,{backgroundColor:item.color}]}/>
+   </View>
   </View>}
  </ViewAnnotation>;
-},(prev,next)=>sameAnnotation(prev.item,next.item));
+},(prev,next)=>prev.revealSeq===next.revealSeq&&sameAnnotation(prev.item,next.item));
 
 function serializeStyle(raw:TileSurfaceProps['style']){
  const cached=styleJsonCache.get(raw);
@@ -166,6 +190,21 @@ export default React.memo(function TileSurface(p:TileSurfaceProps){
    pendingCam.current=null;
   };
  },[p.motionCamera,applyCamera,flushCam]);
+ useEffect(()=>{
+  const slot=p.cameraFly;
+  if(!slot)return;
+  const flyToNative=(next:TileCamera,duration:number)=>{
+   if(!ready.current||!camera.current)return false;
+   if(camRaf.current!==null){cancelAnimationFrame(camRaf.current);camRaf.current=null;}
+   pendingCam.current=null;
+   if(sameCamera(lastCamera.current,next))return true;
+   lastCamera.current=next;
+   camera.current.flyTo({...next,bearing:0,pitch:0,duration});
+   return true;
+  };
+  slot.current=flyToNative;
+  return()=>{if(slot.current===flyToNative)slot.current=null;};
+ },[p.cameraFly]);
  useLayoutEffect(()=>{
   pendingCam.current=null;
   if(camRaf.current!==null){cancelAnimationFrame(camRaf.current);camRaf.current=null;}
@@ -174,6 +213,6 @@ export default React.memo(function TileSurface(p:TileSurfaceProps){
  return <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:'absolute',inset:0}}><Map androidView="texture" style={{flex:1}} mapStyle={style} preferredFramesPerSecond={60} touchRotate={false} touchPitch={false} logo={false} attribution={false} onDidFailLoadingMap={p.onFailure} onDidFinishRenderingMapFully={markReady} onDidFinishLoadingStyle={()=>{ready.current=true;lastCamera.current=null;applyCamera(p.camera);setStyleReady(true);if(!announced.current&&!readyFallback.current)readyFallback.current=setTimeout(markReady,3200);}}>
   <Camera ref={camera} initialViewState={initial} maxZoom={18}/>
   <TileLayers filters={p.filters} labelsVisible={p.labelsVisible} symbolIds={symbolIds}/>
-  {styleReady&&p.annotations?.map(item=><NativeAnnotationPin key={item.id} item={item}/>)}
+  {styleReady&&p.annotations?.map(item=><NativeAnnotationPin key={item.id} item={item} revealSeq={p.revealSeq}/>)}
  </Map></View>;
 });

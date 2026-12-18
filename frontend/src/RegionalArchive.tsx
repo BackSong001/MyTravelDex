@@ -15,6 +15,10 @@ import {journalRegion,journalOrders,type JournalOrder} from './journalRecords';
 import {provinceLabels} from './provinces';
 import {catalogProvinces} from './stampOrder';
 import type {JournalOperation} from './bulkJournal';
+import {PhotoSplashGate} from './TravelSplash';
+import {prefetchPhoto} from './photoPrefetch';
+import {peekCachedPhoto} from './photoDiskCache';
+const albumSplashSeen=new Set<string>();
 
 export type ArchivePosition={region:string;month?:string;reader?:PrintPosition|null};
 export type ArchiveActions={
@@ -55,6 +59,25 @@ export default function RegionalArchive(props:Props){
  const items=useMemo(()=>month?inRegion.filter(r=>r.start_date?.startsWith(month)):inRegion,[inRegion,month]);
  const provinces=useMemo(()=>catalogProvinces(props.ownConfirmed&&props.ownGroups?props.ownGroups:{},props.ownConfirmed&&props.ownRecords?props.ownRecords:[]),[props.ownConfirmed,props.ownGroups,props.ownRecords]);
  const {prints,error,retry,loading:reading}=usePrints(api,items,owner);
+ const splashKey=`${api.url}|${owner??'guest'}`;
+ const [albumPhotosReady,setAlbumPhotosReady]=useState(()=>albumSplashSeen.has(splashKey));
+ const leadAlbumIds=useMemo(()=>prints.filter(p=>p.index===0).slice(0,4).map(p=>p.id),[prints]);
+ const leadAlbumKey=leadAlbumIds.join(',');
+ useEffect(()=>{
+  if(albumPhotosReady||albumSplashSeen.has(splashKey))return;
+  if(props.failed||error){setAlbumPhotosReady(true);return;}
+  if(Platform.OS!=='web'&&leadAlbumIds.length&&leadAlbumIds.every(id=>!!peekCachedPhoto(api.viewerId,id,'thumbnail'))){
+   setAlbumPhotosReady(true);
+   return;
+  }
+  if(loading||reading)return;
+  if(!leadAlbumIds.length){setAlbumPhotosReady(true);return;}
+  let live=true;
+  void Promise.allSettled(leadAlbumIds.map(id=>prefetchPhoto(api,id,'thumbnail'))).finally(()=>{
+   if(live)setAlbumPhotosReady(true);
+  });
+  return()=>{live=false;};
+ },[albumPhotosReady,splashKey,props.failed,error,loading,reading,leadAlbumKey,api]);
  const names=useMemo(()=>Array.from(new Set([...completed.map(journalRegion),...Object.values(provinceLabels).map(p=>p.name)])),[completed]);
  function openPanel(next:Panel){
   if(!panel)opener.current=next;
@@ -99,7 +122,7 @@ export default function RegionalArchive(props:Props){
   <Tool icon="stamp" label={t('스탬프 도감')} onPress={()=>{setPanel(null);props.onStamps();}}/>
   {manage&&<Tool icon="select" label={t('사진첩 관리')} onPress={()=>{setPanel(null);manage();}}/>}
  </View>;
- return <View testID="travel-album" style={{alignSelf:'center',width:'100%',maxWidth:978,gap:6,backgroundColor:c.paper}}>
+ return <PhotoSplashGate ready={albumPhotosReady} skip={albumSplashSeen.has(splashKey)} label={t('사진 불러오는 중')} maxWaitMs={6000} onShown={()=>{albumSplashSeen.add(splashKey);}}><View testID="travel-album" style={{alignSelf:'center',width:'100%',maxWidth:978,minHeight:420,gap:6,backgroundColor:c.paper}}>
   <PhotoBook key={JSON.stringify([region,position?.month??null])} api={api} photos={prints} owner={owner} authors={props.authors} provinces={provinces} activeRegion={region||props.filtered} onSelectRegion={name=>{if(props.filtered)props.onClearFilter();onPosition({region:region===name?'':name,month:position?.month});}} onStamps={props.onStamps} position={position??{region:''}} onPosition={onPosition} order={props.order}
     scopeLabel={[region||props.filtered||t('전체 지역'),month?month.replace('-','.'):t('전체 기간'),query.trim()].filter(Boolean).join(' · ')}
     onOpen={props.onOpen} onBulk={props.onBulk} onVisibility={props.onVisibility} visibilityBusy={props.visibilityBusy} visibilityErrors={props.visibilityErrors} tools={header()} footer={actions(false)} monthHeader={<View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8,borderBottomWidth:1,borderColor:c.line}}>
@@ -134,5 +157,5 @@ export default function RegionalArchive(props:Props){
      {filtered&&<Tool icon="back" label={t('전체 여행 보기')} onPress={reset}/>}
     </View>)}
   </>}</PhotoBook>
- </View>;
+ </View></PhotoSplashGate>;
 }

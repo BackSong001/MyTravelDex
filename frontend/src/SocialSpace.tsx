@@ -21,7 +21,11 @@ import {BrandMark,JournalIcon} from './Journal';
 import Pressable from './Feedback';
 import {TravelApi} from './api';
 import {matchesTravelQuery} from './travelSearch';
+import {PhotoSplashGate} from './TravelSplash';
+import {prefetchPhoto} from './photoPrefetch';
+import {peekCachedPhoto} from './photoDiskCache';
 import {Action,IconAction,Notice,PageTail,ReadingAction,RecordShare,SocialAvatar,SocialModal,SocialPhoto,failure,useSocialStyles,useSocialPage,type PageSnapshot} from './SocialUI';
+const feedSplashSeen=new Set<string>();
 type Props={googlePhoto?:string|null;api:TravelApi;owner?:string;disabled?:boolean;revision:number;onChanged:(discardFeed?:boolean)=>void;onLogin:()=>void;onOpen:(record:any)=>void};
 export type Overlay={kind:'comments'|'profile'|'report'|'search'|'notifications'|'people';id?:string;record?:any;target?:'record'|'comment'|'profile';people?:string};
 export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;eventPage:React.MutableRefObject<EventPage|null>;onStamps?:()=>void;seed:React.MutableRefObject<string>;snapshot:React.MutableRefObject<PageSnapshot|null>}){
@@ -132,6 +136,26 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
  const [position,setPosition]=useState<PrintPosition|null>(()=>props.snapshot.current?.print??null);
  const {prints,error:photoError,retry:retryPhotos}=usePrints(props.api,activeItems);
  const covers=useMemo(()=>prints.filter(photo=>photo.index===0),[prints]);
+ const splashKey=`${props.api.url}|${props.owner??'guest'}`;
+ const restoredFromCache=page.items.length>0&&!page.loading;
+ const [feedPhotosReady,setFeedPhotosReady]=useState(()=>feedSplashSeen.has(splashKey)||restoredFromCache);
+ const leadCoverIds=useMemo(()=>covers.slice(0,4).map(c=>c.id),[covers]);
+ const leadKey=leadCoverIds.join(',');
+ useEffect(()=>{
+  if(feedPhotosReady||feedSplashSeen.has(splashKey))return;
+  if(page.error||photoError||restoredFromCache){setFeedPhotosReady(true);return;}
+  if(page.loading)return;
+  if(!leadCoverIds.length){setFeedPhotosReady(true);return;}
+  if(Platform.OS!=='web'&&leadCoverIds.every(id=>!!peekCachedPhoto(props.api.viewerId,id,'thumbnail'))){
+   setFeedPhotosReady(true);
+   return;
+  }
+  let live=true;
+  void Promise.allSettled(leadCoverIds.map(id=>prefetchPhoto(props.api,id,'thumbnail'))).finally(()=>{
+   if(live)setFeedPhotosReady(true);
+  });
+  return()=>{live=false;};
+ },[feedPhotosReady,splashKey,restoredFromCache,page.loading,page.error,photoError,leadKey,props.api]);
  const {rows,gap,padding,noteRatio,measure,maxWidth}=usePrintLayout(covers,'feed');
  const benefits=useBenefits(mode==='public'),seenBenefits=useRef(new Set<string>()).current;
  const nativeBenefits=useBenefitVisibility();
@@ -141,7 +165,7 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
  const likeTrigger=useRef<(()=>void)|null>(null);
  function showPrint(next:PrintPosition|null,image?:PrintSource){if(image||!next||!position)source.current=image;setPosition(next);if(props.snapshot.current)props.snapshot.current.print=next;}
  const feedBackMeta=(record:any)=>record.created_at?<Text pointerEvents="none" style={{fontSize:13,color:colors.muted}}>{t('작성')}  {feedTimestamp(record.created_at,now,preferences().language)}</Text>:null;
- return <View style={{flex:1,width:'100%',maxWidth:maxWidth+2*margin,alignSelf:'center',backgroundColor:colors.paper}}>
+ return <PhotoSplashGate ready={feedPhotosReady} skip={feedSplashSeen.has(splashKey)||restoredFromCache} label={t('사진 불러오는 중')} maxWaitMs={6000} onShown={()=>{feedSplashSeen.add(splashKey);}}><View style={{flex:1,width:'100%',maxWidth:maxWidth+2*margin,alignSelf:'center',backgroundColor:colors.paper}}>
   <View style={{paddingHorizontal:16,paddingTop:8,gap:6}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
     <BrandMark/><Text accessibilityRole="header" style={{flex:1,fontWeight:'700',fontSize:21,color:colors.ink}}>{t('사진 피드')}</Text>
@@ -168,7 +192,7 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
    <Text style={{flexShrink:1,color:colors.ink,fontSize:16,fontWeight:'600'}}>{t("공개 여행 사진")}</Text>
    <Action label={t("지역 스탬프 보기")} onPress={props.onStamps}/>
   </View>}
-  <FlatList<(typeof rows)[number]|'featured'> {...webPull} {...nativeBenefits.props} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" onLayout={e=>measure(e.nativeEvent.layout.width-2*margin)} contentContainerStyle={{paddingHorizontal:margin,paddingTop:16}} data={feedRows} keyExtractor={r=>r==='featured'?'benefit:featured':r[0].photo.id} initialNumToRender={3} onContentSizeChange={restoreAfterLayout} onScrollBeginDrag={cancelRestore} onScroll={e=>{
+  <FlatList<(typeof rows)[number]|'featured'> {...webPull} {...nativeBenefits.props} style={Platform.OS==='web'?{overscrollBehaviorY:'contain'} as any:undefined} ref={list} testID="social-feed" onLayout={e=>{const next=e.nativeEvent.layout.width-2*margin;if(next>64)measure(next);}} contentContainerStyle={{paddingHorizontal:margin,paddingTop:16}} data={feedRows} keyExtractor={r=>r==='featured'?'benefit:featured':r[0].photo.id} initialNumToRender={3} onContentSizeChange={restoreAfterLayout} onScrollBeginDrag={cancelRestore} onScroll={e=>{
    if(!list.current)return;
    const {contentOffset,contentSize,layoutMeasurement}=e.nativeEvent;
    scrollY.current=contentOffset.y;
@@ -187,7 +211,7 @@ export default function SocialFeed(props:Props&{onEventMap:(e:VenueEvent)=>void;
    onDoubleTap={()=>likeTrigger.current?.()}
    footer={r=><InlinePrintSocial key={r.id} {...props} record={r} likeTrigger={likeTrigger} onOverlay={next=>setOverlay(next)}/>}/>}
   {overlay&&<SocialOverlay {...props} overlay={overlay} onClose={()=>setOverlay(null)} onOverlay={setOverlay}/>}
- </View>;
+ </View></PhotoSplashGate>;
 }
 function FollowAction(props:Props&{record:any}){
  const {record,api}=props,[busy,setBusy]=useState(false);

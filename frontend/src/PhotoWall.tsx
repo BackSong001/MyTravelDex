@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Animated,Easing,Image,KeyboardAvoidingView,Modal,PanResponder,Platform,ScrollView,StyleSheet,View,useWindowDimensions} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {temporaryReadFailure,type TravelApi} from './api';
 import {prefetchRecordPhotos} from './photoPrefetch';
@@ -24,17 +25,66 @@ const isIosWebKit=Platform.OS==='web'&&typeof navigator!=='undefined'&&(/iP(?:ho
 export type PrintSource=Rect&{id:string;uri:string;ratio:number};
 export type Print={id:string;record:any;index:number;count:number};
 type PhotoRow={id:string;travel_record_id:string};
+const SNAPSHOT_PREFIX='mtd:photo-ids:v1:';
+const SNAPSHOT_LIMIT=120;
+const snapshotMemory=new Map<string,Record<string,string[]>>();
+
+function snapshotStorageKey(viewerId?:string,owner?:string){
+ return `${SNAPSHOT_PREFIX}${viewerId??'guest'}:${owner??'public'}`;
+}
+
+async function readPhotoIdSnapshot(key:string):Promise<Record<string,string[]>|null>{
+ const mem=snapshotMemory.get(key);
+ if(mem)return mem;
+ if(Platform.OS==='web')return null;
+ try{
+  const raw=await AsyncStorage.getItem(key);
+  if(!raw)return null;
+  const parsed=JSON.parse(raw);
+  if(parsed&&typeof parsed==='object'){snapshotMemory.set(key,parsed);return parsed;}
+ }catch{}
+ return null;
+}
+
+function writePhotoIdSnapshot(key:string,groups:Map<string,string[]>){
+ if(Platform.OS==='web')return;
+ const prev=snapshotMemory.get(key)??{};
+ const merged:Record<string,string[]>={...prev};
+ for(const [id,ids] of groups)if(ids.length)merged[id]=ids;
+ const keys=Object.keys(merged);
+ if(keys.length>SNAPSHOT_LIMIT){
+  for(const old of keys.slice(0,keys.length-SNAPSHOT_LIMIT))delete merged[old];
+ }
+ snapshotMemory.set(key,merged);
+ void AsyncStorage.setItem(key,JSON.stringify(merged)).catch(()=>{});
+}
+
 export function usePrints(api:TravelApi,records:any[],owner?:string){
- const [index,setIndex]=useState<{scope:string;groups:Map<string,string[]>}|null>(null);
+ const scope=JSON.stringify([api.url,api.viewerId,owner]);
+ const snapKey=snapshotStorageKey(api.viewerId,owner);
+ const [index,setIndex]=useState<{scope:string;groups:Map<string,string[]>}|null>(()=>{
+  const mem=snapshotMemory.get(snapKey);
+  return mem?{scope,groups:new Map(Object.entries(mem))}:null;
+ });
  const [error,setError]=useState(''),[attempt,retry]=useState(0);
  // 다음 페이지를 덧붙일 때 이미 검증한 기록은 유지하고, 서버에서 다시 읽은 행은 사진 목록도 갱신한다.
  const cache=useRef(new Map<string,{record:any;ids:string[]}>());
- const scope=JSON.stringify([api.url,api.viewerId,owner]);
  const input=records.length?records:null;
  useEffect(()=>{cache.current.clear();},[api,owner,attempt]);
  useEffect(()=>{
   let live=true;
   setError('');
+  if(Platform.OS!=='web'&&input?.length){
+   void readPhotoIdSnapshot(snapKey).then(snap=>{
+    if(!live||!snap)return;
+    setIndex(prev=>{
+     if(prev&&prev.scope===scope&&input.every(r=>prev.groups.has(r.id)))return prev;
+     const merged=new Map<string,string[]>(prev?.scope===scope?prev.groups:[]);
+     for(const r of input)if(!merged.has(r.id)&&Array.isArray(snap[r.id]))merged.set(r.id,snap[r.id]);
+     return {scope,groups:merged};
+    });
+   });
+  }
   async function fetchPhotos(){
    const next=new Map<string,{record:any;ids:string[]}>();
    const pending={photos:[] as string[],public_photos:[] as string[]};
@@ -51,11 +101,16 @@ export function usePrints(api:TravelApi,records:any[],owner?:string){
     const photos:PhotoRow[]=await api.request('/rest/v1/'+table+'?'+q);
     for(const photo of photos)next.get(photo.travel_record_id)?.ids.push(photo.id);
    }
-   if(live){cache.current=next;setIndex({scope,groups:new Map([...next].map(([id,v])=>[id,v.ids]))});}
+   if(live){
+    cache.current=next;
+    const groups=new Map([...next].map(([id,v])=>[id,v.ids]));
+    setIndex({scope,groups});
+    writePhotoIdSnapshot(snapKey,groups);
+   }
   }
   void fetchPhotos().catch(e=>{if(live){if(!temporaryReadFailure(e)){cache.current.clear();setIndex({scope,groups:new Map((input??[]).map(r=>[r.id,[]]))});}setError(failure(e));}});
   return()=>{live=false;};
- },[api,input,owner,scope,attempt]);
+ },[api,input,owner,scope,snapKey,attempt]);
  const prints=useMemo(()=>records.flatMap(record=>{
   const ids=(index?.scope===scope?index.groups.get(record.id):undefined)??(record.cover_photo_id?[record.cover_photo_id]:[]);
   return ids.map((id:string,index:number)=>({record,id,index,count:ids.length}));
@@ -64,22 +119,39 @@ export function usePrints(api:TravelApi,records:any[],owner?:string){
  return {prints,error,retry:()=>retry(x=>x+1),loading};
 }
 
+const ratioCache=new Map<string,number>();
+const RATIO_CACHE_LIMIT=500;
+function rememberRatio(id:string,ratio:number){
+ if(ratioCache.get(id)===ratio)return;
+ ratioCache.delete(id);
+ ratioCache.set(id,ratio);
+ while(ratioCache.size>RATIO_CACHE_LIMIT){
+  const oldest=ratioCache.keys().next().value;
+  if(oldest!==undefined)ratioCache.delete(oldest);
+  else break;
+ }
+}
+
 export function usePrintLayout(prints:Print[],layout:'album'|'tiles'|'feed'='album'){
  const {width,fontScale}=useWindowDimensions(),wide=width>=900;
  const [measured,measure]=useState(0);
- const [ratios,setRatios]=useState<ReadonlyMap<string,number>>(()=>new Map());
+ const [ratios,setRatios]=useState<ReadonlyMap<string,number>>(()=>new Map(ratioCache));
  const feed=layout==='feed',tiles=layout==='tiles';
  const gap=tiles?6:wide?22:12,padding=tiles?2:wide?8:5;
- const maxWidth=feed?1056:978,goal=feed?(wide?220:170):(wide?190:146);
- const available=Math.max(64,Math.min(maxWidth,measured||width-(width<=340?32:36)));
+ const maxWidth=feed?1056:978;
+ const available=Math.max(64,Math.min(maxWidth,measured>64?measured:width-(width<=340?32:36)));
+ const goal=feed?(wide?220:Math.min(170,Math.round(available*0.42))):(wide?190:146);
  const columns=Math.max(1,Math.min(6,Math.floor((available+gap)/(100*Math.max(1,fontScale)+gap))));
  const tileWidth=Math.floor((available-gap*(columns-1))/columns);
  const noteRatio=useCallback((id:string,ratio:number)=>{
-  if(!tiles&&Number.isFinite(ratio)&&ratio>0)setRatios(previous=>previous.get(id)===ratio?previous:new Map(previous).set(id,ratio));
+  if(!tiles&&Number.isFinite(ratio)&&ratio>0){
+   rememberRatio(id,ratio);
+   setRatios(previous=>previous.get(id)===ratio?previous:new Map(previous).set(id,ratio));
+  }
  },[tiles]);
  const rows=useMemo(()=>{
   if(tiles)return [];
-  const ratio=(p:Print)=>ratios.get(p.id)??1.45;
+  const ratio=(p:Print)=>ratios.get(p.id)??ratioCache.get(p.id)??1.0;
   const single=width<=340||fontScale>=1.5,frame=2*(padding+1);
   if(feed||wide||single||!prints.length)return photoRows(prints,ratio,available,goal,gap,frame,single);
   const lead=prints[0],leadWidth=Math.min(available*.91,Math.max(available*.5,ratio(lead)*280+frame));

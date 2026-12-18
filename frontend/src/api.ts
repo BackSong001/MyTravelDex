@@ -46,7 +46,7 @@ function lruSet(cache: Map<string, CachedUrl>, key: string, url: string, limit: 
 
 export class TravelApi {
   token: string | null = null;
-  constructor(public url: string, private key: string, readonly viewerId?:string) {}
+  constructor(public url: string, private key: string, public viewerId?:string) {}
   async request(path: string, method = 'GET', body?: unknown, mime = 'application/json') {
     return (await this.send(path,method,body,mime)).data;
   }

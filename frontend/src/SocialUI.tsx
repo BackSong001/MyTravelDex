@@ -11,6 +11,7 @@ import Avatar from './Avatar';
 import {JournalIcon} from './Journal';
 import {temporaryReadFailure,type TravelApi} from './api';
 import {isPhotoLoaded,markPhotoLoaded} from './photoPrefetch';
+import {cachePhotoFromUrl,peekCachedPhoto,removeCachedPhoto} from './photoDiskCache';
 import TravelPhotoImage from './TravelPhotoImage';
 const makeSocialStyles=(c:ThemeColors)=>StyleSheet.create({
  title:{fontSize:22,lineHeight:28,letterSpacing:-.6,fontWeight:'700',color:c.ink},heading:{fontSize:18,lineHeight:24,letterSpacing:-.4,fontWeight:'700',color:c.ink},text:{fontSize:15,lineHeight:24,color:c.ink},muted:{fontSize:13,lineHeight:21,color:c.muted},
@@ -95,23 +96,24 @@ export function SocialPhoto(props:SocialPhotoProps){
 }
 function SignedPhoto({id,api,style,label,frame,fit='cover',onReady,initialUri,variant='thumbnail',blurRadius=0}:SocialPhotoProps){
  const socialStyles=useSocialStyles(),c=useThemeColors();
- const cachedUrl=id?api.peekPhotoUrl(id,variant):undefined;
- const fallbackPreview=initialUri||(id&&variant==='original'?api.peekPhotoUrl(id,'thumbnail'):undefined);
+ const diskUrl=id?peekCachedPhoto(api.viewerId,id,variant):undefined;
+ const cachedUrl=diskUrl||(id?api.peekPhotoUrl(id,variant):undefined);
+ const fallbackPreview=initialUri||(id&&variant==='original'?(peekCachedPhoto(api.viewerId,id,'thumbnail')||api.peekPhotoUrl(id,'thumbnail')):undefined);
  const startUrl=cachedUrl||(variant==='thumbnail'?initialUri:undefined)||'';
  const [source,setSource]=useState(()=>({url:startUrl,retry:0}));
- const [loaded,setLoaded]=useState(()=>isPhotoLoaded(startUrl)||isPhotoLoaded(fallbackPreview));
+ const [loaded,setLoaded]=useState(()=>!!diskUrl||isPhotoLoaded(startUrl)||isPhotoLoaded(fallbackPreview));
  const [error,setError]=useState(false),[attempt,setAttempt]=useState(0);
  const first=useRef(true);
  useEffect(()=>{
   let live=true;
   setError(false);
-  if(attempt>0&&id)api.invalidatePhotoUrl(id,variant);
-  const hit=attempt===0&&id?api.peekPhotoUrl(id,variant):undefined;
+  if(attempt>0&&id){removeCachedPhoto(api.viewerId,id,variant);api.invalidatePhotoUrl(id,variant);}
+  const hit=attempt===0&&id?(peekCachedPhoto(api.viewerId,id,variant)||api.peekPhotoUrl(id,variant)):undefined;
   const useInitial=first.current&&initialUri&&variant==='thumbnail';
   first.current=false;
   if(hit){
    setSource(prev=>prev.url===hit&&prev.retry===attempt?prev:{url:hit,retry:attempt});
-   if(isPhotoLoaded(hit))setLoaded(true);
+   if(hit.startsWith('file://')||isPhotoLoaded(hit))setLoaded(true);
    return()=>{live=false;};
   }
   if(id&&!useInitial)void api.photoUrl(id,variant).then(value=>{
@@ -127,8 +129,23 @@ function SignedPhoto({id,api,style,label,frame,fit='cover',onReady,initialUri,va
  },[id,api,attempt,initialUri,variant]);
  const activeUrl=source.url||fallbackPreview||'';
  const image=activeUrl?<TravelPhotoImage uri={activeUrl} retry={source.retry} preview={fallbackPreview} label={label} fit={fit} blur={blurRadius}
-  onLoad={(src,w,h)=>{markPhotoLoaded(src);setLoaded(true);if(w&&h)onReady?.(src,w,h);}}
-  onError={()=>{if(source.url){if(id)api.invalidatePhotoUrl(id,variant);setError(true);}}}/>:null;
+  onLoad={(src,w,h)=>{
+   markPhotoLoaded(src);
+   setLoaded(true);
+   if(id&&src&&!src.startsWith('file://'))void cachePhotoFromUrl(api.viewerId,id,variant,src);
+   if(w&&h)onReady?.(src,w,h);
+  }}
+  onError={()=>{
+   if(source.url){
+    if(source.url.startsWith('file://')&&id){
+     removeCachedPhoto(api.viewerId,id,variant);
+     setAttempt(x=>x+1);
+     return;
+    }
+    if(id)api.invalidatePhotoUrl(id,variant);
+    setError(true);
+   }
+  }}/>:null;
  return <View pointerEvents="box-none" style={[{backgroundColor:fit==='contain'?c.paper:c.warm,justifyContent:'center',alignItems:'center'},style]}>
   {image&&<View pointerEvents={frame?'auto':'none'} style={StyleSheet.absoluteFill}>{frame?frame(image):image}</View>}
   {error?<><View pointerEvents="none"><Text style={socialStyles.muted}>{onReady?t('사진 정보 보기'):t('사진을 불러오지 못했어요.')}</Text></View>
@@ -137,12 +154,13 @@ function SignedPhoto({id,api,style,label,frame,fit='cover',onReady,initialUri,va
    :!loaded&&<View pointerEvents="none"><PaperSkeleton label={t('사진 불러오는 중')}/></View>}
  </View>;
 }
-export type PageSnapshot={count:number;offset:number;key:string;print?:import('./PhotoWall').PrintPosition|null};
+export type PageSnapshot={count:number;offset:number;key:string;print?:import('./PhotoWall').PrintPosition|null;items?:any[];cursor?:any;revision?:number};
 export function useSocialPage(api:TravelApi,name:string|null,args:Record<string,unknown>,revision:number,snapshot?:React.MutableRefObject<PageSnapshot|null>){
  const identity=JSON.stringify(args),key=name+identity;
  const displayKey=JSON.stringify([api.url,api.viewerId,name,name==='social_ranked_feed'?args.mode:args]);
- const [items,setItems]=useState<any[]>([]),[cursor,setCursor]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[unread,setUnread]=useState(0);
- const generation=useRef(0),busy=useRef(false),loadedKey=useRef<string|null>(null);
+ const cachedSnap=snapshot?.current?.key===key&&Array.isArray(snapshot.current.items)&&snapshot.current.items.length?snapshot.current:null;
+ const [items,setItems]=useState<any[]>(()=>cachedSnap?.items??[]),[cursor,setCursor]=useState<any>(()=>cachedSnap?.cursor??null),[loading,setLoading]=useState(()=>!cachedSnap),[error,setError]=useState(''),[unread,setUnread]=useState(0);
+ const generation=useRef(0),busy=useRef(false),loadedKey=useRef<string|null>(cachedSnap?displayKey:null);
  const [appending,setAppending]=useState(false),[background,setBackground]=useState(false);
  async function load(more=false){if(!name){setItems([]);setCursor(null);setLoading(false);setError('');return;}if(busy.current||(more&&!cursor))return;busy.current=true;setAppending(more);const version=++generation.current;setLoading(true);setError('');
   const restore=snapshot?.current?.key===key?{...snapshot.current}:null;
@@ -163,11 +181,21 @@ export function useSocialPage(api:TravelApi,name:string|null,args:Record<string,
     }
     next=[...next,...page.items.filter((r:any)=>!next.some(x=>x.id===r.id))];after=page.next_cursor;
    }while(!more&&restore&&after&&next.length<restore.count);
-   loadedKey.current=displayKey;setItems(next);setCursor(after);setUnread(page.unread_count??0);if(snapshot)snapshot.current={print:restore?snapshot.current?.print:null,count:next.length,offset:((more||keepItems)?snapshot.current?.offset:restore?.offset)??0,key};
+   loadedKey.current=displayKey;setItems(next);setCursor(after);setUnread(page.unread_count??0);if(snapshot)snapshot.current={print:restore?snapshot.current?.print:null,count:next.length,offset:((more||keepItems)?snapshot.current?.offset:restore?.offset)??0,key,items:next,cursor:after,revision};
   }catch(e){if(version===generation.current){if(!temporaryReadFailure(e)){loadedKey.current=null;setItems([]);setCursor(null);setUnread(0);}setError(failure(e));}}
   finally{if(version===generation.current){busy.current=false;setLoading(false);}}
  }
- useEffect(()=>{busy.current=false;void load();return()=>{generation.current++;busy.current=false;};},[api,name,identity,revision]);
+ useEffect(()=>{
+  const hit=snapshot?.current?.key===key&&Array.isArray(snapshot.current.items)&&snapshot.current.items.length&&snapshot.current.revision===revision;
+  if(hit){
+   loadedKey.current=displayKey;
+   setItems(snapshot.current!.items!);
+   setCursor(snapshot.current!.cursor??null);
+   setLoading(false);
+   return;
+  }
+  busy.current=false;void load();return()=>{generation.current++;busy.current=false;};
+ },[api,name,identity,revision]);
  return {items:loadedKey.current===displayKey?items:[],cursor:loadedKey.current===displayKey?cursor:null,loading,background,refreshing:loading&&!appending&&!background,appending,error,load,unread};
 }
 export function PageTail({page,automatic=false,emptyLabel}:{page:ReturnType<typeof useSocialPage>;automatic?:boolean;emptyLabel?:string}){

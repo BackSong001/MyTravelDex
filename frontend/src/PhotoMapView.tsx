@@ -13,8 +13,14 @@ import {t,msg} from './translate';
 import TravelSheet from './TravelSheet';
 import {PhotoSummaryList} from './PhotoSummarySheet';
 import Pressable from './Feedback';
+import {ThemedMapIcon} from './Journal';
 
 type Focus=NonNullable<TravelMapProps['focus']>;
+let lastDeviceCoords:{latitude:number;longitude:number;at:number}|null=null;
+function metersBetween(a:{latitude:number;longitude:number},b:{latitude:number;longitude:number}){
+ const rad=Math.PI/180,dx=(b.longitude-a.longitude)*Math.cos(((a.latitude+b.latitude)/2)*rad)*111320,dy=(b.latitude-a.latitude)*110540;
+ return Math.hypot(dx,dy);
+}
 function MapReader({api,record,author,identity,color,expanded,expand,onDetail}:{api:TravelApi;record:any;author:string;identity?:any;color?:string;expanded:boolean;expand:(value:boolean)=>void;onDetail:(r:any)=>void}){
  const records=useMemo(()=>[record],[record]);
  const {prints,error,retry,loading}=usePrints(api,records,api.viewerId);
@@ -116,22 +122,53 @@ export default function PhotoMapView({api,onReset,...props}:TravelMapProps&{api:
  function reset(){setGroup([]);gps.current++;setLocating(false);setLocationError('');setPointFocus(undefined);setOpened(null);onReset();}
  async function locate(){
   const version=++gps.current;setLocating(true);setLocationError('');
+  const applyDevice=(coords:{latitude:number;longitude:number})=>{
+   lastDeviceCoords={latitude:coords.latitude,longitude:coords.longitude,at:Date.now()};
+   onReset();setOpened(null);setPointFocus({latitude:coords.latitude,longitude:coords.longitude,label:t('내 위치'),kind:'device'});
+  };
   try{
-   let coords:{latitude:number;longitude:number};
    if(Platform.OS==='web'){
     if(!navigator.geolocation)throw Error(t('현재 위치를 확인하지 못했어요.'));
-    coords=await new Promise<GeolocationCoordinates>((resolve,reject)=>navigator.geolocation.getCurrentPosition(pos=>resolve(pos.coords),err=>reject(Error(t(err.code===1?'위치 권한을 허용해 주세요.':'현재 위치를 확인하지 못했어요.'))),{timeout:15000}));
-   }else{
-    const Location=await import('expo-location');
+    const coords=await new Promise<GeolocationCoordinates>((resolve,reject)=>navigator.geolocation.getCurrentPosition(pos=>resolve(pos.coords),err=>reject(Error(t(err.code===1?'위치 권한을 허용해 주세요.':'현재 위치를 확인하지 못했어요.'))),{timeout:15000}));
     if(version!==gps.current)return;
+    if(!validCoordinates(coords.latitude,coords.longitude))throw Error(t('현재 위치를 확인하지 못했어요.'));
+    applyDevice(coords);
+    return;
+   }
+   const Location=await import('expo-location');
+   if(version!==gps.current)return;
+   const existing=await Location.getForegroundPermissionsAsync();
+   if(version!==gps.current)return;
+   if(!existing.granted){
     const permission=await Location.requestForegroundPermissionsAsync();
     if(version!==gps.current)return;
     if(!permission.granted)throw Error(t('위치 권한을 허용해 주세요.'));
-    coords=(await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced})).coords;
    }
+   let quick=lastDeviceCoords&&Date.now()-lastDeviceCoords.at<180000?lastDeviceCoords:null;
+   if(!quick){
+    const known=await Location.getLastKnownPositionAsync({maxAge:300000,requiredAccuracy:1000}).catch(()=>null);
+    if(version!==gps.current)return;
+    if(known&&validCoordinates(known.coords.latitude,known.coords.longitude))quick={latitude:known.coords.latitude,longitude:known.coords.longitude,at:Date.now()};
+   }
+   if(quick){
+    // 캐시된 최신 기기 위치로 즉시 비행하고, 정밀 위치는 백그라운드에서 보정한다.
+    applyDevice(quick);
+    setLocating(false);
+    void Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}).then(fresh=>{
+     if(version!==gps.current||!validCoordinates(fresh.coords.latitude,fresh.coords.longitude))return;
+     lastDeviceCoords={latitude:fresh.coords.latitude,longitude:fresh.coords.longitude,at:Date.now()};
+     if(metersBetween(quick!,fresh.coords)>60)applyDevice(fresh.coords);
+    }).catch(()=>{});
+    return;
+   }
+   // 첫 콜드 고정은 빠른 네트워크/셀 위치와 Balanced를 경합해 5초 지연을 막는다.
+   const fastFix=Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Low}).then(p=>p.coords);
+   const balancedFix=Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}).then(p=>p.coords);
+   const timeout=new Promise<never>((_,reject)=>setTimeout(()=>reject(Error(t('현재 위치를 확인하지 못했어요.'))),7000));
+   const coords=await Promise.race([Promise.any([fastFix,balancedFix]),timeout]);
    if(version!==gps.current)return;
    if(!validCoordinates(coords.latitude,coords.longitude))throw Error(t('현재 위치를 확인하지 못했어요.'));
-   onReset();setOpened(null);setPointFocus({latitude:coords.latitude,longitude:coords.longitude,label:t('내 위치'),kind:'device'});
+   applyDevice(coords);
   }catch(e){if(version===gps.current)setLocationError(e instanceof Error?e.message:t('현재 위치를 확인하지 못했어요.'));}
   finally{if(version===gps.current)setLocating(false);}
  }
@@ -143,7 +180,9 @@ export default function PhotoMapView({api,onReset,...props}:TravelMapProps&{api:
    setPointFocus({latitude:place.latitude,longitude:place.longitude,label:place.name||place.place_name,kind:'place'});
   }}/>}
   <View style={{position:'absolute',zIndex:2,right:10,bottom:66,width:48,height:48,alignItems:'center',justifyContent:'center',borderRadius:24,backgroundColor:c.surface,borderWidth:1,borderColor:c.line}}>
-   <IconAction icon="locate" label={t('내 위치')} disabled={locating} onPress={locate}/>
+   <Pressable accessibilityRole="button" accessibilityLabel={t('내 위치')} disabled={locating} onPress={locate} style={{width:'100%',height:'100%',alignItems:'center',justifyContent:'center',opacity:locating?0.75:1}}>
+    {locating?<ActivityIndicator size="small" color={c.primary}/>:<ThemedMapIcon name="locate" size={30}/>}
+   </Pressable>
   </View>
   {!!locationError&&<View style={{position:'absolute',zIndex:2,left:12,bottom:84,maxWidth:'72%',backgroundColor:c.surface,borderRadius:12,padding:10}}>
    <Text accessibilityRole="alert">{locationError}</Text>

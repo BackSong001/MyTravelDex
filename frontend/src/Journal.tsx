@@ -3,10 +3,10 @@ import {usePreferences} from './preferences';
 import {tabIcons} from './iconThemes';
 import {t,msg} from './translate';
 import {useThemeColors} from './ThemeContext';
-import Pressable from './Feedback';
+import Pressable,{useReducedMotion} from './Feedback';
 import React from 'react';
 import Text from './FontText';
-import {Image, Platform, View, useWindowDimensions} from 'react-native';
+import {Animated, Image, Platform, View, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Svg, {Path} from 'react-native-svg';
 import Avatar from './Avatar';
@@ -26,6 +26,11 @@ export function MapDrawButton({onPress}:{onPress:()=>void}){
 export function AddPhotoIcon({size=34}:{size?:number}){
  const {iconTheme}=usePreferences();
  return <Image accessible={false} source={iconAssets[iconTheme].addPhoto} resizeMode="contain" style={{width:size,height:size}}/>;
+}
+
+export function ThemedMapIcon({name,size=30}:{name:'friends'|'locate'|'home';size?:number}){
+ const {iconTheme}=usePreferences();
+ return <Image accessible={false} source={iconAssets[iconTheme][name]} resizeMode="contain" style={{width:size,height:size}}/>;
 }
 
 export function JournalIcon({name, color, solid=false, size = 26}: {name: string; color?: string; solid?:boolean; size?: number}) {
@@ -87,8 +92,38 @@ const tabLabels={home:'홈',feed:'피드',map:'지도',album:'도감',account:'M
 export function JournalNav({tab,onTab,onMapFocus,anchors}: {tab:JournalTab;onTab:(tab:JournalTab)=>void;onMapFocus?:()=>void;anchors?:import('./TravelGuide').GuideAnchors;rail?:boolean;top?:boolean;trailing?:React.ReactNode}){
  const {iconTheme}=usePreferences();
  const c=useThemeColors(),insets=useSafeAreaInsets();
+ const reduced=useReducedMotion();
  const [focused,setFocused]=React.useState<typeof tabIcons[number]|null>(null);
+ const [barWidth,setBarWidth]=React.useState(0);
  const entry=focused??(tab==='friends'?'home':tab);
+ const activeIndex=Math.max(0,tabIcons.indexOf((tab==='friends'?'home':tab) as typeof tabIcons[number]));
+ const pillX=React.useRef(new Animated.Value(0)).current;
+ const pillInitialized=React.useRef(false);
+ const iconScales=React.useRef(tabIcons.map(()=>new Animated.Value(1))).current;
+ const prevIndex=React.useRef(activeIndex);
+ React.useEffect(()=>{
+  if(barWidth<=0)return;
+  const slot=barWidth/tabIcons.length;
+  const target=slot*activeIndex+(slot-28)/2;
+  if(!pillInitialized.current||reduced){
+   pillInitialized.current=true;
+   pillX.setValue(target);
+   return;
+  }
+  const anim=Animated.spring(pillX,{toValue:target,tension:180,friction:21,useNativeDriver:true});
+  anim.start();
+  return ()=>anim.stop();
+ },[activeIndex,barWidth,reduced,pillX]);
+ React.useEffect(()=>{
+  if(prevIndex.current===activeIndex)return;
+  prevIndex.current=activeIndex;
+  if(reduced)return;
+  const s=iconScales[activeIndex];
+  s.setValue(0.86);
+  const anim=Animated.spring(s,{toValue:1,tension:260,friction:14,useNativeDriver:true});
+  anim.start();
+  return ()=>anim.stop();
+ },[activeIndex,reduced,iconScales]);
  function moveFocus(event:React.KeyboardEvent<HTMLElement>){
   const tabs=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
   const index=tabs.indexOf(event.target as HTMLElement);
@@ -105,16 +140,18 @@ export function JournalNav({tab,onTab,onMapFocus,anchors}: {tab:JournalTab;onTab
  }
  return <View ref={node=>{if(anchors)anchors.nav=node;}} collapsable={false} accessibilityRole="tablist" accessibilityLabel={t("주요 탐색")}
   {...(Platform.OS==='web'&&{'aria-orientation':'horizontal' as const,onKeyDown:moveFocus})}
-  style={[{width:'100%',paddingBottom:Math.max(4,insets.bottom),borderTopWidth:1,borderColor:c.line,backgroundColor:c.paper},Platform.OS==='web'&&({paddingBottom:'max(4px, env(safe-area-inset-bottom))'} as any)]}>
-  <View style={{width:'100%',maxWidth:640,alignSelf:'center',flexDirection:'row',justifyContent:'space-evenly'}}>
-   {tabIcons.map(id=><Pressable key={id} accessibilityRole="tab" accessibilityLabel={t(tabLabels[id])} accessibilityState={{selected:tab===id}} aria-selected={tab===id}
+  style={[{width:'100%',zIndex:20,elevation:8,paddingBottom:Math.max(4,insets.bottom),borderTopWidth:1,borderColor:c.line,backgroundColor:c.paper},Platform.OS==='web'&&({paddingBottom:'max(4px, env(safe-area-inset-bottom))'} as any)]}>
+  <View onLayout={e=>{const w=e.nativeEvent.layout.width;if(w>0)setBarWidth(w);}} style={{width:'100%',maxWidth:640,alignSelf:'center',flexDirection:'row',justifyContent:'space-evenly',position:'relative'}}>
+   {barWidth>0&&<Animated.View pointerEvents="none" testID="nav-selection" style={{position:'absolute',top:0,left:0,zIndex:2,width:28,height:3,borderRadius:2,backgroundColor:c.focus,transform:[{translateX:pillX}]}}/>}
+   {tabIcons.map((id,idx)=><Pressable key={id} hitSlop={4} accessibilityRole="tab" accessibilityLabel={t(tabLabels[id])} accessibilityState={{selected:tab===id}} aria-selected={tab===id}
     {...(Platform.OS==='web'&&{tabIndex:id===entry?0:-1,onBlur:()=>setFocused(null)})} onFocus={()=>{if(Platform.OS==='web')setFocused(id);if(id==='map')onMapFocus?.();}} onPress={()=>onTab(id)}
     style={{flex:1,minHeight:62,flexDirection:'column',alignItems:'center',justifyContent:'center',paddingVertical:5,borderRadius:10,backgroundColor:c.paper}}>
      <View ref={node=>{if(anchors)anchors[id]=node;}} collapsable={false} style={{alignItems:'center',justifyContent:'center',paddingHorizontal:12,paddingVertical:4,gap:2}}>
-      <Image source={iconAssets[iconTheme][id]} accessible={false} resizeMode="contain" style={{width:30,height:30}}/>
+      <Animated.View style={{transform:[{scale:iconScales[idx]}]}}>
+       <Image source={iconAssets[iconTheme][id]} accessible={false} resizeMode="contain" style={{width:30,height:30}}/>
+      </Animated.View>
       <Text style={{fontSize:12,color:tab===id?c.focus:c.ink,textAlign:'center',maxWidth:'100%',fontWeight:tab===id?'700':'400'}}>{t(tabLabels[id])}</Text>
      </View>
-     {tab===id&&<View testID="nav-selection" style={{position:'absolute',top:0,width:22,height:2.5,borderRadius:2,backgroundColor:c.focus}}/>}
    </Pressable>)}
   </View>
  </View>;

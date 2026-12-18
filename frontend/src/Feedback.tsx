@@ -2,11 +2,13 @@ import {useThemeColors} from './ThemeContext';
 import React, {createContext, forwardRef, useContext, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, Platform, Pressable, type PressableProps} from 'react-native';
 
-const ReducedMotion = createContext(true);
+const ReducedMotion = createContext(false);
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const web = Platform.OS === 'web';
-const initialReduced = () => web && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-  ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : true;
+const initialReduced = () => web
+  ? (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : true)
+  : false;
 const canWebHover = () => web && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   && window.matchMedia('(hover: hover)').matches;
 

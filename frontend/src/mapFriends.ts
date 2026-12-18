@@ -16,3 +16,11 @@ export function recolorFriend(colors:FriendColors,id:string,color:string):Friend
  if(!colors[id]||Object.values(colors).includes(color)||!friendPalette.some(([value])=>value===color))return colors;
  return {...colors,[id]:color};
 }
+export function filterMapRecords<T extends {status?:string;owner_id?:string;visibility?:string}>(
+ rows:readonly T[],
+ ownerId:string|undefined,
+ showMine:boolean,
+ mapFriends:FriendColors,
+):T[]{
+ return rows.filter(r=>r.status==='complete'&&((showMine&&!!ownerId&&r.owner_id===ownerId)||(!!r.owner_id&&!!mapFriends[r.owner_id]&&r.visibility==='public')));
+}

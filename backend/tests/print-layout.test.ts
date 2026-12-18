@@ -23,4 +23,11 @@ describe('responsive album prints',()=>{
   expect(rows[0][0].width).toBe(288);
   expect(photoRows([1],r=>r,978,190,22,18,false)[0][0].width).toBe(208);
  });
+ it('keeps 2-column rows on 360dp mobile feed for default 1.0 and consecutive landscape ratios',()=>{
+  const available=324,goal=Math.min(170,Math.round(available*0.42)),gap=12,frame=12;
+  const defaultRows=photoRows([1,1,1,1],r=>r,available,goal,gap,frame,false);
+  expect(defaultRows.map(r=>r.length)).toEqual([2,2]);
+  const landscapeRows=photoRows([1.45,1.45,1.5,1.33],r=>r,available,goal,gap,frame,false);
+  expect(landscapeRows.map(r=>r.length)).toEqual([2,2]);
+ });
 });

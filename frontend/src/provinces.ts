@@ -94,6 +94,8 @@ export type TravelMapProps = {
   lockedCenter?: boolean;
   /** 증가 시 전국 홈 지도로 초기화한다. */
   resetSeq?: number;
+  /** 네이티브 사전 마운트 지도가 현재 화면에 표시 중인지 여부 */
+  active?: boolean;
   expanded?: boolean;
   fullScreen?: boolean;
 };

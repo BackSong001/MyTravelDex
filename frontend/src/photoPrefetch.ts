@@ -1,5 +1,6 @@
 import {Image,Platform} from 'react-native';
 import type {TravelApi} from './api';
+import {cachePhotoFromUrl,peekCachedPhoto} from './photoDiskCache';
 
 const LOADED_LIMIT=500;
 const loadedUrls=new Set<string>();
@@ -48,6 +49,15 @@ function decodeImage(url:string):Promise<void>{
 export async function prefetchPhoto(api:TravelApi,id:string,variant:'thumbnail'|'original'='thumbnail'):Promise<void>{
   if(!id)return;
   try{
+    if(Platform.OS!=='web'){
+      const cached=peekCachedPhoto(api.viewerId,id,variant);
+      if(cached){markPhotoLoaded(cached);return;}
+      const url=await api.photoUrl(id,variant);
+      const saved=await cachePhotoFromUrl(api.viewerId,id,variant,url);
+      if(saved){markPhotoLoaded(saved);return;}
+      await decodeImage(url);
+      return;
+    }
     const url=await api.photoUrl(id,variant);
     await decodeImage(url);
   }catch{

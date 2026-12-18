@@ -250,6 +250,37 @@ export function ScreenEntrance({label,children,onShown,waitForMinimum=true,skip=
  </View>;
 }
 
+export function PhotoSplashGate({
+ ready,skip=false,label,maxWaitMs=6000,onShown,children,
+}:{
+ ready:boolean;skip?:boolean;label:string;maxWaitMs?:number;onShown?:()=>void;children:React.ReactNode;
+}){
+ const reduced=useReducedMotion();
+ const [timedOut,setTimedOut]=useState(false);
+ useEffect(()=>{
+  if(skip||ready||timedOut)return;
+  const timer=setTimeout(()=>setTimedOut(true),maxWaitMs);
+  return ()=>clearTimeout(timer);
+ },[skip,ready,timedOut,maxWaitMs]);
+ const covered=!skip&&!ready&&!timedOut;
+ const fade=useRef(new Animated.Value(covered?1:0)).current;
+ const [mounted,setMounted]=useState(covered);
+ useEffect(()=>{
+  if(covered){fade.setValue(1);setMounted(true);return;}
+  onShown?.();
+  if(!mounted||reduced){setMounted(false);return;}
+  const exit=Animated.timing(fade,{toValue:0,duration:180,easing:Easing.out(Easing.cubic),useNativeDriver:true,isInteraction:false});
+  exit.start(({finished})=>{if(finished)setMounted(false);});
+  return ()=>exit.stop();
+ },[covered,reduced,fade]);
+ return <View style={{flex:1}}>
+  <View style={{flex:1}} {...(web?{inert:covered}:{})}
+   pointerEvents={covered?'none':'auto'} accessibilityElementsHidden={covered}
+   importantForAccessibility={covered?'no-hide-descendants':'auto'}>{children}</View>
+  {mounted&&<View pointerEvents={covered?'auto':'none'} style={StyleSheet.absoluteFill}><TravelSplash label={label} fade={covered?undefined:fade} skipEntrance/></View>}
+ </View>;
+}
+
 const styles=StyleSheet.create({
  cover:{...StyleSheet.absoluteFillObject,zIndex:3,alignItems:'center',justifyContent:'center'},
  stage:{width:190,height:178,alignItems:'center',justifyContent:'center',position:'relative'},

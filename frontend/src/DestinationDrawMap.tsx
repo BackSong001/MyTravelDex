@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Image,Platform,StyleSheet,View} from 'react-native';
+import {Animated,Easing,Image,Platform,StyleSheet,View} from 'react-native';
 import Svg,{Circle,Path} from 'react-native-svg';
 import {geoMercator,type GeoProjection} from 'd3-geo';
 import Text from './FontText';
@@ -109,12 +109,108 @@ function layoutAttractionPins(items:{pin:DrawAttractionPin;x:number;y:number;ind
   return result;
 }
 
+function NativeScanDot({reduced}:{reduced:boolean}){
+  const pulse=useRef(new Animated.Value(0)).current;
+  useEffect(()=>{
+    if(reduced)return;
+    const loop=Animated.loop(Animated.sequence([
+      Animated.timing(pulse,{toValue:1,duration:240,easing:Easing.inOut(Easing.ease),useNativeDriver:true}),
+      Animated.timing(pulse,{toValue:0,duration:240,easing:Easing.inOut(Easing.ease),useNativeDriver:true}),
+    ]));
+    loop.start();
+    return ()=>loop.stop();
+  },[reduced,pulse]);
+  return <Animated.View style={[s.scanDot,{
+    opacity:pulse.interpolate({inputRange:[0,1],outputRange:[1,0.45]}),
+    transform:[{scale:pulse.interpolate({inputRange:[0,1],outputRange:[1,1.45]})}],
+  }]}/>;
+}
+
+function NativeWinnerPill({label,reduced}:{label:string;reduced:boolean}){
+  const anim=useRef(new Animated.Value(reduced?1:0)).current;
+  useEffect(()=>{
+    if(reduced){anim.setValue(1);return;}
+    anim.setValue(0);
+    Animated.timing(anim,{toValue:1,duration:380,easing:Easing.out(Easing.back(1.6)),useNativeDriver:true}).start();
+  },[label,reduced,anim]);
+  return <Animated.View style={[s.winnerPill,{
+    opacity:anim.interpolate({inputRange:[0,0.4,1],outputRange:[0,1,1]}),
+    transform:[
+      {translateY:anim.interpolate({inputRange:[0,1],outputRange:[8,0]})},
+      {scale:anim.interpolate({inputRange:[0,1],outputRange:[0.72,1]})},
+    ],
+  }]}>
+    <Text style={s.winnerPillStar}>✦</Text>
+    <Text style={s.winnerPillText}>{label}</Text>
+  </Animated.View>;
+}
+
+function NativeBurstEffect({x,y}:{x:number;y:number}){
+  const wave1=useRef(new Animated.Value(0)).current;
+  const wave2=useRef(new Animated.Value(0)).current;
+  const spAnims=useRef(SPARKLES.map(()=>new Animated.Value(0))).current;
+  useEffect(()=>{
+    wave1.setValue(0);wave2.setValue(0);
+    spAnims.forEach(a=>a.setValue(0));
+    const anim=Animated.parallel([
+      Animated.timing(wave1,{toValue:1,duration:780,easing:Easing.out(Easing.cubic),useNativeDriver:true}),
+      Animated.sequence([
+        Animated.delay(110),
+        Animated.timing(wave2,{toValue:1,duration:920,easing:Easing.out(Easing.cubic),useNativeDriver:true}),
+      ]),
+      ...spAnims.map((a,i)=>Animated.sequence([
+        Animated.delay(SPARKLES[i].delay),
+        Animated.timing(a,{toValue:1,duration:860,easing:Easing.out(Easing.cubic),useNativeDriver:true}),
+      ])),
+    ]);
+    anim.start();
+    return ()=>anim.stop();
+  },[wave1,wave2,spAnims]);
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill,{overflow:'hidden',zIndex:5}]}>
+    <Animated.View style={[s.shockwave,{
+      left:x-26,top:y-26,borderColor:WINNER_LIGHT,
+      opacity:wave1.interpolate({inputRange:[0,0.7,1],outputRange:[0.9,0.35,0]}),
+      transform:[{scale:wave1.interpolate({inputRange:[0,1],outputRange:[0.22,3.1]})}],
+    }]}/>
+    <Animated.View style={[s.shockwave,{
+      left:x-26,top:y-26,borderColor:'#F43F5E',
+      opacity:wave2.interpolate({inputRange:[0,0.7,1],outputRange:[0.9,0.35,0]}),
+      transform:[{scale:wave2.interpolate({inputRange:[0,1],outputRange:[0.22,3.1]})}],
+    }]}/>
+    {SPARKLES.map((sp,i)=>{
+      const a=spAnims[i];
+      return <Animated.View key={sp.id} style={[s.sparkle,{
+        left:x-sp.size/2,top:y-sp.size/2,width:sp.size,height:sp.size,
+        borderRadius:sp.shape==='dot'?sp.size/2:2,backgroundColor:sp.color,
+        opacity:a.interpolate({inputRange:[0,0.65,1],outputRange:[1,1,0]}),
+        transform:[
+          {translateX:a.interpolate({inputRange:[0,1],outputRange:[0,sp.dx]})},
+          {translateY:a.interpolate({inputRange:[0,1],outputRange:[0,sp.dy]})},
+          {scale:a.interpolate({inputRange:[0,1],outputRange:[0.4,1.15]})},
+          {rotate:a.interpolate({inputRange:[0,1],outputRange:['0deg',`${sp.rot}deg`]})},
+        ],
+      }]}/>;
+    })}
+  </View>;
+}
+
 function AttractionThumbPin({
   pin,index,x,y,reduced,onPress,
 }:{
   pin:DrawAttractionPin;index:number;x:number;y:number;reduced:boolean;onPress:()=>void;
 }){
   const [imgFailed,setImgFailed]=useState(false);
+  const pop=useRef(new Animated.Value(web||reduced?1:0)).current;
+  useEffect(()=>{
+    if(web||reduced){pop.setValue(1);return;}
+    pop.setValue(0);
+    const anim=Animated.sequence([
+      Animated.delay(index*85),
+      Animated.timing(pop,{toValue:1,duration:420,easing:Easing.out(Easing.back(1.5)),useNativeDriver:true}),
+    ]);
+    anim.start();
+    return ()=>anim.stop();
+  },[pin.place.id,index,reduced,pop]);
   const uri=pin.thumbnail&&!imgFailed?pin.thumbnail:null;
   const webAnim=web&&!reduced?({
     animationName:'mtd-draw-pin-pop',
@@ -123,7 +219,16 @@ function AttractionThumbPin({
     animationDelay:`${index*85}ms`,
     animationFillMode:'both',
   } as any):undefined;
-  return <View style={[s.pinAnchor,{left:x,top:y,zIndex:10-index},webAnim]}>
+  const nativeAnim=!web&&!reduced?{
+    opacity:pop.interpolate({inputRange:[0,0.4,1],outputRange:[0,1,1]}),
+    transform:[
+      {translateX:-20},
+      {translateY:pop.interpolate({inputRange:[0,1],outputRange:[-28,-38]})},
+      {scale:pop.interpolate({inputRange:[0,1],outputRange:[0.55,1]})},
+    ],
+  }:undefined;
+  const Container=web?View:Animated.View;
+  return <Container style={[s.pinAnchor,{left:x,top:y,zIndex:10-index},webAnim,nativeAnim]}>
     <Pressable testID={`draw-attraction-pin-${index+1}`} accessibilityRole="button" accessibilityLabel={`${index+1}. ${pin.place.name}`} onPress={onPress} style={s.pinWrap}>
       <View style={s.pinFrame}>
         {uri
@@ -133,7 +238,7 @@ function AttractionThumbPin({
       </View>
       <View style={s.pinTail}/>
     </Pressable>
-  </View>;
+  </Container>;
 }
 
 type Props={
@@ -458,7 +563,7 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
     />}
 
     {/* 추첨 중 0ms 스캔 하이라이트 + 레이더 펄스 (실제 OSM WebGL 위에 픽셀 정합) */}
-    {running&&!!scanShapes.length&&<View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    {running&&!!scanShapes.length&&<View pointerEvents="none" style={[StyleSheet.absoluteFill,{zIndex:4}]}>
       <Svg width={size.width} height={size.height}>
         {scanShapes.map(shape=><Path key={shape.code} d={shape.d} transform={shape.transform}
           fill={SCAN_FILL} fillOpacity={0.34} stroke={SCAN_STROKE} strokeWidth={2.2} strokeLinejoin="round"/>)}
@@ -469,42 +574,50 @@ export default function DestinationDrawMap({active,result,running,reduced,attrac
       </Svg>
     </View>}
 
-    {/* 포물선 줌인 중 주변부 깊이 비네트 */}
-    {web&&pullVignette>0.02&&<View pointerEvents="none" style={[StyleSheet.absoluteFill,{
-      backgroundImage:`radial-gradient(circle at 50% 50%, rgba(15,23,42,0) 42%, rgba(109,40,217,${(pullVignette*0.18).toFixed(3)}) 100%)`,
-    } as any]}/>}
+    {/* 포물선 줌인 중 주변부 깊이 비네트 (웹 CSS + 네이티브 틴트) */}
+    {pullVignette>0.02&&(web
+      ? <View pointerEvents="none" style={[StyleSheet.absoluteFill,{
+          backgroundImage:`radial-gradient(circle at 50% 50%, rgba(15,23,42,0) 42%, rgba(109,40,217,${(pullVignette*0.18).toFixed(3)}) 100%)`,
+        } as any]}/>
+      : <View pointerEvents="none" style={[StyleSheet.absoluteFill,{zIndex:4,backgroundColor:'#4C1D95',opacity:Number((pullVignette*0.12).toFixed(3))}]}/>)}
 
-    {/* 당첨 도착 시 충격파 링 + 14개 기하학 스파클 버스트 */}
-    {web&&!reduced&&burstKey>0&&winnerPoint&&!moving&&<View key={burstKey} pointerEvents="none" style={[StyleSheet.absoluteFill,{overflow:'hidden'}]}>
-      <View style={[s.shockwave,{left:winnerPoint[0],top:winnerPoint[1],borderColor:WINNER_LIGHT,animationName:'mtd-draw-shockwave',animationDuration:'780ms',animationTimingFunction:'cubic-bezier(0.16,1,0.3,1)',animationFillMode:'forwards'} as any]}/>
-      <View style={[s.shockwave,{left:winnerPoint[0],top:winnerPoint[1],borderColor:'#F43F5E',animationName:'mtd-draw-shockwave',animationDuration:'920ms',animationDelay:'110ms',animationTimingFunction:'cubic-bezier(0.16,1,0.3,1)',animationFillMode:'forwards'} as any]}/>
-      {SPARKLES.map(sp=><View key={sp.id} style={[s.sparkle,{
-        left:winnerPoint[0],top:winnerPoint[1],width:sp.size,height:sp.size,
-        borderRadius:sp.shape==='dot'?sp.size/2:2,backgroundColor:sp.color,
-        ['--dx' as any]:`${sp.dx}px`,['--dy' as any]:`${sp.dy}px`,['--rot' as any]:`${sp.rot}deg`,
-        animationName:'mtd-draw-sparkle',animationDuration:'860ms',animationDelay:`${sp.delay}ms`,
-        animationTimingFunction:'cubic-bezier(0.16,1,0.3,1)',animationFillMode:'forwards',
-      } as any]}/>)}
-    </View>}
+    {/* 당첨 도착 시 충격파 링 + 14개 기하학 스파클 버스트 (웹 CSS + 네이티브 Animated) */}
+    {!reduced&&burstKey>0&&winnerPoint&&!moving&&(web
+      ? <View key={burstKey} pointerEvents="none" style={[StyleSheet.absoluteFill,{overflow:'hidden',zIndex:5}]}>
+          <View style={[s.shockwave,{left:winnerPoint[0],top:winnerPoint[1],borderColor:WINNER_LIGHT,animationName:'mtd-draw-shockwave',animationDuration:'780ms',animationTimingFunction:'cubic-bezier(0.16,1,0.3,1)',animationFillMode:'forwards'} as any]}/>
+          <View style={[s.shockwave,{left:winnerPoint[0],top:winnerPoint[1],borderColor:'#F43F5E',animationName:'mtd-draw-shockwave',animationDuration:'920ms',animationDelay:'110ms',animationTimingFunction:'cubic-bezier(0.16,1,0.3,1)',animationFillMode:'forwards'} as any]}/>
+          {SPARKLES.map(sp=><View key={sp.id} style={[s.sparkle,{
+            left:winnerPoint[0],top:winnerPoint[1],width:sp.size,height:sp.size,
+            borderRadius:sp.shape==='dot'?sp.size/2:2,backgroundColor:sp.color,
+            ['--dx' as any]:`${sp.dx}px`,['--dy' as any]:`${sp.dy}px`,['--rot' as any]:`${sp.rot}deg`,
+            animationName:'mtd-draw-sparkle',animationDuration:'860ms',animationDelay:`${sp.delay}ms`,
+            animationTimingFunction:'cubic-bezier(0.16,1,0.3,1)',animationFillMode:'forwards',
+          } as any]}/>)}
+        </View>
+      : <NativeBurstEffect key={burstKey} x={winnerPoint[0]} y={winnerPoint[1]}/>)}
 
     {/* 당첨 지역 확대 지도 위 추천 명소 3곳 썸네일 핀 */}
-    {!moving&&result&&!!attractionPins.length&&<View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+    {!moving&&result&&!!attractionPins.length&&<View pointerEvents="box-none" style={[StyleSheet.absoluteFill,{zIndex:6}]}>
       {attractionPins.map(item=><AttractionThumbPin key={item.pin.place.id} pin={item.pin} index={item.index}
         x={item.x} y={item.y} reduced={reduced} onPress={()=>onSelectAttraction?.(item.pin.place)}/>)}
     </View>}
 
     {/* 상단 플로팅 라이브 스캔 티커 / 당첨 배지 */}
-    {running&&active&&<View pointerEvents="none" style={s.topOverlay}>
+    {running&&active&&<View pointerEvents="none" style={[s.topOverlay,{zIndex:7}]}>
       <View style={s.scanPill}>
-        <View style={[s.scanDot,web&&!reduced?({animationName:'mtd-draw-pulse',animationDuration:'480ms',animationIterationCount:'infinite'} as any):undefined]}/>
+        {web
+          ? <View style={[s.scanDot,!reduced?({animationName:'mtd-draw-pulse',animationDuration:'480ms',animationIterationCount:'infinite'} as any):undefined]}/>
+          : <NativeScanDot reduced={reduced}/>}
         <Text style={s.scanPillText}>{active.label}</Text>
       </View>
     </View>}
-    {!running&&!moving&&result&&<View pointerEvents="none" style={s.topOverlay}>
-      <View style={[s.winnerPill,web&&!reduced?({animationName:'mtd-draw-pop',animationDuration:'380ms',animationTimingFunction:'cubic-bezier(0.22,1,0.36,1)',animationFillMode:'both'} as any):undefined]}>
-        <Text style={s.winnerPillStar}>✦</Text>
-        <Text style={s.winnerPillText}>{result.label}</Text>
-      </View>
+    {!running&&!moving&&result&&<View pointerEvents="none" style={[s.topOverlay,{zIndex:7}]}>
+      {web
+        ? <View style={[s.winnerPill,!reduced?({animationName:'mtd-draw-pop',animationDuration:'380ms',animationTimingFunction:'cubic-bezier(0.22,1,0.36,1)',animationFillMode:'both'} as any):undefined]}>
+            <Text style={s.winnerPillStar}>✦</Text>
+            <Text style={s.winnerPillText}>{result.label}</Text>
+          </View>
+        : <NativeWinnerPill label={result.label} reduced={reduced}/>}
     </View>}
 
     {/* 우하단 지도 확대/축소 버튼 */}

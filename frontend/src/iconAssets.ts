@@ -15,6 +15,7 @@ export const iconAssets = {
     privacy: require('../assets/ui/icon-themes/christmas/privacy.png'),
     about: require('../assets/ui/icon-themes/christmas/about.png'),
     destination: require('../assets/ui/icon-themes/christmas/destination.png'),
+    locate: require('../assets/ui/icon-themes/christmas/locate.png'),
   },
   picnic: {
     addPhoto: require('../assets/ui/navigation/add-photo.png'),
@@ -31,6 +32,7 @@ export const iconAssets = {
     privacy: require('../assets/ui/icon-themes/picnic/privacy.png'),
     about: require('../assets/ui/icon-themes/picnic/about.png'),
     destination: require('../assets/ui/icon-themes/picnic/destination.png'),
+    locate: require('../assets/ui/icon-themes/picnic/locate.png'),
   },
   spring: {
     addPhoto: require('../assets/ui/navigation/add-photo.png'),
@@ -47,6 +49,7 @@ export const iconAssets = {
     privacy: require('../assets/ui/settings/privacy.png'),
     about: require('../assets/ui/settings/about.png'),
     destination: require('../assets/ui/navigation/destination.png'),
+    locate: require('../assets/ui/navigation/locate.png'),
   },
   ocean: {
     addPhoto: require('../assets/ui/navigation/add-photo.png'),
@@ -63,6 +66,7 @@ export const iconAssets = {
     privacy: require('../assets/ui/icon-themes/ocean/privacy.png'),
     about: require('../assets/ui/icon-themes/ocean/about.png'),
     destination: require('../assets/ui/icon-themes/ocean/destination.png'),
+    locate: require('../assets/ui/icon-themes/ocean/locate.png'),
   },
   plum: {
     addPhoto: require('../assets/ui/navigation/add-photo.png'),
@@ -79,6 +83,7 @@ export const iconAssets = {
     privacy: require('../assets/ui/icon-themes/plum/privacy.png'),
     about: require('../assets/ui/icon-themes/plum/about.png'),
     destination: require('../assets/ui/icon-themes/plum/destination.png'),
+    locate: require('../assets/ui/icon-themes/plum/locate.png'),
   },
 } as const;
 
